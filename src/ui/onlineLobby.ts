@@ -32,7 +32,7 @@ export function renderOnlineLobby(
     <section class="online-lobby-screen" id="online-lobby-screen">
       <header class="arcade-header">
         <div class="brand-lockup">
-          <div class="brand-badge">FREE WEBRTC P2P • ZERO SERVER COST</div>
+          <div class="brand-badge">ONLINE 1V1 • WORKS ON MOBILE 4G/5G &amp; WI-FI</div>
           <h1 class="game-title">ONLINE 1V1 LOBBY</h1>
         </div>
         <div class="header-controls">
@@ -133,7 +133,7 @@ export function renderOnlineLobby(
       </div>
 
       <footer class="online-lobby-note">
-        Peer-to-peer direct connection via PeerJS WebRTC. Note: strict school or corporate Wi-Fi firewalls can occasionally block direct P2P links.
+        Low-latency WebSocket room relay over HTTPS/WSS (with automatic PeerJS WebRTC fallback) — works seamlessly across mobile 4G/5G and Wi-Fi.
       </footer>
     </section>
   `;

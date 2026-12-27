@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { attachRoomRelay } from './relay.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST_DIR = path.resolve(__dirname, 'dist');
@@ -80,6 +81,8 @@ const server = http.createServer((req, res) => {
   });
 });
 
+attachRoomRelay(server);
+
 server.listen(PORT, HOST, () => {
-  console.log(`Aviv Showdown listening on http://localhost:${PORT}`);
+  console.log(`Aviv Showdown listening on http://localhost:${PORT} (with /ws relay)`);
 });
