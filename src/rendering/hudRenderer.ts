@@ -148,78 +148,194 @@ function drawRivalIntroBox(
   if (!intro) return;
 
   const [p1, p2] = match.fighters;
-  const boxX = 18;
-  const boxY = 58;
-  const boxW = STAGE_WIDTH - 36;
-  const boxH = 88;
+  const isP1Turn = intro.speakerIndex === 0;
+  const activeFighter = isP1Turn ? p1 : p2;
+  const activeAccent = isP1Turn ? '#ff4d5a' : '#00d9ff';
+  const fullLine = intro.lines[intro.speakerIndex];
+  const isTyping = intro.revealedChars < fullLine.length;
+
+  // Smooth ease-out slide-in over the first 12 frames of each speaker's beat
+  const slideT = Math.min(1, intro.beatFrames / 12);
+  const easeOut = 1 - Math.pow(1 - slideT, 3);
+  const talkBounce = isTyping ? Math.abs(Math.sin(frameTick * 0.45)) * 3.5 : Math.sin(frameTick * 0.14) * 1;
 
   ctx.save();
-  ctx.fillStyle = 'rgba(10, 14, 28, 0.95)';
+
+  // 1. Subtle dark backdrop dim over the arena so portraits & large text pop cleanly on all 3 stages
+  ctx.fillStyle = 'rgba(6, 10, 22, 0.74)';
+  ctx.fillRect(0, 52, STAGE_WIDTH, 218);
+
+  // Subtle retro spotlight behind the active speaker
+  const spotX = isP1Turn ? 78 : STAGE_WIDTH - 78;
+  const spotGrad = ctx.createRadialGradient(spotX, 114, 8, spotX, 114, 118);
+  spotGrad.addColorStop(0, isP1Turn ? 'rgba(255, 77, 90, 0.34)' : 'rgba(0, 217, 255, 0.34)');
+  spotGrad.addColorStop(1, 'rgba(6, 10, 22, 0)');
+  ctx.fillStyle = spotGrad;
+  ctx.fillRect(0, 52, STAGE_WIDTH, 130);
+
+  // 2. Large Pixel-Art Portraits (active fighter slides forward brightly lit; inactive dims)
+  const drawSpeakerPortrait = (idx: 0 | 1) => {
+    const active = intro.speakerIndex === idx;
+    const size = active ? 94 : 72;
+    const slideOffset = active ? (1 - easeOut) * (idx === 0 ? -34 : 34) : 0;
+    const x =
+      idx === 0
+        ? (active ? 18 : 24) + slideOffset
+        : STAGE_WIDTH - size - (active ? 18 : 24) + slideOffset;
+    const y = (active ? 64 - talkBounce : 86);
+    const frameColor = idx === 0 ? '#ff4d5a' : '#00d9ff';
+    const sp = sprites[idx];
+
+    ctx.save();
+    if (!active) {
+      ctx.globalAlpha = 0.36;
+    }
+
+    // Outer drop shadow & bold retro portrait border
+    ctx.fillStyle = '#070b15';
+    ctx.fillRect(x - 4, y - 4, size + 8, size + 8);
+    ctx.fillStyle = active ? '#ffe680' : '#334155';
+    ctx.fillRect(x - 3, y - 3, size + 6, size + 6);
+    ctx.fillStyle = active ? frameColor : '#1e293b';
+    ctx.fillRect(x - 1.5, y - 1.5, size + 3, size + 3);
+    ctx.fillStyle = '#0e172a';
+    ctx.fillRect(x, y, size, size);
+
+    ctx.imageSmoothingEnabled = false;
+    drawSpriteContain(
+      ctx,
+      sp.portraitSource,
+      sp.portraitWidth,
+      sp.portraitHeight,
+      x + 3,
+      y + 3,
+      size - 6,
+      size - 6
+    );
+
+    if (!active) {
+      ctx.fillStyle = 'rgba(6, 10, 22, 0.45)';
+      ctx.fillRect(x, y, size, size);
+    }
+    ctx.restore();
+  };
+
+  // Draw inactive portrait behind, active portrait on top
+  if (isP1Turn) {
+    drawSpeakerPortrait(1);
+    drawSpeakerPortrait(0);
+  } else {
+    drawSpeakerPortrait(0);
+    drawSpeakerPortrait(1);
+  }
+
+  // Center VS & beat indicator between portraits
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = 'bold 14px "Press Start 2P", monospace';
+  ctx.fillStyle = '#070b15';
+  ctx.fillText('VS', STAGE_WIDTH / 2 + 2, 104);
+  ctx.fillStyle = '#ffb703';
+  ctx.fillText('VS', STAGE_WIDTH / 2, 102);
+
+  // Beat pills (1/2, 2/2)
+  const dotY = 122;
+  ctx.fillStyle = isP1Turn ? '#ff4d5a' : '#334155';
+  ctx.fillRect(STAGE_WIDTH / 2 - 15, dotY, 12, 4);
+  ctx.fillStyle = !isP1Turn ? '#00d9ff' : '#334155';
+  ctx.fillRect(STAGE_WIDTH / 2 + 3, dotY, 12, 4);
+
+  // 3. Large Full-Width Arcade Speech Banner (easily readable on both desktop & small phones!)
+  const boxX = 12;
+  const boxY = 168;
+  const boxW = STAGE_WIDTH - 24;
+  const boxH = 92;
+
+  // Speech pointer triangle pointing toward the active speaker
+  const pointerX = isP1Turn ? 64 : STAGE_WIDTH - 64;
+  ctx.fillStyle = activeAccent;
+  ctx.beginPath();
+  ctx.moveTo(pointerX - 10, boxY);
+  ctx.lineTo(pointerX + 10, boxY);
+  ctx.lineTo(pointerX, boxY - 10);
+  ctx.closePath();
+  ctx.fill();
+
+  // Main speech banner body
+  ctx.fillStyle = 'rgba(8, 12, 26, 0.96)';
   ctx.fillRect(boxX, boxY, boxW, boxH);
-  ctx.strokeStyle = '#ffb703';
-  ctx.lineWidth = 2;
+  ctx.strokeStyle = activeAccent;
+  ctx.lineWidth = 2.5;
   ctx.strokeRect(boxX + 1, boxY + 1, boxW - 2, boxH - 2);
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(boxX + 4, boxY + 4, boxW - 8, boxH - 8);
 
-  // Mini portraits on left & right of dialogue box
-  const pSize = 30;
-  ctx.fillStyle = '#ff4d5a';
-  ctx.fillRect(boxX + 7, boxY + 10, pSize + 2, pSize + 2);
-  ctx.fillStyle = '#131d33';
-  ctx.fillRect(boxX + 8, boxY + 11, pSize, pSize);
-  drawSpriteContain(
-    ctx,
-    sprites[0].portraitSource,
-    sprites[0].portraitWidth,
-    sprites[0].portraitHeight,
-    boxX + 9,
-    boxY + 12,
-    pSize - 2,
-    pSize - 2
-  );
+  // Bold Nameplate Tab seated along top edge of banner
+  const slotTag = isP1Turn ? 'P1' : match.mode === 'CPU' ? 'CPU' : 'P2';
+  const nameplateText = `${slotTag} • ${activeFighter.config.name}  —  ${activeFighter.config.tagline.toUpperCase()}`;
+  ctx.font = 'bold 7.5px "Press Start 2P", monospace';
+  const plateW = Math.min(boxW - 16, ctx.measureText(nameplateText).width + 20);
+  const plateH = 17;
+  const plateX = isP1Turn ? boxX + 8 : boxX + boxW - plateW - 8;
+  const plateY = boxY - 9;
 
-  ctx.fillStyle = '#00d9ff';
-  ctx.fillRect(boxX + boxW - pSize - 9, boxY + 34, pSize + 2, pSize + 2);
-  ctx.fillStyle = '#131d33';
-  ctx.fillRect(boxX + boxW - pSize - 8, boxY + 35, pSize, pSize);
-  drawSpriteContain(
-    ctx,
-    sprites[1].portraitSource,
-    sprites[1].portraitWidth,
-    sprites[1].portraitHeight,
-    boxX + boxW - pSize - 7,
-    boxY + 36,
-    pSize - 2,
-    pSize - 2
-  );
+  ctx.fillStyle = '#070b15';
+  ctx.fillRect(plateX - 1, plateY - 1, plateW + 2, plateH + 2);
+  ctx.fillStyle = activeAccent;
+  ctx.fillRect(plateX, plateY, plateW, plateH);
+  ctx.fillStyle = '#0b1120';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(nameplateText, plateX + plateW / 2, plateY + plateH / 2 + 0.5);
 
-  // Two cleanly wrapped banter lines (never truncated mid-joke!)
-  const maxTextW = boxW - 94;
-  ctx.textBaseline = 'top';
-  ctx.font = 'bold 5px "Press Start 2P", monospace';
-
+  // 4. Large, High-Contrast Pre-Wrapped Typewriter Dialogue Text
+  ctx.font = 'bold 9.5px "Press Start 2P", monospace';
   ctx.textAlign = 'left';
-  ctx.fillStyle = '#ff8a92';
-  ctx.fillText(`${p1.config.name}:`, boxX + 44, boxY + 9);
-  ctx.fillStyle = '#f8fafc';
-  const p1Wrapped = wrapCanvasText(ctx, intro.lines[0], maxTextW, 2);
-  p1Wrapped.forEach((line, idx) => {
-    ctx.fillText(line, boxX + 44, boxY + 18 + idx * 8);
-  });
+  ctx.textBaseline = 'top';
+  const maxTextW = boxW - 28;
+  const wrappedFullLines = wrapCanvasText(ctx, `"${fullLine}"`, maxTextW, 3);
+
+  // Slice pre-wrapped lines up to revealedChars (+2 for opening/closing quotes) so words never jump while typing!
+  let charsRemaining = intro.revealedChars + 1 + (isTyping ? 0 : 1);
+  const textStartX = boxX + 14;
+  const textStartY = boxY + 17;
+  const lineHeight = 16;
+
+  for (let i = 0; i < wrappedFullLines.length; i++) {
+    if (charsRemaining <= 0) break;
+    const line = wrappedFullLines[i];
+    const shown = line.slice(0, charsRemaining);
+    charsRemaining -= line.length + 1;
+
+    // Subtle pixel drop shadow for ultra readability
+    ctx.fillStyle = '#050811';
+    ctx.fillText(shown, textStartX + 1, textStartY + i * lineHeight + 1);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(shown, textStartX, textStartY + i * lineHeight);
+
+    // Blinking arcade text cursor at end of active line while typing
+    if (isTyping && charsRemaining <= 0 && frameTick % 10 < 6) {
+      const cw = ctx.measureText(shown).width;
+      ctx.fillStyle = '#ffe680';
+      ctx.fillRect(textStartX + cw + 2, textStartY + i * lineHeight, 6, 10);
+    }
+  }
+
+  // 5. Footer Strip inside Speech Banner: Beat Timer Bar + Skip Hint
+  const footerY = boxY + boxH - 14;
+  const progressPct = Math.max(0, Math.min(1, intro.beatFrames / Math.max(1, intro.beatDurationFrames)));
+  ctx.fillStyle = '#1e293b';
+  ctx.fillRect(boxX + 14, footerY + 2, 74, 5);
+  ctx.fillStyle = activeAccent;
+  ctx.fillRect(boxX + 14, footerY + 2, Math.round(74 * progressPct), 5);
 
   ctx.textAlign = 'right';
-  ctx.fillStyle = '#67e8f9';
-  ctx.fillText(`:${p2.config.name}`, boxX + boxW - 44, boxY + 38);
-  ctx.fillStyle = '#fde68a';
-  const p2Wrapped = wrapCanvasText(ctx, intro.lines[1], maxTextW, 2);
-  p2Wrapped.forEach((line, idx) => {
-    ctx.fillText(line, boxX + boxW - 44, boxY + 47 + idx * 8);
-  });
+  ctx.textBaseline = 'middle';
+  ctx.font = 'bold 6px "Press Start 2P", monospace';
+  ctx.fillStyle = frameTick % 24 < 14 ? '#ffe680' : '#94a3b8';
+  ctx.fillText('TAP / PRESS ANY KEY TO SKIP >>', boxX + boxW - 14, footerY + 4.5);
 
-  // Skip prompt at bottom center
-  ctx.textAlign = 'center';
-  ctx.font = '5px "Press Start 2P", monospace';
-  ctx.fillStyle = frameTick % 24 < 12 ? '#cbd5e1' : '#64748b';
-  ctx.fillText('PRESS ANY BUTTON OR TAP TO SKIP >>', STAGE_WIDTH / 2, boxY + boxH - 10);
   ctx.restore();
 }
 

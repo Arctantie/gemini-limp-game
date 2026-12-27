@@ -97,6 +97,10 @@ export interface FighterConfig {
   palette: FighterPalette;
   stats: FighterStats;
   specialMove: SpecialMoveConfig;
+  /** Default spoken intro line for pre-match dialogue (used when no specific rivalIntros override matches) */
+  introLine?: string;
+  /** Optional pool of default intro lines for variety */
+  introLines?: string[];
   /** Optional 2-line rival banter keyed by opponent fighter id: [thisFighterLine, opponentReply] */
   rivalIntros?: Record<string, [string, string]>;
   /** True for characters added at runtime via Quick Add modal (stored in localStorage) */
@@ -329,8 +333,14 @@ export interface CalloutBanner {
 
 export interface RivalIntroState {
   lines: [string, string];
-  framesRemaining: number;
-  totalFrames: number;
+  /** Active speaking beat: 0 = Player 1 speaks, 1 = Player 2 responds */
+  speakerIndex: 0 | 1;
+  /** Elapsed frames in the current speaking beat */
+  beatFrames: number;
+  /** Duration of each speaking beat in frames (~180 = 3.0s at 60 FPS) */
+  beatDurationFrames: number;
+  /** Number of characters revealed in the active speaker's line */
+  revealedChars: number;
 }
 
 export interface PlayerMatchStats {

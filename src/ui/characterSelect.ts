@@ -3,12 +3,9 @@ import type {
   HouseRules,
   LoadedFighterSprites,
   MatchMode,
-  StageId,
 } from '../engine/types';
 import { SPECIAL_MOVE_ARCHETYPES } from '../fighters/roster';
 import { drawSpriteContain, getCachedFighterSprites } from '../rendering/spriteLoader';
-import { renderStageThumbnail } from '../rendering/stageRenderer';
-import { STAGES } from '../stages/stages';
 
 export interface CharacterSelectState {
   roster: FighterConfig[];
@@ -17,7 +14,6 @@ export interface CharacterSelectState {
   p1Id: string;
   p2Id: string;
   activeSlot: 0 | 1;
-  stageId: StageId;
   houseRules: HouseRules;
   muted: boolean;
 }
@@ -26,13 +22,12 @@ export interface CharacterSelectCallbacks {
   onSelectFighter: (slot: 0 | 1, fighterId: string) => void;
   onSwitchActiveSlot: (slot: 0 | 1) => void;
   onChangeMode: (mode: MatchMode) => void;
-  onSelectStage: (stageId: StageId) => void;
   onToggleHouseRule: (rule: keyof HouseRules) => void;
   onToggleMute: () => void;
   onOpenQuickAdd: () => void;
   onDeleteCustom: (fighterId: string) => void;
   onRandomize: () => void;
-  onStartMatch: () => void;
+  onProceedToStageSelect: () => void;
 }
 
 const HOUSE_RULE_ITEMS: ReadonlyArray<{
@@ -95,7 +90,7 @@ export function renderCharacterSelect(
     <section class="select-screen" id="character-select-screen">
       <header class="arcade-header">
         <div class="brand-lockup">
-          <div class="brand-badge">8-BIT ARCADE</div>
+          <div class="brand-badge">STEP 1 OF 2 • FIGHTER SELECT</div>
           <h1 class="game-title">AVIV SHOWDOWN</h1>
         </div>
 
@@ -148,7 +143,7 @@ export function renderCharacterSelect(
           </div>
         </article>
 
-        <!-- CENTER ROSTER GRID & FIGHT CTA -->
+        <!-- CENTER ROSTER GRID & NEXT STEP CTA -->
         <div class="roster-center">
           <div class="slot-switcher">
             <button type="button" id="pick-p1-tab" class="slot-switch-btn ${state.activeSlot === 0 ? 'is-p1-active' : ''}">
@@ -194,8 +189,8 @@ export function renderCharacterSelect(
 
           <div class="select-actions">
             <button type="button" id="randomize-btn" class="arcade-btn arcade-btn-ghost">RANDOM</button>
-            <button type="button" id="start-fight-btn" class="arcade-btn arcade-btn-primary start-fight-btn">
-              START FIGHT!
+            <button type="button" id="next-stage-btn" class="arcade-btn arcade-btn-primary start-fight-btn">
+              SELECT STAGE ▶
             </button>
           </div>
         </div>
@@ -237,60 +232,30 @@ export function renderCharacterSelect(
         </article>
       </div>
 
-      <!-- STAGE PICKER & HOUSE RULES BAR -->
-      <section class="setup-bar" aria-label="Stage Picker and House Rules">
-        <div class="stage-picker-block">
-          <div class="setup-heading-row">
-            <span class="setup-label">SELECT STAGE</span>
-            <span class="setup-hint">${state.houseRules.stageHazardsOff ? 'HAZARDS DISABLED' : 'HAZARDS ACTIVE'}</span>
-          </div>
-          <div class="stage-picker-grid" id="stage-picker-grid">
-            ${STAGES.map((stage) => {
-              const selected = stage.id === state.stageId;
-              return `
-                <button
-                  type="button"
-                  id="stage-card-${stage.id}"
-                  data-stage-id="${stage.id}"
-                  class="stage-card ${selected ? 'is-selected' : ''}"
-                  style="--stage-accent:${stage.accentColor}"
-                >
-                  <canvas class="pixel-canvas stage-thumb" width="160" height="90" data-stage-thumb="${stage.id}"></canvas>
-                  <div class="stage-card-info">
-                    <div class="stage-card-name">${stage.name}</div>
-                    <div class="stage-card-sub">${stage.subtitle}</div>
-                    <div class="stage-card-hazards">${stage.hazardSummary}</div>
-                  </div>
-                </button>
-              `;
-            }).join('')}
-          </div>
+      <!-- HOUSE RULES BAR -->
+      <section class="house-rules-block" id="house-rules-bar" aria-label="House Rules Modifiers">
+        <div class="setup-heading-row">
+          <span class="setup-label">HOUSE RULES</span>
+          <span class="setup-hint">${activeRuleCount > 0 ? `${activeRuleCount} ACTIVE` : 'STANDARD RULES'}</span>
         </div>
-
-        <div class="house-rules-block" id="house-rules-bar">
-          <div class="setup-heading-row">
-            <span class="setup-label">HOUSE RULES</span>
-            <span class="setup-hint">${activeRuleCount > 0 ? `${activeRuleCount} ACTIVE` : 'STANDARD RULES'}</span>
-          </div>
-          <div class="house-rules-grid">
-            ${HOUSE_RULE_ITEMS.map((item) => {
-              const on = state.houseRules[item.key];
-              return `
-                <button
-                  type="button"
-                  id="rule-toggle-${item.key}"
-                  data-rule-key="${item.key}"
-                  class="rule-chip ${on ? 'is-on' : ''}"
-                  aria-pressed="${on}"
-                  title="${item.desc}"
-                >
-                  <span class="rule-dot"></span>
-                  <span class="rule-name">${item.label}</span>
-                  <span class="rule-desc">${item.desc}</span>
-                </button>
-              `;
-            }).join('')}
-          </div>
+        <div class="house-rules-grid house-rules-wide">
+          ${HOUSE_RULE_ITEMS.map((item) => {
+            const on = state.houseRules[item.key];
+            return `
+              <button
+                type="button"
+                id="rule-toggle-${item.key}"
+                data-rule-key="${item.key}"
+                class="rule-chip ${on ? 'is-on' : ''}"
+                aria-pressed="${on}"
+                title="${item.desc}"
+              >
+                <span class="rule-dot"></span>
+                <span class="rule-name">${item.label}</span>
+                <span class="rule-desc">${item.desc}</span>
+              </button>
+            `;
+          }).join('')}
         </div>
       </section>
 
@@ -315,20 +280,12 @@ export function renderCharacterSelect(
     }
   });
 
-  // Render crisp 8-bit canvas thumbnails for all 3 stages
-  container.querySelectorAll<HTMLCanvasElement>('canvas[data-stage-thumb]').forEach((canvas) => {
-    const stageId = canvas.dataset.stageThumb as StageId | undefined;
-    if (stageId) {
-      renderStageThumbnail(canvas, stageId);
-    }
-  });
-
   container.querySelector('#mode-cpu-btn')?.addEventListener('click', () => cb.onChangeMode('CPU'));
   container.querySelector('#mode-2p-btn')?.addEventListener('click', () => cb.onChangeMode('LOCAL_2P'));
   container.querySelector('#open-quick-add-btn')?.addEventListener('click', cb.onOpenQuickAdd);
   container.querySelector('#select-mute-btn')?.addEventListener('click', cb.onToggleMute);
   container.querySelector('#randomize-btn')?.addEventListener('click', cb.onRandomize);
-  container.querySelector('#start-fight-btn')?.addEventListener('click', cb.onStartMatch);
+  container.querySelector('#next-stage-btn')?.addEventListener('click', cb.onProceedToStageSelect);
 
   container.querySelector('#pick-p1-tab')?.addEventListener('click', () => cb.onSwitchActiveSlot(0));
   container.querySelector('#pick-p2-tab')?.addEventListener('click', () => cb.onSwitchActiveSlot(1));
@@ -347,13 +304,6 @@ export function renderCharacterSelect(
       e.stopPropagation();
       const id = btn.dataset.deleteId;
       if (id) cb.onDeleteCustom(id);
-    });
-  });
-
-  container.querySelectorAll<HTMLButtonElement>('button[data-stage-id]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const sid = btn.dataset.stageId as StageId | undefined;
-      if (sid) cb.onSelectStage(sid);
     });
   });
 

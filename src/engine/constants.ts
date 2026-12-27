@@ -59,6 +59,7 @@ export const SUDDEN_DEATH_MAX_INSET = 132;
 
 export const ROUNDS_TO_WIN = 2;
 export const ROUND_TIME_SECONDS = 99;
-export const RIVAL_INTRO_FRAMES = 215;
+export const RIVAL_INTRO_BEAT_FRAMES = 180; // 3.0s per speaker beat
+export const RIVAL_INTRO_FRAMES = RIVAL_INTRO_BEAT_FRAMES * 2;
 export const ROUND_INTRO_FRAMES = 96;
 export const ROUND_OVER_FRAMES = 140;

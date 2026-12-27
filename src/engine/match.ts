@@ -16,7 +16,7 @@ import {
   LOW_GRAVITY_MULTIPLIER,
   PARRY_ATTACKER_STAGGER_FRAMES,
   PARRY_FLASH_FRAMES,
-  RIVAL_INTRO_FRAMES,
+  RIVAL_INTRO_BEAT_FRAMES,
   ROUND_INTRO_FRAMES,
   ROUND_OVER_FRAMES,
   ROUND_TIME_SECONDS,
@@ -75,6 +75,7 @@ export interface SoundHooks {
   playSuddenDeath: () => void;
   playHazardWarn: () => void;
   playHazardHit: () => void;
+  playDialogueBlip: (speakerIndex: 0 | 1) => void;
   playJump: () => void;
   playSpecial: (type: 'special' | 'slam' | 'dash' | 'projectile' | 'uppercut') => void;
   playRoundStart: () => void;
@@ -152,15 +153,17 @@ export class MatchEngine {
     this.sound = sound;
     this.callbacks = callbacks;
 
-    // Initialize Round 1 with pre-match Rival Intro banter
+    // Initialize Round 1 with two-beat turn-based Pre-Match Intro Dialogue
     this.prepareRoundEntities(1);
     const lines = resolveRivalIntro(p1Config, p2Config);
     this.phase = 'RIVAL_INTRO';
     this.phaseFrames = 0;
     this.rivalIntro = {
       lines,
-      framesRemaining: RIVAL_INTRO_FRAMES,
-      totalFrames: RIVAL_INTRO_FRAMES,
+      speakerIndex: 0,
+      beatFrames: 0,
+      beatDurationFrames: RIVAL_INTRO_BEAT_FRAMES,
+      revealedChars: 0,
     };
   }
 
@@ -176,6 +179,24 @@ export class MatchEngine {
     return STAGE_RIGHT - this.suddenDeathWallInset;
   }
 
+  /**
+   * Advances the pre-match intro cleanly:
+   * - Beat 1 (P1 speaking) -> Beat 2 (P2 responds)
+   * - Beat 2 (P2 speaking) -> ROUND 1 — FIGHT!
+   */
+  public advanceRivalIntro(): void {
+    if (this.phase !== 'RIVAL_INTRO' || !this.rivalIntro) return;
+    if (this.rivalIntro.speakerIndex === 0) {
+      this.rivalIntro.speakerIndex = 1;
+      this.rivalIntro.beatFrames = 0;
+      this.rivalIntro.revealedChars = 0;
+      this.sound.playDialogueBlip(1);
+    } else {
+      this.skipRivalIntro();
+    }
+  }
+
+  /** Immediately skips any remaining intro dialogue straight into Round 1. */
   public skipRivalIntro(): void {
     if (this.phase !== 'RIVAL_INTRO') return;
     this.rivalIntro = null;
@@ -253,15 +274,29 @@ export class MatchEngine {
 
     this.phaseFrames++;
 
-    // === PRE-MATCH RIVAL INTRO ===
+    // === PRE-MATCH TWO-BEAT RIVAL INTRO ===
     if (this.phase === 'RIVAL_INTRO') {
       this.fighters[0].animTick++;
       this.fighters[1].animTick++;
       if (this.rivalIntro) {
-        this.rivalIntro.framesRemaining--;
-        const allowSkip = this.phaseFrames > 14 && (p1Input.anyPressed || p2Input.anyPressed);
-        if (allowSkip || this.rivalIntro.framesRemaining <= 0) {
-          this.skipRivalIntro();
+        const intro = this.rivalIntro;
+        intro.beatFrames++;
+        const fullLine = intro.lines[intro.speakerIndex];
+        const prevChars = intro.revealedChars;
+        const targetChars = Math.min(fullLine.length, Math.floor(intro.beatFrames * 0.72));
+        intro.revealedChars = targetChars;
+
+        // Soft retro chiptune speech blips while typing non-space characters
+        if (targetChars > prevChars && targetChars <= fullLine.length) {
+          const ch = fullLine[targetChars - 1];
+          if (ch && ch !== ' ' && targetChars % 3 === 1) {
+            this.sound.playDialogueBlip(intro.speakerIndex);
+          }
+        }
+
+        const allowAdvance = intro.beatFrames > 14 && (p1Input.anyPressed || p2Input.anyPressed);
+        if (allowAdvance || intro.beatFrames >= intro.beatDurationFrames) {
+          this.advanceRivalIntro();
         }
       } else {
         this.beginRoundIntro();

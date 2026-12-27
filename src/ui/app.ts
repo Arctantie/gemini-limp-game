@@ -22,12 +22,13 @@ import {
   loadFighterSprites,
   preloadRosterSprites,
 } from '../rendering/spriteLoader';
-import { getStageConfig, STAGES } from '../stages/stages';
+import { getStageConfig } from '../stages/stages';
 import { renderCharacterSelect } from './characterSelect';
 import { openQuickAddModal } from './quickAddModal';
+import { renderStageSelect } from './stageSelect';
 import { isTouchOrNarrowDevice, TouchControls } from './touchControls';
 
-type AppScreen = 'SELECT' | 'MATCH';
+type AppScreen = 'SELECT' | 'STAGE_SELECT' | 'MATCH';
 
 export class AvivShowdownApp {
   private readonly root: HTMLElement;
@@ -57,6 +58,8 @@ export class AvivShowdownApp {
   private showTouchPadOverride: boolean | null = null;
   private portraitDismissed = false;
   private matchLaunchToken = 0;
+  private cleanupStageSelect: (() => void) | null = null;
+  private cleanupMatchIntroKeys: (() => void) | null = null;
 
   constructor(root: HTMLElement) {
     this.root = root;
@@ -82,6 +85,8 @@ export class AvivShowdownApp {
     this.sprites = await preloadRosterSprites(this.roster);
     if (this.screen === 'SELECT') {
       this.renderSelectScreen();
+    } else if (this.screen === 'STAGE_SELECT') {
+      this.renderStageSelectScreen();
     }
   }
 
@@ -91,16 +96,28 @@ export class AvivShowdownApp {
     }
   };
 
+  private teardownStageSelect(): void {
+    if (this.cleanupStageSelect) {
+      this.cleanupStageSelect();
+      this.cleanupStageSelect = null;
+    }
+  }
+
   private renderCurrentScreen(): void {
+    this.teardownStageSelect();
     if (this.screen === 'SELECT') {
       this.stopMatch();
       this.renderSelectScreen();
+    } else if (this.screen === 'STAGE_SELECT') {
+      this.stopMatch();
+      this.renderStageSelectScreen();
     } else {
       void this.launchMatchScreen();
     }
   }
 
   private renderSelectScreen(): void {
+    this.teardownStageSelect();
     this.input.setMatchActive(false);
     renderCharacterSelect(
       this.root,
@@ -111,7 +128,6 @@ export class AvivShowdownApp {
         p1Id: this.p1Id,
         p2Id: this.p2Id,
         activeSlot: this.activeSlot,
-        stageId: this.stageId,
         houseRules: { ...this.houseRules },
         muted: this.sound.isMuted(),
       },
@@ -137,12 +153,6 @@ export class AvivShowdownApp {
           this.sound.unlock();
           this.sound.playMenuBlip();
           this.mode = mode;
-          this.renderSelectScreen();
-        },
-        onSelectStage: (stageId) => {
-          this.sound.unlock();
-          this.sound.playMenuBlip();
-          this.stageId = stageId;
           this.renderSelectScreen();
         },
         onToggleHouseRule: (rule) => {
@@ -194,16 +204,59 @@ export class AvivShowdownApp {
             this.p1Id = this.roster[idx1].id;
             this.p2Id = this.roster[idx2].id;
           }
-          const rndStage = STAGES[Math.floor(Math.random() * STAGES.length)];
-          if (rndStage) this.stageId = rndStage.id;
           this.renderSelectScreen();
         },
-        onStartMatch: () => {
+        onProceedToStageSelect: () => {
+          this.sound.unlock();
+          this.sound.playMenuConfirm();
+          this.screen = 'STAGE_SELECT';
+          this.renderCurrentScreen();
+        },
+      }
+    );
+  }
+
+  private renderStageSelectScreen(): void {
+    this.teardownStageSelect();
+    this.input.setMatchActive(false);
+    const p1 = this.roster.find((f) => f.id === this.p1Id) ?? this.roster[0];
+    const p2 = this.roster.find((f) => f.id === this.p2Id) ?? this.roster[1] ?? this.roster[0];
+
+    this.cleanupStageSelect = renderStageSelect(
+      this.root,
+      {
+        p1,
+        p2,
+        sprites: this.sprites,
+        mode: this.mode,
+        stageId: this.stageId,
+        houseRules: { ...this.houseRules },
+        muted: this.sound.isMuted(),
+      },
+      {
+        onSelectStage: (stageId) => {
+          this.sound.unlock();
+          this.sound.playMenuBlip();
+          this.stageId = stageId;
+          this.renderStageSelectScreen();
+        },
+        onConfirmStage: () => {
           this.sound.unlock();
           this.sound.playMenuConfirm();
           this.screen = 'MATCH';
           this.portraitDismissed = false;
           this.renderCurrentScreen();
+        },
+        onBack: () => {
+          this.sound.unlock();
+          this.sound.playMenuBlip();
+          this.screen = 'SELECT';
+          this.renderCurrentScreen();
+        },
+        onToggleMute: () => {
+          this.sound.unlock();
+          this.sound.toggleMute();
+          this.renderStageSelectScreen();
         },
       }
     );
@@ -221,7 +274,7 @@ export class AvivShowdownApp {
 
   /**
    * Ensures both selected fighters' PNG sprites are preloaded before rendering
-   * the match canvas and starting the 60 FPS loop.
+   * the match canvas and starting the 60 FPS loop (Pre-Match Intro -> Match).
    */
   private async launchMatchScreen(): Promise<void> {
     const token = ++this.matchLaunchToken;
@@ -252,6 +305,7 @@ export class AvivShowdownApp {
         <header class="match-topbar">
           <div class="match-topbar-left">
             <button type="button" id="back-to-select-btn" class="arcade-btn arcade-btn-ghost compact-btn">◀ ROSTER</button>
+            <button type="button" id="back-to-stage-btn" class="arcade-btn arcade-btn-ghost compact-btn">STAGE</button>
             <span class="match-mode-pill">${this.mode === 'CPU' ? '1P VS CPU' : 'LOCAL 2P'}</span>
             <span class="match-stage-pill" id="match-stage-pill">${stageConfig.name}</span>
             ${ruleBadges.map((b) => `<span class="match-rule-pill">${b}</span>`).join('')}
@@ -284,7 +338,8 @@ export class AvivShowdownApp {
                 <div class="victory-stats-grid" id="victory-stats-grid"></div>
                 <div class="victory-actions">
                   <button type="button" id="rematch-btn" class="arcade-btn arcade-btn-primary">REMATCH</button>
-                  <button type="button" id="victory-select-btn" class="arcade-btn arcade-btn-secondary">CHARACTER SELECT</button>
+                  <button type="button" id="victory-stage-btn" class="arcade-btn arcade-btn-secondary">CHANGE STAGE</button>
+                  <button type="button" id="victory-select-btn" class="arcade-btn arcade-btn-ghost">CHANGE FIGHTERS</button>
                 </div>
               </div>
             </div>
@@ -345,13 +400,37 @@ export class AvivShowdownApp {
     matchScreen.addEventListener('gestureend', preventZoom, { passive: false });
     canvas.addEventListener('touchend', preventZoom, { passive: false });
 
-    // Tapping or clicking the canvas skips the Rival Intro dialogue cleanly!
+    // Tapping/clicking the arena advances the active intro beat (P1 -> P2 -> Round 1)
     canvas.addEventListener('pointerdown', () => {
       this.sound.unlock();
       if (this.match && this.match.phase === 'RIVAL_INTRO') {
-        this.match.skipRivalIntro();
+        this.match.advanceRivalIntro();
       }
     });
+
+    // Any key press during RIVAL_INTRO advances line (or Escape skips straight to Round 1)
+    const onIntroKeyDown = (e: KeyboardEvent) => {
+      if (e.repeat || !this.match || this.match.phase !== 'RIVAL_INTRO') return;
+      if (e.code === 'Escape') {
+        e.preventDefault();
+        this.match.skipRivalIntro();
+      } else if (
+        this.match.rivalIntro &&
+        this.match.rivalIntro.beatFrames > 10 &&
+        !['ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'MetaLeft', 'MetaRight'].includes(e.code)
+      ) {
+        // Non-gameplay keys (e.g. Q, E, Z, X, Tab) also advance cleanly
+        const handledByInputManager = new Set([
+          'KeyW', 'KeyF', 'KeyG', 'KeyH', 'KeyS', 'Space',
+          'ArrowUp', 'ArrowDown', 'KeyJ', 'KeyK', 'KeyL', 'Enter', 'NumpadEnter',
+        ]);
+        if (!handledByInputManager.has(e.code)) {
+          this.match.advanceRivalIntro();
+        }
+      }
+    };
+    window.addEventListener('keydown', onIntroKeyDown);
+    this.cleanupMatchIntroKeys = () => window.removeEventListener('keydown', onIntroKeyDown);
 
     this.touchControls = new TouchControls(this.input, () => this.sound.unlock());
     viewport.appendChild(this.touchControls.element);
@@ -360,6 +439,12 @@ export class AvivShowdownApp {
     this.root.querySelector('#back-to-select-btn')?.addEventListener('click', () => {
       this.sound.playMenuBlip();
       this.screen = 'SELECT';
+      this.renderCurrentScreen();
+    });
+
+    this.root.querySelector('#back-to-stage-btn')?.addEventListener('click', () => {
+      this.sound.playMenuBlip();
+      this.screen = 'STAGE_SELECT';
       this.renderCurrentScreen();
     });
 
@@ -388,8 +473,14 @@ export class AvivShowdownApp {
     this.root.querySelector('#rematch-btn')?.addEventListener('click', () => {
       this.sound.playMenuConfirm();
       this.stopMatch();
-      // House Rules & Stage Selection stay preserved across rematches!
+      // Rematch preserves exact stage & House Rules!
       void this.launchMatchScreen();
+    });
+
+    this.root.querySelector('#victory-stage-btn')?.addEventListener('click', () => {
+      this.sound.playMenuBlip();
+      this.screen = 'STAGE_SELECT';
+      this.renderCurrentScreen();
     });
 
     this.root.querySelector('#victory-select-btn')?.addEventListener('click', () => {
@@ -482,6 +573,9 @@ export class AvivShowdownApp {
         const [p1In, p2In] = this.input.pollInputs();
         this.match.step(p1In, p2In);
         if (this.touchControls) {
+          // Keep touch buttons cleanly hidden during the big pre-match intro dialogue banner!
+          const hideForIntro = this.match.phase === 'RIVAL_INTRO';
+          this.touchControls.element.classList.toggle('is-intro-hidden', hideForIntro);
           this.touchControls.setGrabAvailable(
             this.match.phase === 'FIGHTING' && this.match.fighters[0].inThrowRange
           );
@@ -514,6 +608,10 @@ export class AvivShowdownApp {
 
   private stopMatch(): void {
     this.matchLaunchToken++;
+    if (this.cleanupMatchIntroKeys) {
+      this.cleanupMatchIntroKeys();
+      this.cleanupMatchIntroKeys = null;
+    }
     if (this.loop) {
       this.loop.stop();
       this.loop = null;

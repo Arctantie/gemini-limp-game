@@ -123,11 +123,16 @@ export const ROSTER: FighterConfig[] = [
       projectileColor: '#c98a2c',
       effectStyle: 'banana',
     },
+    introLine: 'All aboard! The Captain is about to serve a brown banana beatdown.',
+    introLines: [
+      'All aboard! The Captain is about to serve a brown banana beatdown.',
+      'Hope you brought snacks—once I peel this banana, it is game over!',
+    ],
     rivalIntros: {
-      nadav: ['"Put the phone away, Nadav—the Captain is talking."', '"Smile for the clip, Haitin! This is going viral."'],
-      milstein: ['"Doc, tell me—is a brown banana medically approved?"', '"Absolutely not. I\'m writing you a prescription."'],
-      filus: ['"Rizz won\'t save you from Captain power."', '"Just wait till you see Card 21, Cap."'],
-      eitan: ['"Did you buff yourself in the code, Eitan?"', '"Strictly balanced. Now hold still while I vibecode."'],
+      nadav: ['Put the phone away, Nadav—the Captain is talking.', 'Smile for the clip, Haitin! This is going viral.'],
+      milstein: ['Doc, tell me—is a brown banana medically approved?', 'Absolutely not. I am writing you a prescription.'],
+      filus: ['Rizz will not save you from Captain power.', 'Just wait till you see Card 21, Cap.'],
+      eitan: ['Did you buff yourself in the code, Eitan?', 'Strictly balanced. Now hold still while I vibecode.'],
     },
   },
   {
@@ -162,11 +167,16 @@ export const ROSTER: FighterConfig[] = [
       projectileColor: '#ff3b4e',
       effectStyle: 'phone',
     },
+    introLine: 'Camera is rolling! Say cheese before this clip goes viral.',
+    introLines: [
+      'Camera is rolling! Say cheese before this clip goes viral.',
+      'Ready to get ratioed in 4K? Let us make this quick!',
+    ],
     rivalIntros: {
-      haitin: ['"Let\'s get this Captain takedown in 4K!"', '"One brown banana and your phone is toast."'],
-      milstein: ['"Any medical cure for getting ratioed, Doc?"', '"Yes—a heavy dose of Rx Overdose."'],
-      filus: ['"Your rizz is about to get exposed on camera!"', '"Flash all the clips you want, Card 21 wins."'],
-      eitan: ['"Hope your server can handle this viral blast."', '"I\'ll patch you out in real time."'],
+      haitin: ['Let us get this Captain takedown in 4K!', 'One brown banana and your phone is toast.'],
+      milstein: ['Any medical cure for getting ratioed, Doc?', 'Yes—a heavy dose of Rx Overdose.'],
+      filus: ['Your rizz is about to get exposed on camera!', 'Flash all the clips you want, Card 21 wins.'],
+      eitan: ['Hope your server can handle this viral blast.', 'I will patch you out in real time.'],
     },
   },
   {
@@ -201,10 +211,15 @@ export const ROSTER: FighterConfig[] = [
       projectileColor: '#2ec4b6',
       effectStyle: 'medicine',
     },
+    introLine: 'The Doctor is in. Time for your daily prescription of pain!',
+    introLines: [
+      'The Doctor is in. Time for your daily prescription of pain!',
+      'Diagnosis: severe lack of parries. Take two of these!',
+    ],
     rivalIntros: {
-      filus: ['"Diagnosis: terminal overconfidence."', '"Only side effect is your attacks getting locked."'],
-      eitan: ['"Too much screen time, Eitan. Take two of these."', '"Can\'t—Gemini is mid-compile right now!"'],
-      haitin: ['"You\'re seriously eating a peel-less brown banana?"', '"Peak nutrition, Doc. Watch and learn!"'],
+      filus: ['Diagnosis: terminal overconfidence.', 'Only side effect is your attacks getting locked.'],
+      eitan: ['Too much screen time, Eitan. Take two of these.', 'Cannot—Gemini is mid-compile right now!'],
+      haitin: ['You are seriously eating a peel-less brown banana?', 'Peak nutrition, Doc. Watch and learn!'],
     },
   },
   {
@@ -239,9 +254,14 @@ export const ROSTER: FighterConfig[] = [
       projectileColor: '#ffd166',
       effectStyle: 'card21',
     },
+    introLine: 'Unmatched rizz, Card 21 in pocket—you cannot even touch me.',
+    introLines: [
+      'Unmatched rizz, Card 21 in pocket—you cannot even touch me.',
+      'Check the card: 21 means you do not even get to swing!',
+    ],
     rivalIntros: {
-      eitan: ['"Can Gemini generate rizz like this?"', '"Let\'s see your rizz survive 999ms ping."'],
-      nadav: ['"Careful who you film—Card 21 is loaded."', '"Parry timing ready. Bring it!"'],
+      eitan: ['Can Gemini generate rizz like this?', 'Let us see your rizz survive 999ms ping.'],
+      nadav: ['Careful who you film—Card 21 is loaded.', 'Parry timing ready. Bring it!'],
     },
   },
   {
@@ -276,12 +296,27 @@ export const ROSTER: FighterConfig[] = [
       projectileColor: '#38bdf8',
       effectStyle: 'gemini',
     },
+    introLine: 'Laptop open, Gemini warmed up—time to vibecode your defeat.',
+    introLines: [
+      'Laptop open, Gemini warmed up—time to vibecode your defeat.',
+      'I coded every pixel of this arena. Hope you enjoy lag spikes!',
+    ],
     rivalIntros: {
-      haitin: ['"I built this arena, Captain—I know every pixel."', '"Then you should\'ve nerfed the brown banana!"'],
-      filus: ['"Watch what happens when I vibecode your hitbox."', '"Card 21 says you can\'t even type."'],
+      haitin: ['I built this arena, Captain—I know every pixel.', 'Then you should have nerfed the brown banana!'],
+      filus: ['Watch what happens when I vibecode your hitbox.', 'Card 21 says you cannot even type.'],
     },
   },
 ];
+
+function pickCharacterIntroLine(fighter: FighterConfig, fallback: string): string {
+  if (fighter.introLines && fighter.introLines.length > 0) {
+    return fighter.introLines[Math.floor(Math.random() * fighter.introLines.length)];
+  }
+  if (fighter.introLine && fighter.introLine.trim().length > 0) {
+    return fighter.introLine.trim();
+  }
+  return fallback;
+}
 
 export function resolveRivalIntro(p1: FighterConfig, p2: FighterConfig): [string, string] {
   if (p1.rivalIntros && p1.rivalIntros[p2.id]) {
@@ -291,6 +326,9 @@ export function resolveRivalIntro(p1: FighterConfig, p2: FighterConfig): [string
     const [p2Line, p1Reply] = p2.rivalIntros[p1.id];
     return [p1Reply, p2Line];
   }
-  const idx = Math.floor(Math.random() * GENERIC_RIVAL_INTROS.length);
-  return GENERIC_RIVAL_INTROS[idx];
+  const fallbackPair = GENERIC_RIVAL_INTROS[Math.floor(Math.random() * GENERIC_RIVAL_INTROS.length)];
+  return [
+    pickCharacterIntroLine(p1, fallbackPair[0]),
+    pickCharacterIntroLine(p2, fallbackPair[1]),
+  ];
 }

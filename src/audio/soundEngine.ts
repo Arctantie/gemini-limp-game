@@ -133,6 +133,12 @@ export class SoundEngine implements SoundHooks {
     this.tone(784, 1046, 0.11, 'square', 0.09, 0.055);
   }
 
+  public playDialogueBlip(speakerIndex: 0 | 1): void {
+    const base = speakerIndex === 0 ? 390 : 510;
+    const jitter = (Math.random() - 0.5) * 65;
+    this.tone(base + jitter, base + jitter + 35, 0.032, 'square', 0.045);
+  }
+
   public playLightAttack(): void {
     this.noiseBurst(0.05, 1800, 0.09);
     this.tone(360, 170, 0.06, 'triangle', 0.08);
