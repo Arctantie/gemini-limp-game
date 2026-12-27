@@ -1,0 +1,182 @@
+export type SpecialMoveType =
+  | 'PROJECTILE'
+  | 'DASH_STRIKE'
+  | 'AREA_SLAM'
+  | 'UPPERCUT_LAUNCH';
+
+export type EffectStyle = 'fire' | 'electric' | 'earth' | 'starlight';
+
+export interface FighterPalette {
+  /** Primary torso / shirt hex color */
+  shirt: string;
+  /** Pants / shorts / boots hex color */
+  outfit: string;
+  /** Gloves, headband, belt, and highlight hex color */
+  accent: string;
+  /** Optional skin tone hex color for arms & procedural fallback face */
+  skin?: string;
+  /** Optional hair hex color for procedural fallback face */
+  hair?: string;
+}
+
+export interface FighterStats {
+  /** Movement speed & agility (1-10) */
+  speed: number;
+  /** Attack power & knockback multiplier (1-10) */
+  power: number;
+  /** Maximum health pool multiplier (1-10) */
+  health: number;
+}
+
+export interface SpecialMoveConfig {
+  /** Display name shown on character select and arcade callout banner */
+  name: string;
+  /** Reusable combat archetype handled by the modular special move engine */
+  type: SpecialMoveType;
+  /** Short flavor/mechanic summary */
+  description: string;
+  /** Base damage on clean hit */
+  damage: number;
+  /** Minimum cooldown between uses in milliseconds */
+  cooldownMs: number;
+  /** Primary hex color for projectiles, trails, and particles */
+  projectileColor: string;
+  /** Visual particle / glow style preset */
+  effectStyle: EffectStyle;
+}
+
+export interface FighterConfig {
+  id: string;
+  name: string;
+  tagline: string;
+  /** Path to image under public/characters/ or a base64 data URL (fallback renders if missing) */
+  photoUrl: string;
+  palette: FighterPalette;
+  stats: FighterStats;
+  specialMove: SpecialMoveConfig;
+  /** True for characters added at runtime via Quick Add modal (stored in localStorage) */
+  isCustom?: boolean;
+}
+
+export type FighterState =
+  | 'IDLE'
+  | 'WALK'
+  | 'JUMP'
+  | 'LIGHT_ATTACK'
+  | 'HEAVY_ATTACK'
+  | 'BLOCK'
+  | 'SPECIAL'
+  | 'HITSTUN'
+  | 'KO';
+
+export type MatchMode = 'CPU' | 'LOCAL_2P';
+
+export type MatchPhase =
+  | 'ROUND_INTRO'
+  | 'FIGHTING'
+  | 'ROUND_OVER'
+  | 'MATCH_OVER';
+
+export interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface InputState {
+  left: boolean;
+  right: boolean;
+  jump: boolean;
+  light: boolean;
+  heavy: boolean;
+  block: boolean;
+  special: boolean;
+  /** Edge-triggered presses (true only on the frame the button was pressed) */
+  jumpPressed: boolean;
+  lightPressed: boolean;
+  heavyPressed: boolean;
+  specialPressed: boolean;
+}
+
+export interface PixelatedAvatar {
+  /** 24x24 crisp 8-bit square portrait for Character Select & HUD */
+  portraitCanvas: HTMLCanvasElement;
+  /** 20x20 masked & outlined 8-bit head sprite for the animated fighter body */
+  headCanvas: HTMLCanvasElement;
+  /** True when loaded from an actual photo; false when using procedural pixel-art fallback */
+  fromPhoto: boolean;
+}
+
+export interface Projectile {
+  id: number;
+  ownerIndex: 0 | 1;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  width: number;
+  height: number;
+  damage: number;
+  knockbackX: number;
+  knockbackY: number;
+  color: string;
+  effectStyle: EffectStyle;
+  lifeFrames: number;
+  maxLifeFrames: number;
+  facing: 1 | -1;
+}
+
+export interface Particle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  size: number;
+  color: string;
+  life: number;
+  maxLife: number;
+  gravity: number;
+}
+
+export interface Shockwave {
+  ownerIndex: 0 | 1;
+  x: number;
+  y: number;
+  vx: number;
+  width: number;
+  height: number;
+  damage: number;
+  color: string;
+  life: number;
+  maxLife: number;
+  hitApplied: boolean;
+}
+
+export interface Afterimage {
+  x: number;
+  y: number;
+  facing: 1 | -1;
+  color: string;
+  alpha: number;
+  state: FighterState;
+}
+
+export interface FloatingText {
+  x: number;
+  y: number;
+  vy: number;
+  text: string;
+  color: string;
+  life: number;
+  maxLife: number;
+}
+
+export interface CalloutBanner {
+  fighterName: string;
+  moveName: string;
+  color: string;
+  playerIndex: 0 | 1;
+  framesRemaining: number;
+  totalFrames: number;
+}
