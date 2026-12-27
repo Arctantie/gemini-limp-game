@@ -1,6 +1,35 @@
 import { GROUND_Y, GUARD_MAX } from '../engine/constants';
 import type { Fighter } from '../engine/fighter';
-import type { Afterimage, PixelatedAvatar } from '../engine/types';
+import type { Afterimage, LoadedFighterSprites } from '../engine/types';
+
+let flashScratchCanvas: HTMLCanvasElement | null = null;
+
+function getWhiteTintedSprite(
+  source: HTMLImageElement | HTMLCanvasElement,
+  srcW: number,
+  srcH: number
+): HTMLCanvasElement {
+  if (!flashScratchCanvas) {
+    flashScratchCanvas = document.createElement('canvas');
+  }
+  const w = Math.max(1, Math.min(256, srcW));
+  const h = Math.max(1, Math.min(256, srcH));
+  if (flashScratchCanvas.width !== w || flashScratchCanvas.height !== h) {
+    flashScratchCanvas.width = w;
+    flashScratchCanvas.height = h;
+  }
+  const sctx = flashScratchCanvas.getContext('2d')!;
+  sctx.clearRect(0, 0, w, h);
+  sctx.globalCompositeOperation = 'source-over';
+  sctx.imageSmoothingEnabled = false;
+  sctx.drawImage(source, 0, 0, w, h);
+  // Tint only opaque sprite pixels white, keeping PNG transparency 100% intact
+  sctx.globalCompositeOperation = 'source-atop';
+  sctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
+  sctx.fillRect(0, 0, w, h);
+  sctx.globalCompositeOperation = 'source-over';
+  return flashScratchCanvas;
+}
 
 function darken(hex: string, factor = 0.72): string {
   const clean = hex.replace('#', '');
@@ -36,28 +65,20 @@ export function renderAfterimages(ctx: CanvasRenderingContext2D, afterimages: Af
 }
 
 /**
- * Digitized Big-Head Arcade Fighter Renderer.
+ * Direct Transparent PNG Sprite Fighter Renderer supporting both:
+ * - `spriteMode: "head"`     — renders the crisp transparent head PNG onto the animated 8-bit body
+ * - `spriteMode: "fullbody"` — renders a single transparent full-body PNG with procedural arcade motion
  *
- * - Renders each fighter's body using their distinct `palette` (shirt, pants,
- *   shoes, gloves/accent) and `build` (`heightScale` / `widthScale`) from roster.ts.
- * - Composites an oversized 34x34 world-unit (68x68 native px) digitized Big Head
- *   (~40% of total height) so every friend is immediately recognizable mid-fight.
- * - Visualizes Block Fatigue on the curved energy barrier and Guard Break dizzy stars.
+ * Respects `config.facing` ("right" | "left"), `spriteScale`, and `spriteOffset`
+ * while keeping combat hitboxes/hurtboxes completely decoupled from raw PNG dimensions.
  */
 export function renderFighter(
   ctx: CanvasRenderingContext2D,
   fighter: Fighter,
-  avatar: PixelatedAvatar
+  sprites: LoadedFighterSprites
 ): void {
   const { x, y, facing, state, stateFrame, animTick, config } = fighter;
-  const { shirt, outfit, accent } = config.palette;
-  const shoes = config.palette.shoes ?? accent;
-  const shirtDark = darken(shirt, 0.74);
-  const shirtLight = lighten(shirt, 1.15);
-  const outfitDark = darken(outfit, 0.72);
-  const skin = config.palette.skin ?? '#f1c29b';
-  const outline = '#0e111b';
-
+  const { accent } = config.palette;
   const hScale = config.build?.heightScale ?? 1.0;
   const wScale = config.build?.widthScale ?? 1.0;
 
@@ -67,7 +88,7 @@ export function renderFighter(
   const rx = x + glitchJitterX;
   const ry = y;
 
-  // Ground shadow (widens slightly with character build)
+  // Ground shadow
   const heightAboveGround = Math.max(0, GROUND_Y - y);
   const shadowScale = Math.max(0.42, 1 - heightAboveGround / 145);
   const shadowW = 34 * wScale * shadowScale;
@@ -76,7 +97,7 @@ export function renderFighter(
   ctx.ellipse(rx, GROUND_Y, shadowW / 2, 3.4 * shadowScale, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Player glow bar under feet
+  // Player indicator pip on boardwalk floor
   ctx.fillStyle = fighter.playerIndex === 0 ? '#ff4d5a' : '#00d9ff';
   ctx.fillRect(rx - 7, GROUND_Y + 2, 14, 2);
 
@@ -86,7 +107,7 @@ export function renderFighter(
 
   const isFlashing = fighter.hitFlashFrames > 0 && fighter.hitFlashFrames % 2 === 0;
 
-  // === EXTRAVAGANT ACTIVE BANANA POWER-UP FLAME AURA ===
+  // === ACTIVE BANANA POWER-UP FLAME AURA ===
   if (fighter.hasBananaBuff) {
     ctx.save();
     const pulse = Math.sin(animTick * 0.45) * 4;
@@ -105,7 +126,7 @@ export function renderFighter(
     ctx.restore();
   }
 
-  // === EXTRAVAGANT BEHIND-BODY SPECIAL HOLOGRAMS ===
+  // === BEHIND-BODY SPECIAL HOLOGRAMS ===
   if (state === 'SPECIAL') {
     renderBehindSpecialAura(ctx, config.specialMove.type, config.specialMove.projectileColor, stateFrame, animTick);
   }
@@ -127,14 +148,278 @@ export function renderFighter(
     ctx.globalAlpha = 0.85;
   }
 
-  // Compute distinct body dimensions from fighter's `build`
+  // Branch cleanly between "fullbody" PNG mode and "head" PNG + 8-bit body mode
+  const topOfHeadLocalY =
+    config.spriteMode === 'fullbody'
+      ? renderFullBodyMode(ctx, fighter, sprites, isFlashing, hScale, accent)
+      : renderHeadBodyMode(ctx, fighter, sprites, isFlashing, hScale, wScale);
+
+  // === EXTRAVAGANT SPECIAL MOVE PROPS ===
+  if (state === 'SPECIAL') {
+    renderSpecialProp(ctx, config.specialMove.type, stateFrame, animTick);
+  }
+
+  ctx.restore();
+
+  const topOfHeadY = ry + topOfHeadLocalY;
+
+  // === GUARD BREAK DIZZY STARS OVER HEAD ===
+  if (fighter.isGuardBroken) {
+    ctx.save();
+    for (let i = 0; i < 3; i++) {
+      const a = animTick * 0.22 + (i * Math.PI * 2) / 3;
+      const sx = rx + Math.cos(a) * 14;
+      const sy = topOfHeadY - 4 + Math.sin(a) * 4;
+      ctx.fillStyle = i % 2 === 0 ? '#ff4d5a' : '#80edff';
+      ctx.fillRect(sx - 2, sy - 2, 4, 4);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(sx - 1, sy - 1, 2, 2);
+    }
+    ctx.font = 'bold 5.5px "Press Start 2P", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#ff4d5a';
+    ctx.fillText('BROKEN!', rx, topOfHeadY - 11);
+    ctx.restore();
+  }
+
+  // === UPRIGHT OVER-HEAD STATUS OVERLAYS ===
+  if (fighter.isSilenced) {
+    const bob = Math.sin(animTick * 0.18) * 2.5;
+    const cx = rx;
+    const cy = topOfHeadY - 13 + bob;
+
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255, 209, 102, 0.65)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.ellipse(rx, ry - 36, 22 + Math.sin(animTick * 0.2) * 2, 38, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.fillStyle = '#0e111b';
+    ctx.fillRect(cx - 9, cy - 11, 18, 21);
+    ctx.fillStyle = '#fffdf0';
+    ctx.fillRect(cx - 8, cy - 10, 16, 19);
+    ctx.fillStyle = '#f5b700';
+    ctx.fillRect(cx - 8, cy - 10, 16, 2.5);
+    ctx.fillRect(cx - 8, cy + 6.5, 16, 2.5);
+    ctx.font = 'bold 7.5px "Press Start 2P", monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#d62828';
+    ctx.fillText('21', cx + 0.5, cy + 0.5);
+    ctx.restore();
+  } else if (fighter.isGlitched) {
+    ctx.save();
+    ctx.fillStyle = animTick % 6 < 3 ? '#38bdf8' : '#f472b6';
+    ctx.fillRect(rx - 14, topOfHeadY - 5, 28, 2);
+    ctx.fillStyle = '#4ade80';
+    ctx.fillRect(rx - 8 + ((animTick * 3) % 10), topOfHeadY - 2, 12, 2);
+    ctx.font = 'bold 5.5px "Press Start 2P", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillText('ERR_LAG', rx, topOfHeadY - 10);
+    ctx.restore();
+  }
+}
+
+/**
+ * Renders a single transparent full-body PNG sprite with procedural arcade
+ * animation (idle bob, walk bounce, jump stretch, punch/kick lunges & smears,
+ * guard brace + fatigue shield, hitstun tilt + white tint, and KO drop).
+ */
+function renderFullBodyMode(
+  ctx: CanvasRenderingContext2D,
+  fighter: Fighter,
+  sprites: LoadedFighterSprites,
+  isFlashing: boolean,
+  hScale: number,
+  accent: string
+): number {
+  const { state, stateFrame, animTick, config } = fighter;
+  const spriteScale = config.spriteScale ?? 1;
+  const offsetX = config.spriteOffset?.x ?? 0;
+  const offsetY = config.spriteOffset?.y ?? 0;
+  // Mirror source sprite locally if the PNG naturally faces left
+  const spriteMirror = config.facing === 'left' ? -1 : 1;
+
+  // Target visual height stays consistent regardless of raw PNG dimensions (decoupled from hitboxes!)
+  const aspect = sprites.spriteWidth / Math.max(1, sprites.spriteHeight);
+  const drawH = 68 * hScale * spriteScale;
+  const drawW = Math.min(82 * spriteScale, drawH * aspect);
+
+  let tx = offsetX;
+  let ty = offsetY;
+  let rot = 0;
+  let sx = 1;
+  let sy = 1;
+  let showLightSmear = false;
+  let showHeavySmear = false;
+  let isKoFallen = false;
+
+  switch (state) {
+    case 'IDLE': {
+      const breath = Math.sin(animTick * 0.14);
+      sy = 1 + breath * 0.025;
+      sx = 1 - breath * 0.015;
+      break;
+    }
+    case 'WALK': {
+      const stride = Math.sin(animTick * 0.36);
+      ty -= Math.abs(stride) * 4.5;
+      rot = 0.08 + stride * 0.05;
+      break;
+    }
+    case 'JUMP': {
+      if (fighter.vy < -1.5) {
+        sx = 0.92;
+        sy = 1.1;
+      } else {
+        sx = 1.05;
+        sy = 0.94;
+      }
+      rot = fighter.vx * 0.025;
+      break;
+    }
+    case 'LIGHT_ATTACK': {
+      const active = stateFrame >= 4 && stateFrame <= 9;
+      tx += active ? 11 : 4;
+      rot = active ? 0.15 : 0.05;
+      sx = active ? 1.08 : 1;
+      sy = active ? 0.96 : 1;
+      showLightSmear = active;
+      break;
+    }
+    case 'HEAVY_ATTACK': {
+      const windup = stateFrame < 8;
+      const active = stateFrame >= 8 && stateFrame <= 15;
+      tx += windup ? -6 : active ? 17 : 5;
+      ty += active ? -3 : 0;
+      rot = windup ? -0.15 : active ? 0.24 : 0.06;
+      sx = active ? 1.14 : windup ? 0.94 : 1;
+      sy = active ? 0.92 : 1;
+      showHeavySmear = active;
+      break;
+    }
+    case 'BLOCK': {
+      tx -= 3;
+      sy = 0.9;
+      sx = 1.06;
+      rot = -0.05;
+      break;
+    }
+    case 'SPECIAL': {
+      const pulse = 1 + Math.sin(animTick * 0.4) * 0.04;
+      sx = 1.04 * pulse;
+      sy = 1.04 * pulse;
+      tx += stateFrame >= 10 ? 5 : -2;
+      break;
+    }
+    case 'HITSTUN': {
+      tx -= 6;
+      rot = -0.24;
+      sx = 0.94;
+      sy = 1.04;
+      break;
+    }
+    case 'KO': {
+      if (fighter.isGrounded && stateFrame > 14) {
+        isKoFallen = true;
+      } else {
+        tx -= 8;
+        rot = -0.45 - Math.min(0.6, stateFrame * 0.04);
+      }
+      break;
+    }
+  }
+
+  const drawSrc = isFlashing
+    ? getWhiteTintedSprite(sprites.spriteSource, sprites.spriteWidth, sprites.spriteHeight)
+    : sprites.spriteSource;
+
+  if (isKoFallen) {
+    ctx.save();
+    ctx.translate(-8 + offsetX, -10 + offsetY);
+    ctx.rotate(-Math.PI / 2);
+    ctx.scale(spriteMirror, 1);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(drawSrc, -drawW / 2, -drawH * 0.55, drawW, drawH);
+    ctx.restore();
+
+    for (let i = 0; i < 3; i++) {
+      const a = animTick * 0.18 + (i * Math.PI * 2) / 3;
+      ctx.fillStyle = '#ffd166';
+      ctx.fillRect(-20 + Math.cos(a) * 11, -28 + Math.sin(a) * 3.5, 3, 3);
+    }
+    return -32;
+  }
+
+  // Draw bottom-anchored full-body PNG with crisp nearest-neighbor scaling
+  ctx.save();
+  ctx.translate(tx, ty);
+  ctx.rotate(rot);
+  ctx.scale(sx * spriteMirror, sy);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(drawSrc, -drawW / 2, -drawH, drawW, drawH);
+  ctx.restore();
+
+  // Crisp arcade hit-effect smears for Light & Heavy attacks in fullbody mode
+  if (showLightSmear) {
+    ctx.fillStyle = '#fff3b0';
+    ctx.fillRect(drawW * 0.35 + 4, -drawH * 0.62, 16, 4);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(drawW * 0.35 + 8, -drawH * 0.62 + 1, 14, 2);
+  }
+  if (showHeavySmear) {
+    ctx.fillStyle = accent;
+    ctx.fillRect(drawW * 0.35 + 4, -drawH * 0.52, 24, 7);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(drawW * 0.35 + 9, -drawH * 0.52 + 2, 20, 3);
+  }
+
+  // Block Fatigue shield arc in front of fullbody sprite
+  if (state === 'BLOCK') {
+    renderBlockShield(ctx, fighter, -drawH * 0.5, animTick);
+  }
+
+  return -drawH * sy + ty;
+}
+
+/**
+ * Renders the animated 8-bit palette-colored fighter body with the custom
+ * transparent pixel-art head PNG composited cleanly on top (`spriteMode: "head"`).
+ */
+function renderHeadBodyMode(
+  ctx: CanvasRenderingContext2D,
+  fighter: Fighter,
+  sprites: LoadedFighterSprites,
+  isFlashing: boolean,
+  hScale: number,
+  wScale: number
+): number {
+  const { state, stateFrame, animTick, config } = fighter;
+  const { shirt, outfit, accent } = config.palette;
+  const shoes = config.palette.shoes ?? accent;
+  const shirtDark = darken(shirt, 0.74);
+  const shirtLight = lighten(shirt, 1.15);
+  const outfitDark = darken(outfit, 0.72);
+  const skin = config.palette.skin ?? '#f1c29b';
+  const outline = '#0e111b';
+
+  const spriteScale = config.spriteScale ?? 1;
+  const offsetX = config.spriteOffset?.x ?? 0;
+  const offsetY = config.spriteOffset?.y ?? 0;
+  const spriteMirror = config.facing === 'left' ? -1 : 1;
+
   const legH = Math.round(16 * hScale);
   const torsoH = Math.round(22 * hScale);
   const torsoW = Math.round(19 * wScale);
-  const shoulderY = -(legH + torsoH); // roughly -36 to -42
-  const headSize = 34; // Digitized Big-Head: 34x34 world units (68x68 native px!) ~40-44% of total height!
+  const shoulderY = -(legH + torsoH);
 
-  // Animation offsets
+  // Preserve natural aspect ratio of the transparent head PNG
+  const aspect = sprites.spriteWidth / Math.max(1, sprites.spriteHeight);
+  const headH = 34 * spriteScale;
+  const headW = Math.min(44 * spriteScale, headH * aspect);
+
   let bodyBob = 0;
   let bodyLeanX = 0;
   let leftLegX = -Math.round(torsoW * 0.42);
@@ -267,6 +552,10 @@ export function renderFighter(
     }
   }
 
+  const headDrawSource = isFlashing
+    ? getWhiteTintedSprite(sprites.spriteSource, sprites.spriteWidth, sprites.spriteHeight)
+    : sprites.spriteSource;
+
   if (isKoFallen) {
     drawOutlinedRect(ctx, -28, -12, 36, 11, outfit, outline);
     drawOutlinedRect(ctx, -12, -13, 20, 12, shirt, outline);
@@ -274,16 +563,16 @@ export function renderFighter(
     ctx.save();
     ctx.translate(-22, -17);
     ctx.rotate(-Math.PI / 2);
+    ctx.scale(spriteMirror, 1);
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(avatar.headCanvas, -16, -16, 32, 32);
+    ctx.drawImage(headDrawSource, -headW / 2, -headH / 2, headW, headH);
     ctx.restore();
     for (let i = 0; i < 3; i++) {
       const a = animTick * 0.18 + (i * Math.PI * 2) / 3;
       ctx.fillStyle = '#ffd166';
       ctx.fillRect(-22 + Math.cos(a) * 11, -33 + Math.sin(a) * 3.5, 3, 3);
     }
-    ctx.restore();
-    return;
+    return -35;
   }
 
   const legW = Math.max(6, Math.round(7.5 * wScale));
@@ -293,12 +582,12 @@ export function renderFighter(
   drawOutlinedRect(ctx, backArmX + bodyLeanX, backArmY, 7, 13, isFlashing ? '#ffffff' : shirtDark, outline);
   drawOutlinedRect(ctx, backArmX + bodyLeanX, backArmY + 9, 7, 6, isFlashing ? '#ffffff' : accent, outline);
 
-  // === LEGS & DISTINCT SHOES ===
+  // === LEGS & SHOES ===
   drawOutlinedRect(ctx, leftLegX, leftLegY, legW, legH - 3, isFlashing ? '#ffffff' : outfitDark, outline);
   drawOutlinedRect(ctx, leftLegX - 1, leftLegY + legH - 5, shoeW, 5, isFlashing ? '#ffffff' : shoes, outline);
   if (!isFlashing) {
     ctx.fillStyle = '#f8fafc';
-    ctx.fillRect(leftLegX - 1, leftLegY + legH - 1.5, shoeW, 1.5); // Crisp white sneaker sole
+    ctx.fillRect(leftLegX - 1, leftLegY + legH - 1.5, shoeW, 1.5);
   }
 
   if (kickExtend > 0) {
@@ -317,7 +606,7 @@ export function renderFighter(
     }
   }
 
-  // === TORSO (Scaled by fighter build + distinct palette stripes & collar) ===
+  // === TORSO ===
   const torsoX = -Math.round(torsoW / 2) + bodyLeanX;
   const torsoY = shoulderY + bodyBob;
   drawOutlinedRect(ctx, torsoX, torsoY, torsoW, torsoH, isFlashing ? '#ffffff' : shirt, outline);
@@ -326,12 +615,10 @@ export function renderFighter(
     ctx.fillRect(torsoX + 1, torsoY + 1, Math.max(4, torsoW * 0.24), torsoH - 2);
     ctx.fillStyle = shirtLight;
     ctx.fillRect(torsoX + torsoW - 5, torsoY + 1, 4, torsoH - 6);
-    // Signature belt / waist sash in fighter's accent color
     ctx.fillStyle = accent;
     ctx.fillRect(torsoX + 1, torsoY + torsoH - 4.5, torsoW - 2, 3.2);
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(torsoX + torsoW / 2 - 2, torsoY + torsoH - 4.5, 4, 3.2);
-    // Subtle collar V-accent at top of shirt
     ctx.fillStyle = accent;
     ctx.fillRect(torsoX + torsoW / 2 - 3, torsoY + 1, 6, 2);
   }
@@ -342,59 +629,24 @@ export function renderFighter(
   ctx.fillStyle = isFlashing ? '#ffffff' : skin;
   ctx.fillRect(torsoX + torsoW / 2 - 3, torsoY - 2, 6, 3);
 
-  // === DIGITIZED BIG HEAD (34x34 world units = 68x68 native px, ~42% of fighter height!) ===
-  const headCenterX = bodyLeanX + 0.5;
-  const headCenterY = torsoY - headSize * 0.46;
+  // === CUSTOM TRANSPARENT PIXEL-ART HEAD PNG (zero runtime cropping/quantization!) ===
+  const headCenterX = bodyLeanX + 0.5 + offsetX;
+  const headCenterY = torsoY - headH * 0.46 + offsetY;
   ctx.save();
   ctx.translate(headCenterX, headCenterY);
   if (headTiltAngle !== 0) {
     ctx.rotate(headTiltAngle);
   }
+  ctx.scale(spriteMirror, 1);
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(avatar.headCanvas, -headSize / 2, -headSize / 2, headSize, headSize);
-  if (isFlashing) {
-    ctx.globalCompositeOperation = 'source-atop';
-    ctx.fillStyle = 'rgba(255,255,255,0.55)';
-    ctx.fillRect(-headSize / 2, -headSize / 2, headSize, headSize);
-  }
+  ctx.drawImage(headDrawSource, -headW / 2, -headH / 2, headW, headH);
   ctx.restore();
 
   // === FRONT ARM & FIGHTING GLOVE ===
   if (state === 'BLOCK') {
     drawOutlinedRect(ctx, 4 + bodyLeanX, frontArmY, 7, 15, isFlashing ? '#ffffff' : skin, outline);
     drawOutlinedRect(ctx, 5 + bodyLeanX, frontArmY - 2, 8, 8, isFlashing ? '#ffffff' : accent, outline);
-
-    // Block Fatigue Visual Shield: shrinks, shifts color cyan -> amber -> crimson, and cracks when low!
-    const guardPct = Math.max(0.08, fighter.guardMeter / GUARD_MAX);
-    const shieldColor =
-      guardPct > 0.55 ? '#80edff' : guardPct > 0.25 ? '#ffb703' : animTick % 6 < 3 ? '#ff4d5a' : '#ff9f1c';
-    const arcSpan = 0.45 + guardPct * 0.65;
-    const shieldRadius = 15 + guardPct * 6;
-
-    ctx.save();
-    ctx.strokeStyle = shieldColor;
-    ctx.lineWidth = 2.2 + guardPct * 1.4;
-    ctx.beginPath();
-    ctx.arc(4, shoulderY + 6, shieldRadius, -arcSpan, arcSpan);
-    ctx.stroke();
-
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.arc(4, shoulderY + 6, shieldRadius - 1.8, -arcSpan * 0.85, arcSpan * 0.85);
-    ctx.stroke();
-
-    // Jagged fracture cracks when guard is getting fatigued (< 45%)
-    if (guardPct < 0.45) {
-      ctx.strokeStyle = '#0e111b';
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.moveTo(4 + shieldRadius - 2, shoulderY + 2);
-      ctx.lineTo(4 + shieldRadius - 6, shoulderY + 6);
-      ctx.lineTo(4 + shieldRadius - 1, shoulderY + 10);
-      ctx.stroke();
-    }
-    ctx.restore();
+    renderBlockShield(ctx, fighter, shoulderY + 6, animTick);
   } else if (state === 'SPECIAL' && config.specialMove.type === 'UPPERCUT_LAUNCH') {
     drawOutlinedRect(ctx, 5 + bodyLeanX, frontArmY, 7, 17, isFlashing ? '#ffffff' : skin, outline);
     drawOutlinedRect(ctx, 4 + bodyLeanX, frontArmY - 6, 9, 9, isFlashing ? '#ffffff' : accent, outline);
@@ -408,72 +660,44 @@ export function renderFighter(
     drawOutlinedRect(ctx, 5 + bodyLeanX, frontArmY + 5, 8, 7, isFlashing ? '#ffffff' : accent, outline);
   }
 
-  // === EXTRAVAGANT SPECIAL MOVE PROPS ===
-  if (state === 'SPECIAL') {
-    renderSpecialProp(ctx, config.specialMove.type, stateFrame, animTick);
-  }
+  return headCenterY - headH / 2;
+}
 
-  ctx.restore();
+function renderBlockShield(
+  ctx: CanvasRenderingContext2D,
+  fighter: Fighter,
+  centerY: number,
+  animTick: number
+): void {
+  const guardPct = Math.max(0.08, fighter.guardMeter / GUARD_MAX);
+  const shieldColor =
+    guardPct > 0.55 ? '#80edff' : guardPct > 0.25 ? '#ffb703' : animTick % 6 < 3 ? '#ff4d5a' : '#ff9f1c';
+  const arcSpan = 0.45 + guardPct * 0.65;
+  const shieldRadius = 15 + guardPct * 6;
 
-  const topOfHeadY = ry + headCenterY - headSize / 2;
+  ctx.save();
+  ctx.strokeStyle = shieldColor;
+  ctx.lineWidth = 2.2 + guardPct * 1.4;
+  ctx.beginPath();
+  ctx.arc(4, centerY, shieldRadius, -arcSpan, arcSpan);
+  ctx.stroke();
 
-  // === GUARD BREAK DIZZY STARS OVER HEAD ===
-  if (fighter.isGuardBroken) {
-    ctx.save();
-    for (let i = 0; i < 3; i++) {
-      const a = animTick * 0.22 + (i * Math.PI * 2) / 3;
-      const sx = rx + Math.cos(a) * 14;
-      const sy = topOfHeadY - 4 + Math.sin(a) * 4;
-      ctx.fillStyle = i % 2 === 0 ? '#ff4d5a' : '#80edff';
-      ctx.fillRect(sx - 2, sy - 2, 4, 4);
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(sx - 1, sy - 1, 2, 2);
-    }
-    ctx.font = 'bold 5.5px "Press Start 2P", monospace';
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#ff4d5a';
-    ctx.fillText('BROKEN!', rx, topOfHeadY - 11);
-    ctx.restore();
-  }
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.arc(4, centerY, shieldRadius - 1.8, -arcSpan * 0.85, arcSpan * 0.85);
+  ctx.stroke();
 
-  // === UPRIGHT OVER-HEAD STATUS OVERLAYS ===
-  if (fighter.isSilenced) {
-    const bob = Math.sin(animTick * 0.18) * 2.5;
-    const cx = rx;
-    const cy = topOfHeadY - 13 + bob;
-
-    ctx.save();
-    ctx.strokeStyle = 'rgba(255, 209, 102, 0.65)';
-    ctx.lineWidth = 1.5;
+  if (guardPct < 0.45) {
+    ctx.strokeStyle = '#0e111b';
+    ctx.lineWidth = 1.4;
     ctx.beginPath();
-    ctx.ellipse(rx, ry - 36, 22 + Math.sin(animTick * 0.2) * 2, 38, 0, 0, Math.PI * 2);
+    ctx.moveTo(4 + shieldRadius - 2, centerY - 4);
+    ctx.lineTo(4 + shieldRadius - 6, centerY);
+    ctx.lineTo(4 + shieldRadius - 1, centerY + 4);
     ctx.stroke();
-
-    ctx.fillStyle = '#0e111b';
-    ctx.fillRect(cx - 9, cy - 11, 18, 21);
-    ctx.fillStyle = '#fffdf0';
-    ctx.fillRect(cx - 8, cy - 10, 16, 19);
-    ctx.fillStyle = '#f5b700';
-    ctx.fillRect(cx - 8, cy - 10, 16, 2.5);
-    ctx.fillRect(cx - 8, cy + 6.5, 16, 2.5);
-    ctx.font = 'bold 7.5px "Press Start 2P", monospace';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#d62828';
-    ctx.fillText('21', cx + 0.5, cy + 0.5);
-    ctx.restore();
-  } else if (fighter.isGlitched) {
-    ctx.save();
-    ctx.fillStyle = animTick % 6 < 3 ? '#38bdf8' : '#f472b6';
-    ctx.fillRect(rx - 14, topOfHeadY - 5, 28, 2);
-    ctx.fillStyle = '#4ade80';
-    ctx.fillRect(rx - 8 + ((animTick * 3) % 10), topOfHeadY - 2, 12, 2);
-    ctx.font = 'bold 5.5px "Press Start 2P", monospace';
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#38bdf8';
-    ctx.fillText('ERR_LAG', rx, topOfHeadY - 10);
-    ctx.restore();
   }
+  ctx.restore();
 }
 
 function renderBehindSpecialAura(

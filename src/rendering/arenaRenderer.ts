@@ -1,6 +1,6 @@
 import { STAGE_HEIGHT, STAGE_WIDTH } from '../engine/constants';
 import type { MatchEngine } from '../engine/match';
-import type { PixelatedAvatar } from '../engine/types';
+import type { LoadedFighterSprites } from '../engine/types';
 import {
   renderFloatingTexts,
   renderImpactRings,
@@ -16,8 +16,7 @@ import { renderStage } from './stageRenderer';
 
 /**
  * Renders at 2x HD Retro resolution (960x540) mapped cleanly onto the 480x270
- * simulation coordinate system so friend faces (56x56 native px heads, 64x64
- * HUD portraits), attack arcs, particles, and stage details look razor-sharp.
+ * simulation coordinate system with crisp nearest-neighbor sprite rendering.
  */
 const RENDER_SCALE = 2;
 
@@ -35,7 +34,7 @@ export class ArenaRenderer {
     this.ctx = ctx;
   }
 
-  public render(match: MatchEngine, avatars: [PixelatedAvatar, PixelatedAvatar]): void {
+  public render(match: MatchEngine, sprites: [LoadedFighterSprites, LoadedFighterSprites]): void {
     this.frameTick++;
     const ctx = this.ctx;
 
@@ -51,7 +50,6 @@ export class ArenaRenderer {
 
     renderStage(ctx, this.frameTick);
 
-    // Dramatic darkened Super Combo Flash & converging speed lines behind fighters!
     if (match.superFlash) {
       renderSuperFlash(ctx, match.superFlash, this.frameTick);
     }
@@ -63,11 +61,11 @@ export class ArenaRenderer {
     const p1Attacking =
       p1.state === 'LIGHT_ATTACK' || p1.state === 'HEAVY_ATTACK' || p1.state === 'SPECIAL';
     if (p1Attacking) {
-      renderFighter(ctx, p2, avatars[1]);
-      renderFighter(ctx, p1, avatars[0]);
+      renderFighter(ctx, p2, sprites[1]);
+      renderFighter(ctx, p1, sprites[0]);
     } else {
-      renderFighter(ctx, p1, avatars[0]);
-      renderFighter(ctx, p2, avatars[1]);
+      renderFighter(ctx, p1, sprites[0]);
+      renderFighter(ctx, p2, sprites[1]);
     }
 
     renderSlashArcs(ctx, match.slashes);
@@ -77,6 +75,6 @@ export class ArenaRenderer {
     renderFloatingTexts(ctx, match.floatingTexts);
     ctx.restore();
 
-    renderHud(ctx, match, avatars, this.frameTick);
+    renderHud(ctx, match, sprites, this.frameTick);
   }
 }

@@ -1,7 +1,7 @@
 import { SoundEngine } from '../audio/soundEngine';
 import { FixedTimestepLoop } from '../engine/gameLoop';
 import { MatchEngine } from '../engine/match';
-import type { FighterConfig, MatchMode, PixelatedAvatar } from '../engine/types';
+import type { FighterConfig, LoadedFighterSprites, MatchMode } from '../engine/types';
 import {
   deleteCustomFighter,
   getFullRoster,
@@ -10,10 +10,10 @@ import {
 import { InputManager } from '../input/inputManager';
 import { ArenaRenderer } from '../rendering/arenaRenderer';
 import {
-  getCachedAvatar,
-  loadPixelatedAvatar,
-  preloadRosterAvatars,
-} from '../rendering/pixelateAvatar';
+  drawSpriteContain,
+  loadFighterSprites,
+  preloadRosterSprites,
+} from '../rendering/spriteLoader';
 import { renderCharacterSelect } from './characterSelect';
 import { openQuickAddModal } from './quickAddModal';
 import { isTouchOrNarrowDevice, TouchControls } from './touchControls';
@@ -27,7 +27,7 @@ export class AvivShowdownApp {
 
   private screen: AppScreen = 'SELECT';
   private roster: FighterConfig[] = getFullRoster();
-  private avatars = new Map<string, PixelatedAvatar>();
+  private sprites = new Map<string, LoadedFighterSprites>();
 
   private mode: MatchMode = 'CPU';
   private p1Id: string;
@@ -39,13 +39,13 @@ export class AvivShowdownApp {
   private touchControls: TouchControls | null = null;
   private showTouchPadOverride: boolean | null = null;
   private portraitDismissed = false;
+  private matchLaunchToken = 0;
 
   constructor(root: HTMLElement) {
     this.root = root;
     this.p1Id = this.roster[0]?.id ?? 'haitin';
     this.p2Id = this.roster[1]?.id ?? this.roster[0]?.id ?? 'nadav';
 
-    // Unlock Web Audio cleanly on first user interaction anywhere in the app
     const unlockOnce = () => {
       this.sound.unlock();
       window.removeEventListener('pointerdown', unlockOnce);
@@ -58,13 +58,13 @@ export class AvivShowdownApp {
     window.addEventListener('orientationchange', this.handleViewportChange);
 
     this.renderCurrentScreen();
-    void this.preloadAvatars();
+    void this.preloadAllSprites();
   }
 
-  private async preloadAvatars(): Promise<void> {
-    this.avatars = await preloadRosterAvatars(this.roster);
+  private async preloadAllSprites(): Promise<void> {
+    this.sprites = await preloadRosterSprites(this.roster);
     if (this.screen === 'SELECT') {
-      this.renderCurrentScreen();
+      this.renderSelectScreen();
     }
   }
 
@@ -79,7 +79,7 @@ export class AvivShowdownApp {
       this.stopMatch();
       this.renderSelectScreen();
     } else {
-      this.renderMatchScreen();
+      void this.launchMatchScreen();
     }
   }
 
@@ -89,7 +89,7 @@ export class AvivShowdownApp {
       this.root,
       {
         roster: this.roster,
-        avatars: this.avatars,
+        sprites: this.sprites,
         mode: this.mode,
         p1Id: this.p1Id,
         p2Id: this.p2Id,
@@ -102,7 +102,6 @@ export class AvivShowdownApp {
           this.sound.playMenuBlip();
           if (slot === 0) {
             this.p1Id = fighterId;
-            // Smooth arcade flow: after choosing P1, automatically focus P2 slot
             this.activeSlot = 1;
           } else {
             this.p2Id = fighterId;
@@ -133,8 +132,8 @@ export class AvivShowdownApp {
             onSave: async (newFighter) => {
               saveCustomFighter(newFighter);
               this.roster = getFullRoster();
-              const av = await loadPixelatedAvatar(newFighter);
-              this.avatars.set(newFighter.id, av);
+              const loaded = await loadFighterSprites(newFighter);
+              this.sprites.set(newFighter.id, loaded);
               this.p1Id = newFighter.id;
               this.sound.playMenuConfirm();
               this.renderSelectScreen();
@@ -177,11 +176,25 @@ export class AvivShowdownApp {
     );
   }
 
-  private renderMatchScreen(): void {
+  /**
+   * Ensures both selected fighters' PNG sprites are preloaded before rendering
+   * the match canvas and starting the 60 FPS loop.
+   */
+  private async launchMatchScreen(): Promise<void> {
+    const token = ++this.matchLaunchToken;
     const p1Config = this.roster.find((f) => f.id === this.p1Id) ?? this.roster[0];
     const p2Config = this.roster.find((f) => f.id === this.p2Id) ?? this.roster[1] ?? this.roster[0];
-    const p1Avatar = this.avatars.get(p1Config.id) ?? getCachedAvatar(p1Config);
-    const p2Avatar = this.avatars.get(p2Config.id) ?? getCachedAvatar(p2Config);
+
+    const [p1Sprites, p2Sprites] = await Promise.all([
+      loadFighterSprites(p1Config),
+      loadFighterSprites(p2Config),
+    ]);
+    this.sprites.set(p1Config.id, p1Sprites);
+    this.sprites.set(p2Config.id, p2Sprites);
+
+    if (token !== this.matchLaunchToken || this.screen !== 'MATCH') {
+      return;
+    }
 
     this.root.innerHTML = `
       <section class="match-screen" id="match-screen">
@@ -208,7 +221,7 @@ export class AvivShowdownApp {
               <div class="victory-card">
                 <div class="victory-kicker">MATCH COMPLETE</div>
                 <div class="victory-winner-row">
-                  <canvas id="victory-portrait" width="64" height="64" class="pixel-canvas victory-portrait"></canvas>
+                  <canvas id="victory-portrait" width="96" height="96" class="pixel-canvas victory-portrait"></canvas>
                   <div>
                     <h2 id="victory-headline" class="victory-headline">WINNER!</h2>
                     <p id="victory-sub" class="victory-sub">2 - 0</p>
@@ -263,7 +276,6 @@ export class AvivShowdownApp {
     const victoryPortrait = this.root.querySelector('#victory-portrait') as HTMLCanvasElement;
     const rotateOverlay = this.root.querySelector('#rotate-overlay') as HTMLDivElement;
 
-    // Prevent mobile Safari/Chrome double-tap zoom, pinch zoom, and scroll during gameplay
     const preventZoom = (e: Event) => e.preventDefault();
     matchScreen.addEventListener('dblclick', preventZoom, { passive: false });
     matchScreen.addEventListener('touchmove', preventZoom, { passive: false });
@@ -272,12 +284,10 @@ export class AvivShowdownApp {
     matchScreen.addEventListener('gestureend', preventZoom, { passive: false });
     canvas.addEventListener('touchend', preventZoom, { passive: false });
 
-    // Attach multi-touch controls to viewport
     this.touchControls = new TouchControls(this.input, () => this.sound.unlock());
     viewport.appendChild(this.touchControls.element);
     this.syncTouchVisibility();
 
-    // Wire topbar & overlay buttons
     this.root.querySelector('#back-to-select-btn')?.addEventListener('click', () => {
       this.sound.playMenuBlip();
       this.screen = 'SELECT';
@@ -309,7 +319,7 @@ export class AvivShowdownApp {
     this.root.querySelector('#rematch-btn')?.addEventListener('click', () => {
       this.sound.playMenuConfirm();
       this.stopMatch();
-      this.renderMatchScreen();
+      void this.launchMatchScreen();
     });
 
     this.root.querySelector('#victory-select-btn')?.addEventListener('click', () => {
@@ -318,19 +328,27 @@ export class AvivShowdownApp {
       this.renderCurrentScreen();
     });
 
-    // Initialize renderer, match engine, and fixed-timestep 60 FPS loop
     const renderer = new ArenaRenderer(canvas);
     this.match = new MatchEngine(p1Config, p2Config, this.mode, this.sound, {
       onMatchOver: (winnerIndex) => {
         const winner = winnerIndex !== null ? this.match!.fighters[winnerIndex] : null;
-        const winAvatar = winnerIndex === 0 ? p1Avatar : p2Avatar;
+        const winSprites = winnerIndex === 0 ? p1Sprites : p2Sprites;
         victoryHeadline.textContent = winner ? `${winner.config.name} WINS!` : 'DRAW MATCH!';
         victorySub.textContent = `FINAL SCORE: ${this.match!.roundWins[0]} - ${this.match!.roundWins[1]}`;
         const vctx = victoryPortrait.getContext('2d');
         if (vctx) {
           vctx.imageSmoothingEnabled = false;
-          vctx.clearRect(0, 0, 64, 64);
-          vctx.drawImage(winAvatar.portraitCanvas, 0, 0, 64, 64);
+          vctx.clearRect(0, 0, victoryPortrait.width, victoryPortrait.height);
+          drawSpriteContain(
+            vctx,
+            winSprites.portraitSource,
+            winSprites.portraitWidth,
+            winSprites.portraitHeight,
+            4,
+            4,
+            victoryPortrait.width - 8,
+            victoryPortrait.height - 8
+          );
         }
         victoryOverlay.classList.remove('is-hidden');
       },
@@ -345,7 +363,7 @@ export class AvivShowdownApp {
       },
       () => {
         if (!this.match) return;
-        renderer.render(this.match, [p1Avatar, p2Avatar]);
+        renderer.render(this.match, [p1Sprites, p2Sprites]);
       }
     );
     this.loop.start();
@@ -368,6 +386,7 @@ export class AvivShowdownApp {
   }
 
   private stopMatch(): void {
+    this.matchLaunchToken++;
     if (this.loop) {
       this.loop.stop();
       this.loop = null;

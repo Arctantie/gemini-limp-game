@@ -2,11 +2,23 @@ import type { FighterConfig, SpecialMoveType } from '../engine/types';
 
 /**
  * ============================================================================
- * AVIV SHOWDOWN — FRIEND ROSTER CONFIGURATION
+ * AVIV SHOWDOWN — FRIEND ROSTER & SPRITE CONFIGURATION
  * ============================================================================
- * Customize every friend's photo, faceCrop framing, distinct body build,
- * unique outfit palette (shirt/pants/shoes/accent), stats, and special move
- * strictly in this file — zero hardcoded fighter logic in the engine.
+ * Drop custom transparent 8-bit pixel-art PNG sprites into `public/characters/`
+ * and configure each character strictly in this file:
+ *
+ *   spriteUrl    : Relative path under public/ (e.g. "characters/haitin.png").
+ *                  Resolved automatically using Vite's `import.meta.env.BASE_URL`.
+ *   portraitUrl  : Optional separate portrait PNG for Character Select & HUD.
+ *                  Omit to reuse `spriteUrl` automatically.
+ *   spriteMode   : "head" (default — renders PNG head onto the animated 8-bit
+ *                  palette-colored body) or "fullbody" (renders a single
+ *                  full-body PNG with procedural arcade bounce/lunge/KO motion).
+ *   facing       : "right" | "left" — which way the source PNG naturally faces
+ *                  so the renderer mirrors accurately with ctx.scale(-1, 1).
+ *   spriteScale  : Optional visual scale multiplier (default 1). Hitboxes and
+ *                  hurtboxes stay fixed for fair gameplay.
+ *   spriteOffset : Optional `{ x, y }` anchor tweak in logical world units.
  * ============================================================================
  */
 
@@ -75,14 +87,17 @@ export const ROSTER: FighterConfig[] = [
     id: 'haitin',
     name: 'HAITIN',
     tagline: 'The Captain',
-    photoUrl: './characters/haitin.png',
-    faceCrop: { x: 0.51, y: 0.50, zoom: 1.08 },
+    spriteUrl: 'characters/haitin.png',
+    spriteMode: 'head',
+    facing: 'right',
+    spriteScale: 1,
+    spriteOffset: { x: 0, y: 0 },
     build: { heightScale: 1.08, widthScale: 1.14 },
     palette: {
-      shirt: '#f2ece1', // Cream Carhartt pocket tee
-      outfit: '#1d3557', // Deep navy denim jeans
-      shoes: '#c98a2c', // Tan/gold Captain boots
-      accent: '#ffb703', // Bright golden captain gloves & aura
+      shirt: '#f2ece1',
+      outfit: '#1d3557',
+      shoes: '#c98a2c',
+      accent: '#ffb703',
       skin: '#e8baa0',
       hair: '#3f2c20',
     },
@@ -105,14 +120,17 @@ export const ROSTER: FighterConfig[] = [
     id: 'nadav',
     name: 'NADAV',
     tagline: 'The Leftist',
-    photoUrl: './characters/nadav.png',
-    faceCrop: { x: 0.50, y: 0.49, zoom: 1.10 },
+    spriteUrl: 'characters/nadav.png',
+    spriteMode: 'head',
+    facing: 'right',
+    spriteScale: 1,
+    spriteOffset: { x: 0, y: 0 },
     build: { heightScale: 0.95, widthScale: 0.93 },
     palette: {
-      shirt: '#171a22', // Jet black tee from photo
-      outfit: '#374151', // Charcoal joggers
-      shoes: '#e63946', // Bold crimson high-tops
-      accent: '#ff3b4e', // Crimson gloves & viral aura
+      shirt: '#171a22',
+      outfit: '#374151',
+      shoes: '#e63946',
+      accent: '#ff3b4e',
       skin: '#f0c0ac',
       hair: '#32221a',
     },
@@ -135,14 +153,17 @@ export const ROSTER: FighterConfig[] = [
     id: 'milstein',
     name: 'DR. MILSTEIN',
     tagline: 'The Doctor',
-    photoUrl: './characters/milstein.png',
-    faceCrop: { x: 0.49, y: 0.48, zoom: 1.08 },
+    spriteUrl: 'characters/milstein.png',
+    spriteMode: 'head',
+    facing: 'right',
+    spriteScale: 1,
+    spriteOffset: { x: 0, y: 0 },
     build: { heightScale: 1.02, widthScale: 1.01 },
     palette: {
-      shirt: '#6b624f', // Olive-brown polo from photo
-      outfit: '#157a77', // Surgical teal doctor scrubs
-      shoes: '#f1f5f9', // Clean white doctor sneakers
-      accent: '#2ec4b6', // Medical teal gloves & Rx aura
+      shirt: '#6b624f',
+      outfit: '#157a77',
+      shoes: '#f1f5f9',
+      accent: '#2ec4b6',
       skin: '#e8b39c',
       hair: '#2f2018',
     },
@@ -165,14 +186,17 @@ export const ROSTER: FighterConfig[] = [
     id: 'filus',
     name: 'FILUS',
     tagline: 'The Rizz Master',
-    photoUrl: './characters/filus.png',
-    faceCrop: { x: 0.50, y: 0.50, zoom: 1.06 },
+    spriteUrl: 'characters/filus.png',
+    spriteMode: 'head',
+    facing: 'right',
+    spriteScale: 1,
+    spriteOffset: { x: 0, y: 0 },
     build: { heightScale: 1.05, widthScale: 0.90 },
     palette: {
-      shirt: '#141720', // Fitted black tee from photo
-      outfit: '#294885', // Royal blue tailored jeans
-      shoes: '#f5b700', // Gold rizz sneakers
-      accent: '#ffd166', // Gold card gloves & sparkle aura
+      shirt: '#141720',
+      outfit: '#294885',
+      shoes: '#f5b700',
+      accent: '#ffd166',
       skin: '#e8b698',
       hair: '#241b16',
     },
@@ -195,14 +219,17 @@ export const ROSTER: FighterConfig[] = [
     id: 'eitan',
     name: 'EITAN',
     tagline: 'The Creator',
-    photoUrl: './characters/eitan.png',
-    faceCrop: { x: 0.50, y: 0.50, zoom: 1.12 },
+    spriteUrl: 'characters/eitan.png',
+    spriteMode: 'head',
+    facing: 'right',
+    spriteScale: 1,
+    spriteOffset: { x: 0, y: 0 },
     build: { heightScale: 0.98, widthScale: 1.04 },
     palette: {
-      shirt: '#485266', // Charcoal slate tee from photo
-      outfit: '#1e2436', // Dark tech-cargo pants
-      shoes: '#38bdf8', // Electric Gemini cyan sneakers
-      accent: '#38bdf8', // Gemini cyan gloves & code aura
+      shirt: '#485266',
+      outfit: '#1e2436',
+      shoes: '#38bdf8',
+      accent: '#38bdf8',
       skin: '#f0cdb8',
       hair: '#3a291f',
     },

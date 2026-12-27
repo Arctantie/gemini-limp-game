@@ -35,13 +35,12 @@ export interface FighterPalette {
   hair?: string;
 }
 
-export interface FaceCrop {
-  /** Normalized horizontal center of the face (0 = left, 0.5 = center, 1 = right) */
+export type SpriteMode = 'head' | 'fullbody';
+export type SpriteFacing = 'right' | 'left';
+
+export interface SpriteOffset {
   x: number;
-  /** Normalized vertical center of the face (0 = top, 0.42 = upper-center, 1 = bottom) */
   y: number;
-  /** Zoom multiplier into the face region (1.0 = full square, >1.0 = tighter crop) */
-  zoom: number;
 }
 
 export interface FighterBuild {
@@ -81,10 +80,18 @@ export interface FighterConfig {
   id: string;
   name: string;
   tagline: string;
-  /** Path to image under public/characters/ or a base64 data URL (fallback logs warning if missing) */
-  photoUrl: string;
-  /** Optional face framing crop for centering and zooming onto the friend's face */
-  faceCrop?: FaceCrop;
+  /** Path to custom transparent PNG sprite under public/characters/ (e.g. "characters/haitin.png") or data URL */
+  spriteUrl: string;
+  /** Optional separate portrait PNG for Character Select / HUD; defaults to spriteUrl */
+  portraitUrl?: string;
+  /** "head" composites the PNG head onto the animated 8-bit body; "fullbody" animates the full-body PNG directly */
+  spriteMode: SpriteMode;
+  /** Natural facing direction of the source PNG ("right" or "left") so mirroring stays accurate */
+  facing: SpriteFacing;
+  /** Optional render scale multiplier (default 1); decoupled from combat hitboxes/hurtboxes */
+  spriteScale?: number;
+  /** Optional render anchor offset in world units (default { x: 0, y: 0 }) */
+  spriteOffset?: SpriteOffset;
   /** Optional body proportions so each friend has a distinct silhouette */
   build?: FighterBuild;
   palette: FighterPalette;
@@ -135,13 +142,21 @@ export interface InputState {
   specialPressed: boolean;
 }
 
-export interface PixelatedAvatar {
-  /** 72x72 crisp retro portrait for Character Select & HUD */
-  portraitCanvas: HTMLCanvasElement;
-  /** 56x56 masked & outlined head sprite for the animated fighter body */
-  headCanvas: HTMLCanvasElement;
-  /** True when loaded from an actual photo; false when using procedural fallback */
-  fromPhoto: boolean;
+export interface LoadedFighterSprites {
+  /** Direct transparent PNG image (or obvious initials silhouette fallback canvas if loading failed) */
+  spriteSource: HTMLImageElement | HTMLCanvasElement;
+  /** Direct portrait PNG image (or obvious initials silhouette fallback canvas if loading failed) */
+  portraitSource: HTMLImageElement | HTMLCanvasElement;
+  /** Natural pixel dimensions of the sprite source */
+  spriteWidth: number;
+  spriteHeight: number;
+  /** Natural pixel dimensions of the portrait source */
+  portraitWidth: number;
+  portraitHeight: number;
+  /** True when the sprite PNG loaded successfully; false when showing the missing-asset silhouette */
+  spriteLoaded: boolean;
+  /** True when the portrait PNG loaded successfully */
+  portraitLoaded: boolean;
 }
 
 export type StatusEffectKind = 'POISON' | 'SILENCE' | 'GLITCH';

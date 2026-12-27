@@ -1,10 +1,10 @@
-import type { FighterConfig, MatchMode, PixelatedAvatar } from '../engine/types';
+import type { FighterConfig, LoadedFighterSprites, MatchMode } from '../engine/types';
 import { SPECIAL_MOVE_ARCHETYPES } from '../fighters/roster';
-import { getCachedAvatar } from '../rendering/pixelateAvatar';
+import { drawSpriteContain, getCachedFighterSprites } from '../rendering/spriteLoader';
 
 export interface CharacterSelectState {
   roster: FighterConfig[];
-  avatars: Map<string, PixelatedAvatar>;
+  sprites: Map<string, LoadedFighterSprites>;
   mode: MatchMode;
   p1Id: string;
   p2Id: string;
@@ -23,13 +23,26 @@ export interface CharacterSelectCallbacks {
   onStartMatch: () => void;
 }
 
-function renderPortraitIntoCanvas(canvas: HTMLCanvasElement, fighter: FighterConfig, avatars: Map<string, PixelatedAvatar>): void {
-  const avatar = avatars.get(fighter.id) ?? getCachedAvatar(fighter);
+function renderPortraitIntoCanvas(
+  canvas: HTMLCanvasElement,
+  fighter: FighterConfig,
+  spriteMap: Map<string, LoadedFighterSprites>
+): void {
+  const sprites = spriteMap.get(fighter.id) ?? getCachedFighterSprites(fighter);
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   ctx.imageSmoothingEnabled = false;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
-  ctx.drawImage(avatar.portraitCanvas, 0, 0, canvas.width, canvas.height);
+  drawSpriteContain(
+    ctx,
+    sprites.portraitSource,
+    sprites.portraitWidth,
+    sprites.portraitHeight,
+    2,
+    2,
+    canvas.width - 4,
+    canvas.height - 4
+  );
 }
 
 function buildStatBar(label: string, value: number): string {
@@ -82,14 +95,15 @@ export function renderCharacterSelect(
           </div>
           <div class="panel-hero">
             <div class="hero-portrait-frame hero-frame-p1">
-              <canvas id="p1-portrait-canvas" width="64" height="64" class="pixel-canvas hero-portrait"></canvas>
+              <canvas id="p1-portrait-canvas" width="96" height="96" class="pixel-canvas hero-portrait"></canvas>
             </div>
             <div class="hero-identity">
               <h2 class="fighter-name">${p1.name}</h2>
               <p class="fighter-tagline">${p1.tagline}</p>
               <div class="palette-dots">
                 <span class="p-dot" style="background:${p1.palette.shirt}" title="Shirt"></span>
-                <span class="p-dot" style="background:${p1.palette.outfit}" title="Outfit"></span>
+                <span class="p-dot" style="background:${p1.palette.outfit}" title="Pants"></span>
+                <span class="p-dot" style="background:${p1.palette.shoes ?? p1.palette.accent}" title="Shoes"></span>
                 <span class="p-dot" style="background:${p1.palette.accent}" title="Accent"></span>
               </div>
             </div>
@@ -142,7 +156,7 @@ export function renderCharacterSelect(
                       id="roster-card-${fighter.id}"
                     >
                       <div class="card-badges">${badges}</div>
-                      <canvas class="pixel-canvas card-portrait" width="64" height="64" data-portrait-id="${fighter.id}"></canvas>
+                      <canvas class="pixel-canvas card-portrait" width="76" height="76" data-portrait-id="${fighter.id}"></canvas>
                       <div class="card-name">${fighter.name}</div>
                       <div class="card-special-type">${fighter.specialMove.name}</div>
                     </button>
@@ -169,14 +183,15 @@ export function renderCharacterSelect(
           </div>
           <div class="panel-hero">
             <div class="hero-portrait-frame hero-frame-p2">
-              <canvas id="p2-portrait-canvas" width="64" height="64" class="pixel-canvas hero-portrait"></canvas>
+              <canvas id="p2-portrait-canvas" width="96" height="96" class="pixel-canvas hero-portrait"></canvas>
             </div>
             <div class="hero-identity">
               <h2 class="fighter-name">${p2.name}</h2>
               <p class="fighter-tagline">${p2.tagline}</p>
               <div class="palette-dots">
                 <span class="p-dot" style="background:${p2.palette.shirt}" title="Shirt"></span>
-                <span class="p-dot" style="background:${p2.palette.outfit}" title="Outfit"></span>
+                <span class="p-dot" style="background:${p2.palette.outfit}" title="Pants"></span>
+                <span class="p-dot" style="background:${p2.palette.shoes ?? p2.palette.accent}" title="Shoes"></span>
                 <span class="p-dot" style="background:${p2.palette.accent}" title="Accent"></span>
               </div>
             </div>
@@ -205,21 +220,19 @@ export function renderCharacterSelect(
     </section>
   `;
 
-  // Paint crisp pixelated portraits into all canvases
   const p1Canvas = container.querySelector('#p1-portrait-canvas') as HTMLCanvasElement;
   const p2Canvas = container.querySelector('#p2-portrait-canvas') as HTMLCanvasElement;
-  renderPortraitIntoCanvas(p1Canvas, p1, state.avatars);
-  renderPortraitIntoCanvas(p2Canvas, p2, state.avatars);
+  renderPortraitIntoCanvas(p1Canvas, p1, state.sprites);
+  renderPortraitIntoCanvas(p2Canvas, p2, state.sprites);
 
   container.querySelectorAll<HTMLCanvasElement>('canvas[data-portrait-id]').forEach((canvas) => {
     const id = canvas.dataset.portraitId;
     const fighter = state.roster.find((f) => f.id === id);
     if (fighter) {
-      renderPortraitIntoCanvas(canvas, fighter, state.avatars);
+      renderPortraitIntoCanvas(canvas, fighter, state.sprites);
     }
   });
 
-  // Wire event listeners
   container.querySelector('#mode-cpu-btn')?.addEventListener('click', () => cb.onChangeMode('CPU'));
   container.querySelector('#mode-2p-btn')?.addEventListener('click', () => cb.onChangeMode('LOCAL_2P'));
   container.querySelector('#open-quick-add-btn')?.addEventListener('click', cb.onOpenQuickAdd);

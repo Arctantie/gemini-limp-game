@@ -1,10 +1,17 @@
-import type { EffectStyle, FighterConfig, SpecialMoveType } from '../engine/types';
+import type {
+  EffectStyle,
+  FighterConfig,
+  SpecialMoveType,
+  SpriteFacing,
+  SpriteMode,
+} from '../engine/types';
 import { SPECIAL_MOVE_ARCHETYPES } from '../fighters/roster';
 import {
-  generateProceduralAvatar,
-  loadPixelatedAvatar,
-  processUploadedPhotoToDataUrl,
-} from '../rendering/pixelateAvatar';
+  createMissingSpriteSilhouette,
+  drawSpriteContain,
+  loadFighterSprites,
+  readSpriteFileAsDataUrl,
+} from '../rendering/spriteLoader';
 
 interface QuickAddModalOptions {
   onSave: (fighter: FighterConfig) => void;
@@ -24,22 +31,23 @@ const ARCHETYPE_EFFECT_STYLE: Record<SpecialMoveType, EffectStyle> = {
 };
 
 /**
- * Runtime "Quick Add / Test Character" modal allowing users to upload a friend's
- * photo, preview the quantized 8-bit avatar live, customize palette/stats/special,
- * and persist to localStorage before committing photos into public/characters/.
+ * Runtime "Quick Add / Test Character" modal allowing users to upload a
+ * transparent 8-bit PNG sprite directly (zero photo quantization or cropping),
+ * select "head" or "fullbody" sprite mode & facing direction, and save to
+ * localStorage for instant testing before committing PNGs to public/characters/.
  */
 export function openQuickAddModal({ onSave, onClose }: QuickAddModalOptions): HTMLElement {
   const backdrop = document.createElement('div');
   backdrop.className = 'modal-backdrop';
   backdrop.id = 'quick-add-modal';
 
-  let uploadedPhotoDataUrl = '';
+  let uploadedSpriteDataUrl = '';
   const tempId = `custom-${Date.now()}`;
 
   backdrop.innerHTML = `
     <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="quick-add-title">
       <header class="modal-header">
-        <h2 id="quick-add-title">QUICK ADD TEST FIGHTER</h2>
+        <h2 id="quick-add-title">QUICK ADD SPRITE FIGHTER</h2>
         <button type="button" class="icon-btn" id="quick-add-close-btn" aria-label="Close modal">✕</button>
       </header>
 
@@ -47,13 +55,13 @@ export function openQuickAddModal({ onSave, onClose }: QuickAddModalOptions): HT
         <div class="modal-top-grid">
           <div class="preview-column">
             <div class="preview-frame">
-              <canvas id="quick-add-preview-canvas" width="64" height="64" class="pixel-canvas preview-canvas"></canvas>
+              <canvas id="quick-add-preview-canvas" width="96" height="96" class="pixel-canvas preview-canvas"></canvas>
             </div>
-            <label for="qa-photo" class="arcade-btn arcade-btn-secondary upload-btn">
-              UPLOAD PHOTO
-              <input id="qa-photo" type="file" accept="image/*" hidden />
+            <label for="qa-sprite" class="arcade-btn arcade-btn-secondary upload-btn">
+              UPLOAD PNG SPRITE
+              <input id="qa-sprite" type="file" accept="image/png,image/*" hidden />
             </label>
-            <p class="field-hint" id="qa-photo-status">Auto 8-bit pixel art (or upload photo)</p>
+            <p class="field-hint" id="qa-sprite-status">Direct transparent PNG (no cropping/quantizing)</p>
           </div>
 
           <div class="fields-column">
@@ -63,7 +71,23 @@ export function openQuickAddModal({ onSave, onClose }: QuickAddModalOptions): HT
             </div>
             <div class="field-row">
               <label for="qa-tagline">TAGLINE</label>
-              <input id="qa-tagline" type="text" maxlength="28" placeholder="e.g. Falafel Fury" />
+              <input id="qa-tagline" type="text" maxlength="28" placeholder="e.g. Pixel Brawler" />
+            </div>
+            <div class="color-row">
+              <div class="field-row" style="flex:1;min-width:110px">
+                <label for="qa-sprite-mode">SPRITE MODE</label>
+                <select id="qa-sprite-mode">
+                  <option value="head">HEAD (on 8-bit body)</option>
+                  <option value="fullbody">FULLBODY (single PNG)</option>
+                </select>
+              </div>
+              <div class="field-row" style="flex:1;min-width:100px">
+                <label for="qa-sprite-facing">PNG FACING</label>
+                <select id="qa-sprite-facing">
+                  <option value="right">RIGHT</option>
+                  <option value="left">LEFT</option>
+                </select>
+              </div>
             </div>
             <div class="color-row">
               <label class="color-chip">
@@ -71,7 +95,7 @@ export function openQuickAddModal({ onSave, onClose }: QuickAddModalOptions): HT
                 <input id="qa-shirt" type="color" value="#e63946" />
               </label>
               <label class="color-chip">
-                <span>OUTFIT</span>
+                <span>PANTS</span>
                 <input id="qa-outfit" type="color" value="#1d3557" />
               </label>
               <label class="color-chip">
@@ -96,6 +120,11 @@ export function openQuickAddModal({ onSave, onClose }: QuickAddModalOptions): HT
                 <option value="DASH_STRIKE">DASH_STRIKE — Blitz Rush</option>
                 <option value="AREA_SLAM">AREA_SLAM — Quake Slam</option>
                 <option value="UPPERCUT_LAUNCH">UPPERCUT_LAUNCH — Rising Upper</option>
+                <option value="BANANA_BUFF">BANANA_BUFF — 5s Power-Up</option>
+                <option value="PHONE_VIDEO">PHONE_VIDEO — Viral Beam</option>
+                <option value="MEDICINE_DOT">MEDICINE_DOT — Rx Poison DoT</option>
+                <option value="CARD_21_SILENCE">CARD_21_SILENCE — 21 Silence</option>
+                <option value="VIBECODE_GLITCH">VIBECODE_GLITCH — Gemini Glitch</option>
               </select>
             </div>
             <label class="color-chip">
@@ -107,7 +136,7 @@ export function openQuickAddModal({ onSave, onClose }: QuickAddModalOptions): HT
         </div>
 
         <div class="modal-section">
-          <h3>STATS <span id="qa-stat-total" class="stat-total">(21 / 24 PTS)</span></h3>
+          <h3>STATS <span id="qa-stat-total" class="stat-total">(21 PTS)</span></h3>
           <div class="sliders-grid">
             <label class="slider-field">
               <span>SPEED <strong id="qa-speed-val">7</strong></span>
@@ -136,11 +165,13 @@ export function openQuickAddModal({ onSave, onClose }: QuickAddModalOptions): HT
   const cancelBtn = backdrop.querySelector('#quick-add-cancel-btn') as HTMLButtonElement;
   const form = backdrop.querySelector('#quick-add-form') as HTMLFormElement;
   const previewCanvas = backdrop.querySelector('#quick-add-preview-canvas') as HTMLCanvasElement;
-  const photoInput = backdrop.querySelector('#qa-photo') as HTMLInputElement;
-  const photoStatus = backdrop.querySelector('#qa-photo-status') as HTMLParagraphElement;
+  const spriteInput = backdrop.querySelector('#qa-sprite') as HTMLInputElement;
+  const spriteStatus = backdrop.querySelector('#qa-sprite-status') as HTMLParagraphElement;
 
   const nameInput = backdrop.querySelector('#qa-name') as HTMLInputElement;
   const taglineInput = backdrop.querySelector('#qa-tagline') as HTMLInputElement;
+  const spriteModeSelect = backdrop.querySelector('#qa-sprite-mode') as HTMLSelectElement;
+  const spriteFacingSelect = backdrop.querySelector('#qa-sprite-facing') as HTMLSelectElement;
   const shirtInput = backdrop.querySelector('#qa-shirt') as HTMLInputElement;
   const outfitInput = backdrop.querySelector('#qa-outfit') as HTMLInputElement;
   const accentInput = backdrop.querySelector('#qa-accent') as HTMLInputElement;
@@ -165,10 +196,15 @@ export function openQuickAddModal({ onSave, onClose }: QuickAddModalOptions): HT
       id: tempId,
       name: cleanName,
       tagline: taglineInput.value.trim() || 'Local Challenger',
-      photoUrl: uploadedPhotoDataUrl,
+      spriteUrl: uploadedSpriteDataUrl,
+      spriteMode: spriteModeSelect.value as SpriteMode,
+      facing: spriteFacingSelect.value as SpriteFacing,
+      spriteScale: 1,
+      spriteOffset: { x: 0, y: 0 },
       palette: {
         shirt: shirtInput.value,
         outfit: outfitInput.value,
+        shoes: accentInput.value,
         accent: accentInput.value,
         skin: '#f1c29b',
         hair: '#2b1d14',
@@ -197,10 +233,31 @@ export function openQuickAddModal({ onSave, onClose }: QuickAddModalOptions): HT
     pctx.imageSmoothingEnabled = false;
     pctx.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
 
-    const avatar = uploadedPhotoDataUrl
-      ? await loadPixelatedAvatar(draft)
-      : generateProceduralAvatar(draft);
-    pctx.drawImage(avatar.portraitCanvas, 0, 0, 64, 64);
+    if (uploadedSpriteDataUrl) {
+      const loaded = await loadFighterSprites(draft);
+      drawSpriteContain(
+        pctx,
+        loaded.spriteSource,
+        loaded.spriteWidth,
+        loaded.spriteHeight,
+        4,
+        4,
+        previewCanvas.width - 8,
+        previewCanvas.height - 8
+      );
+    } else {
+      const silhouette = createMissingSpriteSilhouette(draft, draft.spriteMode);
+      drawSpriteContain(
+        pctx,
+        silhouette,
+        silhouette.width,
+        silhouette.height,
+        4,
+        4,
+        previewCanvas.width - 8,
+        previewCanvas.height - 8
+      );
+    }
   };
 
   const updateSliders = () => {
@@ -213,21 +270,24 @@ export function openQuickAddModal({ onSave, onClose }: QuickAddModalOptions): HT
     statTotal.textContent = `(${s + p + h} PTS)`;
   };
 
-  photoInput.addEventListener('change', async () => {
-    const file = photoInput.files?.[0];
+  spriteInput.addEventListener('change', async () => {
+    const file = spriteInput.files?.[0];
     if (!file) return;
-    photoStatus.textContent = 'Pixelating to 8-bit...';
+    spriteStatus.textContent = 'Loading PNG sprite...';
     try {
-      uploadedPhotoDataUrl = await processUploadedPhotoToDataUrl(file);
-      photoStatus.textContent = `8-bit ready: ${file.name}`;
+      uploadedSpriteDataUrl = await readSpriteFileAsDataUrl(file);
+      spriteStatus.textContent = `Loaded raw PNG: ${file.name}`;
       await refreshPreview();
     } catch {
-      photoStatus.textContent = 'Could not read image; using fallback.';
+      spriteStatus.textContent = 'Could not read image file.';
     }
   });
 
-  [shirtInput, outfitInput, accentInput].forEach((el) => {
+  [nameInput, spriteModeSelect, shirtInput, outfitInput, accentInput].forEach((el) => {
     el.addEventListener('input', () => {
+      void refreshPreview();
+    });
+    el.addEventListener('change', () => {
       void refreshPreview();
     });
   });

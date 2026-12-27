@@ -8,18 +8,19 @@ import {
 } from '../engine/constants';
 import type { Fighter } from '../engine/fighter';
 import type { MatchEngine } from '../engine/match';
-import type { PixelatedAvatar } from '../engine/types';
+import type { LoadedFighterSprites } from '../engine/types';
+import { drawSpriteContain } from './spriteLoader';
 
 /**
  * Renders the crisp arcade HUD directly on the canvas:
- * digitized portraits, health bars with trailing damage, full-bar super meters,
- * Block Fatigue guard bars, active status/buff pills, round pips, 99s timer,
- * combo counters, special callout banner, and round announcements.
+ * transparent pixel-art portraits, health bars with trailing damage, full-bar
+ * super meters, Block Fatigue guard bars, active status/buff pills, round pips,
+ * 99s timer, combo counters, special callout banner, and round announcements.
  */
 export function renderHud(
   ctx: CanvasRenderingContext2D,
   match: MatchEngine,
-  avatars: [PixelatedAvatar, PixelatedAvatar],
+  sprites: [LoadedFighterSprites, LoadedFighterSprites],
   frameTick: number
 ): void {
   const [p1, p2] = match.fighters;
@@ -29,8 +30,8 @@ export function renderHud(
   ctx.fillStyle = '#253252';
   ctx.fillRect(0, 52, STAGE_WIDTH, 1);
 
-  drawPlayerHud(ctx, p1, avatars[0], match.roundWins[0], false, frameTick);
-  drawPlayerHud(ctx, p2, avatars[1], match.roundWins[1], true, frameTick);
+  drawPlayerHud(ctx, p1, sprites[0], match.roundWins[0], false, frameTick);
+  drawPlayerHud(ctx, p2, sprites[1], match.roundWins[1], true, frameTick);
 
   // Center timer box
   const timerBoxW = 42;
@@ -186,7 +187,7 @@ function drawStatusPills(
 function drawPlayerHud(
   ctx: CanvasRenderingContext2D,
   fighter: Fighter,
-  avatar: PixelatedAvatar,
+  sprites: LoadedFighterSprites,
   roundWins: number,
   isRight: boolean,
   frameTick: number
@@ -202,13 +203,23 @@ function drawPlayerHud(
   const barX = isRight ? portraitX - 6 - barW : portraitX + portraitSize + 6;
   const barY = 16;
 
-  // Portrait frame (exact 64x64 digitized portrait scaled cleanly to 36x36 world = 72x72 native px)
+  // Portrait frame (dark arcade backdrop preserving PNG transparency + aspect ratio)
   ctx.fillStyle = '#0c1020';
   ctx.fillRect(portraitX - 2, portraitY - 2, portraitSize + 4, portraitSize + 4);
   ctx.fillStyle = isRight ? '#00d9ff' : '#ff4d5a';
   ctx.fillRect(portraitX - 1, portraitY - 1, portraitSize + 2, portraitSize + 2);
-  ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(avatar.portraitCanvas, portraitX, portraitY, portraitSize, portraitSize);
+  ctx.fillStyle = '#131d33';
+  ctx.fillRect(portraitX, portraitY, portraitSize, portraitSize);
+  drawSpriteContain(
+    ctx,
+    sprites.portraitSource,
+    sprites.portraitWidth,
+    sprites.portraitHeight,
+    portraitX + 1,
+    portraitY + 1,
+    portraitSize - 2,
+    portraitSize - 2
+  );
 
   // Fighter name
   ctx.font = 'bold 7px "Press Start 2P", monospace';
