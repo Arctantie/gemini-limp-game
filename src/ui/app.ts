@@ -208,7 +208,7 @@ export class AvivShowdownApp {
               <div class="victory-card">
                 <div class="victory-kicker">MATCH COMPLETE</div>
                 <div class="victory-winner-row">
-                  <canvas id="victory-portrait" width="40" height="40" class="pixel-canvas victory-portrait"></canvas>
+                  <canvas id="victory-portrait" width="72" height="72" class="pixel-canvas victory-portrait"></canvas>
                   <div>
                     <h2 id="victory-headline" class="victory-headline">WINNER!</h2>
                     <p id="victory-sub" class="victory-sub">2 - 0</p>
@@ -254,6 +254,7 @@ export class AvivShowdownApp {
       </section>
     `;
 
+    const matchScreen = this.root.querySelector('#match-screen') as HTMLElement;
     const canvas = this.root.querySelector('#game-canvas') as HTMLCanvasElement;
     const viewport = this.root.querySelector('#arena-viewport') as HTMLDivElement;
     const victoryOverlay = this.root.querySelector('#victory-overlay') as HTMLDivElement;
@@ -261,6 +262,15 @@ export class AvivShowdownApp {
     const victorySub = this.root.querySelector('#victory-sub') as HTMLElement;
     const victoryPortrait = this.root.querySelector('#victory-portrait') as HTMLCanvasElement;
     const rotateOverlay = this.root.querySelector('#rotate-overlay') as HTMLDivElement;
+
+    // Prevent mobile Safari/Chrome double-tap zoom, pinch zoom, and scroll during gameplay
+    const preventZoom = (e: Event) => e.preventDefault();
+    matchScreen.addEventListener('dblclick', preventZoom, { passive: false });
+    matchScreen.addEventListener('touchmove', preventZoom, { passive: false });
+    matchScreen.addEventListener('gesturestart', preventZoom, { passive: false });
+    matchScreen.addEventListener('gesturechange', preventZoom, { passive: false });
+    matchScreen.addEventListener('gestureend', preventZoom, { passive: false });
+    canvas.addEventListener('touchend', preventZoom, { passive: false });
 
     // Attach multi-touch controls to viewport
     this.touchControls = new TouchControls(this.input, () => this.sound.unlock());
@@ -319,8 +329,8 @@ export class AvivShowdownApp {
         const vctx = victoryPortrait.getContext('2d');
         if (vctx) {
           vctx.imageSmoothingEnabled = false;
-          vctx.clearRect(0, 0, 40, 40);
-          vctx.drawImage(winAvatar.portraitCanvas, 0, 0, 40, 40);
+          vctx.clearRect(0, 0, 72, 72);
+          vctx.drawImage(winAvatar.portraitCanvas, 0, 0, 72, 72);
         }
         victoryOverlay.classList.remove('is-hidden');
       },

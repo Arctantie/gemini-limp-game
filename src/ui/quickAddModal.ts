@@ -47,7 +47,7 @@ export function openQuickAddModal({ onSave, onClose }: QuickAddModalOptions): HT
         <div class="modal-top-grid">
           <div class="preview-column">
             <div class="preview-frame">
-              <canvas id="quick-add-preview-canvas" width="40" height="40" class="pixel-canvas preview-canvas"></canvas>
+              <canvas id="quick-add-preview-canvas" width="72" height="72" class="pixel-canvas preview-canvas"></canvas>
             </div>
             <label for="qa-photo" class="arcade-btn arcade-btn-secondary upload-btn">
               UPLOAD PHOTO
@@ -200,7 +200,7 @@ export function openQuickAddModal({ onSave, onClose }: QuickAddModalOptions): HT
     const avatar = uploadedPhotoDataUrl
       ? await loadPixelatedAvatar(draft)
       : generateProceduralAvatar(draft);
-    pctx.drawImage(avatar.portraitCanvas, 0, 0, 40, 40);
+    pctx.drawImage(avatar.portraitCanvas, 0, 0, 72, 72);
   };
 
   const updateSliders = () => {

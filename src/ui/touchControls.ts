@@ -2,8 +2,8 @@ import type { InputManager, VirtualAction } from '../input/inputManager';
 
 /**
  * Multi-touch virtual arcade controls built with Pointer Events.
- * Tracks active pointerIds independently per button so simultaneous
- * movement + jump + attack / special works cleanly on mobile screens.
+ * Explicitly prevents mobile Safari/Chrome double-tap zoom, pinch zoom,
+ * and scroll/pan interference while tracking independent pointerIds per button.
  */
 export class TouchControls {
   public readonly element: HTMLDivElement;
@@ -28,6 +28,13 @@ export class TouchControls {
     this.element.className = 'touch-controls';
     this.element.id = 'touch-controls-overlay';
     this.element.setAttribute('aria-label', 'Touch Arcade Controls');
+
+    // Block pinch-zoom and double-tap zoom on the overlay container
+    const prevent = (e: Event) => e.preventDefault();
+    this.element.addEventListener('dblclick', prevent, { passive: false });
+    this.element.addEventListener('gesturestart', prevent, { passive: false });
+    this.element.addEventListener('gesturechange', prevent, { passive: false });
+    this.element.addEventListener('gestureend', prevent, { passive: false });
 
     // Left cluster: movement + jump
     const leftCluster = document.createElement('div');
@@ -90,7 +97,13 @@ export class TouchControls {
     btn.setAttribute('aria-label', sublabel);
     btn.innerHTML = `<span class="touch-glyph">${glyph}</span><span class="touch-sub">${sublabel}</span>`;
 
-    btn.addEventListener('contextmenu', (e) => e.preventDefault());
+    const prevent = (e: Event) => e.preventDefault();
+    btn.addEventListener('contextmenu', prevent);
+    btn.addEventListener('dblclick', prevent, { passive: false });
+    // Calling preventDefault on touchend & touchmove stops iOS Safari double-tap zoom
+    // and page scroll while preserving Pointer Events multi-touch cleanly!
+    btn.addEventListener('touchend', prevent, { passive: false });
+    btn.addEventListener('touchmove', prevent, { passive: false });
 
     btn.addEventListener('pointerdown', (e) => {
       e.preventDefault();
@@ -130,6 +143,6 @@ export function isTouchOrNarrowDevice(): boolean {
   if (typeof window === 'undefined') return false;
   const coarsePointer = window.matchMedia?.('(pointer: coarse)').matches ?? false;
   const hasTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
-  const narrowViewport = window.innerWidth <= 900;
+  const narrowViewport = window.innerWidth <= 960;
   return coarsePointer || hasTouch || narrowViewport;
 }

@@ -114,11 +114,11 @@ export interface InputState {
 }
 
 export interface PixelatedAvatar {
-  /** 40x40 crisp 8-bit square portrait for Character Select & HUD */
+  /** 72x72 crisp retro portrait for Character Select & HUD */
   portraitCanvas: HTMLCanvasElement;
-  /** 28x28 masked & outlined 8-bit head sprite for the animated fighter body */
+  /** 56x56 masked & outlined head sprite for the animated fighter body */
   headCanvas: HTMLCanvasElement;
-  /** True when loaded from an actual photo; false when using procedural pixel-art fallback */
+  /** True when loaded from an actual photo; false when using procedural fallback */
   fromPhoto: boolean;
 }
 
@@ -141,13 +141,14 @@ export interface Projectile {
   lifeFrames: number;
   maxLifeFrames: number;
   facing: 1 | -1;
-  /** Optional status effect applied to the target on hit */
   statusEffect?: {
     kind: StatusEffectKind;
     durationFrames: number;
     tickDamage?: number;
   };
 }
+
+export type ParticleShape = 'square' | 'spark' | 'star' | 'plus' | 'pill' | 'card' | 'code' | 'dust';
 
 export interface Particle {
   x: number;
@@ -159,6 +160,43 @@ export interface Particle {
   life: number;
   maxLife: number;
   gravity: number;
+  shape?: ParticleShape;
+  text?: string;
+}
+
+export interface ImpactRing {
+  x: number;
+  y: number;
+  radius: number;
+  maxRadius: number;
+  color: string;
+  lineWidth: number;
+  life: number;
+  maxLife: number;
+}
+
+export interface SlashArc {
+  x: number;
+  y: number;
+  facing: 1 | -1;
+  radius: number;
+  startAngle: number;
+  endAngle: number;
+  color: string;
+  coreColor: string;
+  thickness: number;
+  life: number;
+  maxLife: number;
+}
+
+export interface SuperFlash {
+  x: number;
+  y: number;
+  color: string;
+  secondaryColor: string;
+  framesRemaining: number;
+  totalFrames: number;
+  style: EffectStyle;
 }
 
 export interface Shockwave {

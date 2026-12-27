@@ -177,13 +177,13 @@ function drawPlayerHud(
   isRight: boolean,
   frameTick: number
 ): void {
-  const portraitSize = 30;
-  const barW = 164;
+  const portraitSize = 34;
+  const barW = 160;
   const barH = 11;
   const meterH = 6;
 
-  const portraitX = isRight ? STAGE_WIDTH - 8 - portraitSize : 8;
-  const portraitY = 7;
+  const portraitX = isRight ? STAGE_WIDTH - 6 - portraitSize : 6;
+  const portraitY = 6;
   const barX = isRight ? portraitX - 6 - barW : portraitX + portraitSize + 6;
   const barY = 17;
 

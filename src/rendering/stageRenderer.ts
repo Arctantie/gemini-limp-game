@@ -1,150 +1,172 @@
 import { GROUND_Y, STAGE_HEIGHT, STAGE_WIDTH } from '../engine/constants';
 
 /**
- * Renders the pixel-art Tel Aviv Sunset Boardwalk fighting stage
- * at exact 480x270 8-bit logical resolution.
+ * Renders the upgraded HD-retro Tel Aviv Sunset Boardwalk fighting stage
+ * with warm atmospheric lighting, glowing sunset reflections, detailed skyline,
+ * swaying palm trees, and crisp boardwalk depth.
  */
 export function renderStage(ctx: CanvasRenderingContext2D, frameTick: number): void {
-  // 1. Banded 8-bit sunset sky
-  const skyBands: ReadonlyArray<[number, number, string]> = [
-    [0, 32, '#101935'],
-    [32, 26, '#1b284d'],
-    [58, 22, '#2d3b66'],
-    [80, 18, '#5a3e63'],
-    [98, 16, '#9e4756'],
-    [114, 16, '#d96b43'],
-    [130, 18, '#f29e4c'],
-    [148, 18, '#f7c96b'],
-  ];
+  // 1. Rich multi-stop retro sunset sky
+  const skyGrad = ctx.createLinearGradient(0, 0, 0, 166);
+  skyGrad.addColorStop(0.0, '#0c142c');
+  skyGrad.addColorStop(0.24, '#1b274f');
+  skyGrad.addColorStop(0.48, '#4d3664');
+  skyGrad.addColorStop(0.68, '#b54c5a');
+  skyGrad.addColorStop(0.84, '#ec7c45');
+  skyGrad.addColorStop(1.0, '#fbd074');
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(0, 0, STAGE_WIDTH, 166);
 
-  for (const [y, h, color] of skyBands) {
-    ctx.fillStyle = color;
-    ctx.fillRect(0, y, STAGE_WIDTH, h);
-  }
+  // Subtle retro dithered sky horizon glow
+  const sunHalo = ctx.createRadialGradient(240, 152, 14, 240, 152, 130);
+  sunHalo.addColorStop(0, 'rgba(255, 240, 165, 0.55)');
+  sunHalo.addColorStop(0.45, 'rgba(255, 168, 76, 0.22)');
+  sunHalo.addColorStop(1, 'rgba(255, 120, 60, 0)');
+  ctx.fillStyle = sunHalo;
+  ctx.fillRect(0, 20, STAGE_WIDTH, 150);
 
-  // Subtle pixel stars in upper sky
-  ctx.fillStyle = '#ffeeb5';
-  const stars = [
-    [34, 14],
-    [92, 22],
-    [148, 12],
-    [214, 18],
-    [276, 10],
-    [342, 24],
-    [408, 15],
-    [452, 26],
+  // Twinkling stars in upper twilight sky
+  const stars: ReadonlyArray<[number, number, number]> = [
+    [34, 14, 1.5],
+    [76, 30, 1],
+    [118, 18, 1.5],
+    [164, 12, 1],
+    [214, 20, 1.5],
+    [276, 11, 1.5],
+    [328, 25, 1],
+    [372, 15, 1.5],
+    [418, 22, 1],
+    [454, 16, 1.5],
   ];
   for (let i = 0; i < stars.length; i++) {
-    const [sx, sy] = stars[i];
-    if (((frameTick >> 4) + i) % 3 !== 0) {
-      ctx.fillRect(sx, sy, 2, 2);
-    }
+    const [sx, sy, sz] = stars[i];
+    const alpha = 0.45 + 0.55 * Math.abs(Math.sin(frameTick * 0.04 + i * 1.7));
+    ctx.fillStyle = `rgba(255, 243, 196, ${alpha.toFixed(2)})`;
+    ctx.fillRect(sx, sy, sz, sz);
   }
 
-  // 2. Retro pixel sun setting over the Mediterranean with scanline slices
+  // 2. Retro sunset sun with glowing rings and scanline cutouts
   const sunCx = 240;
   const sunCy = 152;
-  const sunR = 30;
-  for (let dy = -sunR; dy <= sunR; dy += 2) {
+  const sunR = 32;
+  for (let dy = -sunR; dy <= sunR; dy += 1.5) {
     const y = sunCy + dy;
     if (y > 164) continue;
-    // Retro scanline gaps near bottom of sun
-    if (dy > 10 && dy % 4 === 0) continue;
-    const halfW = Math.floor(Math.sqrt(sunR * sunR - dy * dy));
-    ctx.fillStyle = dy < -4 ? '#fff1a8' : dy < 10 ? '#ffd166' : '#ff9f43';
-    ctx.fillRect(sunCx - halfW, y, halfW * 2, 2);
+    if (dy > 10 && Math.floor(dy) % 4 === 0) continue;
+    const halfW = Math.sqrt(Math.max(0, sunR * sunR - dy * dy));
+    ctx.fillStyle = dy < -6 ? '#fff6c2' : dy < 8 ? '#ffd466' : '#ff9944';
+    ctx.fillRect(sunCx - halfW, y, halfW * 2, 1.6);
   }
 
-  // 3. Drifting 8-bit clouds
-  const cloudOffset = Math.floor(frameTick * 0.12) % (STAGE_WIDTH + 90);
-  drawPixelCloud(ctx, (cloudOffset + 30) % (STAGE_WIDTH + 80) - 40, 56, '#f7b277', '#d97654');
-  drawPixelCloud(ctx, (cloudOffset * 0.65 + 260) % (STAGE_WIDTH + 80) - 40, 74, '#f4a261', '#c7624e');
+  // 3. Drifting sunset clouds with lit golden underbellies
+  const cloudOffset = (frameTick * 0.1) % (STAGE_WIDTH + 110);
+  drawPixelCloud(ctx, ((cloudOffset + 20) % (STAGE_WIDTH + 90)) - 45, 58, '#f7b277', '#c95c54', 1.0);
+  drawPixelCloud(ctx, ((cloudOffset * 0.65 + 260) % (STAGE_WIDTH + 90)) - 45, 76, '#f4a261', '#b44d4e', 0.85);
+  drawPixelCloud(ctx, ((cloudOffset * 0.4 + 130) % (STAGE_WIDTH + 90)) - 45, 48, '#e89874', '#8e435c', 0.7);
 
-  // 4. Distant Tel Aviv seaside skyline silhouette
+  // 4. Tel Aviv seaside skyline silhouette with warm lit windows & rooftop beacons
   drawSkyline(ctx, frameTick);
 
-  // 5. Mediterranean Sea with animated shimmering waves
-  ctx.fillStyle = '#183d66';
-  ctx.fillRect(0, 164, STAGE_WIDTH, 26);
-  ctx.fillStyle = '#205282';
-  ctx.fillRect(0, 168, STAGE_WIDTH, 10);
+  // 5. Mediterranean Sea with layered waves & shimmering sunset path
+  const seaGrad = ctx.createLinearGradient(0, 164, 0, 192);
+  seaGrad.addColorStop(0, '#1f4e7a');
+  seaGrad.addColorStop(0.5, '#16395c');
+  seaGrad.addColorStop(1, '#102844');
+  ctx.fillStyle = seaGrad;
+  ctx.fillRect(0, 164, STAGE_WIDTH, 28);
 
-  // Sun reflection shimmer on the water
-  for (let row = 0; row < 6; row++) {
-    const wy = 166 + row * 4;
-    const wobble = Math.round(Math.sin(frameTick * 0.08 + row * 1.3) * 4);
-    const width = Math.max(12, 46 - row * 5);
-    ctx.fillStyle = row % 2 === 0 ? '#ffd166' : '#f4a261';
-    ctx.fillRect(sunCx - Math.floor(width / 2) + wobble, wy, width, 2);
+  // Sun reflection shimmer path across the sea
+  for (let row = 0; row < 8; row++) {
+    const wy = 165.5 + row * 3;
+    const wobble = Math.sin(frameTick * 0.08 + row * 1.1) * 4;
+    const width = Math.max(10, 52 - row * 4.5);
+    ctx.fillStyle = row % 2 === 0 ? '#ffe07d' : '#f4a261';
+    ctx.fillRect(sunCx - width / 2 + wobble, wy, width, 1.6);
   }
 
-  // Sea foam / wave ticks
-  ctx.fillStyle = '#6ec6e6';
-  for (let i = 0; i < 12; i++) {
-    const wx = ((i * 44 + Math.floor(frameTick * 0.35)) % (STAGE_WIDTH + 20)) - 10;
-    const wy = 172 + (i % 3) * 6;
-    ctx.fillRect(wx, wy, 10, 1);
+  // Animated sparkling wave crests
+  ctx.fillStyle = 'rgba(130, 214, 240, 0.65)';
+  for (let i = 0; i < 16; i++) {
+    const wx = ((i * 34 + frameTick * (0.28 + (i % 3) * 0.08)) % (STAGE_WIDTH + 24)) - 12;
+    const wy = 169 + (i % 4) * 5;
+    ctx.fillRect(wx, wy, 10 - (i % 3) * 2, 1);
   }
 
-  // 6. Boardwalk promenade railing & warm arcade streetlamps
-  ctx.fillStyle = '#141e33';
-  ctx.fillRect(0, 190, STAGE_WIDTH, 12);
-  ctx.fillStyle = '#273859';
+  // 6. Boardwalk balustrade & glowing retro streetlamps
+  ctx.fillStyle = '#121b2e';
+  ctx.fillRect(0, 190, STAGE_WIDTH, 13);
+  ctx.fillStyle = '#2d4066';
   ctx.fillRect(0, 190, STAGE_WIDTH, 2);
-  ctx.fillRect(0, 196, STAGE_WIDTH, 2);
-  for (let x = 12; x < STAGE_WIDTH; x += 28) {
-    ctx.fillStyle = '#1c2a44';
-    ctx.fillRect(x, 190, 4, 14);
+  ctx.fillRect(0, 196, STAGE_WIDTH, 1.5);
+  for (let x = 10; x < STAGE_WIDTH; x += 24) {
+    ctx.fillStyle = '#1c2b47';
+    ctx.fillRect(x, 190, 3.5, 13);
+    ctx.fillStyle = '#334a73';
+    ctx.fillRect(x, 190, 1, 13);
   }
 
-  // Warm boardwalk lamps
   const lampXs = [78, 240, 402];
   for (const lx of lampXs) {
-    ctx.fillStyle = '#151c2e';
-    ctx.fillRect(lx - 1, 148, 3, 54);
-    ctx.fillRect(lx - 5, 148, 11, 2);
-    // Glow halo
-    ctx.fillStyle = 'rgba(255, 214, 102, 0.22)';
-    ctx.fillRect(lx - 8, 142, 17, 15);
+    // Soft radial lamp glow
+    const lampGlow = ctx.createRadialGradient(lx, 148, 2, lx, 148, 28);
+    lampGlow.addColorStop(0, 'rgba(255, 224, 128, 0.5)');
+    lampGlow.addColorStop(0.5, 'rgba(255, 184, 77, 0.16)');
+    lampGlow.addColorStop(1, 'rgba(255, 184, 77, 0)');
+    ctx.fillStyle = lampGlow;
+    ctx.fillRect(lx - 28, 120, 56, 56);
+
+    ctx.fillStyle = '#141c2e';
+    ctx.fillRect(lx - 1.5, 148, 3, 55);
+    ctx.fillRect(lx - 5.5, 148, 11, 2);
     ctx.fillStyle = '#ffe599';
-    ctx.fillRect(lx - 3, 145, 7, 5);
+    ctx.fillRect(lx - 3, 144.5, 6, 5);
     ctx.fillStyle = '#ffffff';
-    ctx.fillRect(lx - 1, 146, 3, 3);
+    ctx.fillRect(lx - 1.5, 145.5, 3, 3);
   }
 
-  // 7. Silhouetted palm trees framing the arena edges
-  drawPalmTree(ctx, 24, 198, 1, frameTick);
-  drawPalmTree(ctx, STAGE_WIDTH - 24, 198, -1, frameTick + 25);
+  // 7. Swaying silhouetted palm trees framing the arena
+  drawPalmTree(ctx, 22, 200, 1, frameTick);
+  drawPalmTree(ctx, STAGE_WIDTH - 22, 200, -1, frameTick + 25);
 
-  // 8. Boardwalk Stone / Timber Fighting Floor
-  // Top deck strip (back sidewalk)
-  ctx.fillStyle = '#3c455c';
-  ctx.fillRect(0, 202, STAGE_WIDTH, 30);
-  ctx.fillStyle = '#4e5975';
-  ctx.fillRect(0, 202, STAGE_WIDTH, 3);
-  ctx.fillStyle = '#2e3548';
-  ctx.fillRect(0, 229, STAGE_WIDTH, 3);
+  // 8. Detailed Boardwalk Fighting Floor with perspective stone slabs
+  const deckGrad = ctx.createLinearGradient(0, 202, 0, GROUND_Y);
+  deckGrad.addColorStop(0, '#46516d');
+  deckGrad.addColorStop(0.5, '#374059');
+  deckGrad.addColorStop(1, '#2b3247');
+  ctx.fillStyle = deckGrad;
+  ctx.fillRect(0, 202, STAGE_WIDTH, GROUND_Y - 202);
 
-  // Perspective tile dividers on the fighting deck
-  ctx.fillStyle = '#2b3245';
+  // Top stone trim
+  ctx.fillStyle = '#5e6b8c';
+  ctx.fillRect(0, 202, STAGE_WIDTH, 2);
+  ctx.fillStyle = '#252b3d';
+  ctx.fillRect(0, 214, STAGE_WIDTH, 1);
+
+  // Perspective tiles
+  ctx.strokeStyle = 'rgba(20, 26, 42, 0.55)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
   for (let i = -2; i <= 14; i++) {
     const topX = i * 36;
     const botX = (i - 6) * 44 + 240;
-    drawPixelLine(ctx, topX, 204, botX, 231);
+    ctx.moveTo(topX, 203);
+    ctx.lineTo(botX, GROUND_Y);
   }
+  ctx.stroke();
 
-  // Fighting arena boundary floor strip (GROUND_Y = 232 to STAGE_HEIGHT = 270)
-  ctx.fillStyle = '#23293a';
+  // Warm sunset floor reflection streak down center
+  ctx.fillStyle = 'rgba(255, 204, 102, 0.08)';
+  ctx.fillRect(190, 204, 100, GROUND_Y - 204);
+
+  // Front fighting curb & lower stone masonry wall
+  ctx.fillStyle = '#1f2536';
   ctx.fillRect(0, GROUND_Y, STAGE_WIDTH, STAGE_HEIGHT - GROUND_Y);
-
-  // Warm amber curb highlight at feet line
-  ctx.fillStyle = '#e09f3e';
+  ctx.fillStyle = '#f2b138';
   ctx.fillRect(0, GROUND_Y, STAGE_WIDTH, 2);
-  ctx.fillStyle = '#9e5a23';
+  ctx.fillStyle = '#a65c20';
   ctx.fillRect(0, GROUND_Y + 2, STAGE_WIDTH, 2);
 
-  // Lower stone brick masonry pattern
-  ctx.fillStyle = '#1b202e';
+  ctx.fillStyle = '#171c29';
   for (let row = 0; row < 3; row++) {
     const by = GROUND_Y + 6 + row * 11;
     ctx.fillRect(0, by, STAGE_WIDTH, 1);
@@ -160,47 +182,54 @@ function drawPixelCloud(
   x: number,
   y: number,
   topColor: string,
-  bottomColor: string
+  bottomColor: string,
+  scale: number
 ): void {
-  const rx = Math.floor(x);
+  const rx = Math.round(x);
   ctx.fillStyle = topColor;
-  ctx.fillRect(rx + 8, y, 22, 6);
-  ctx.fillRect(rx + 2, y + 4, 36, 6);
+  ctx.fillRect(rx + 8 * scale, y, 22 * scale, 5 * scale);
+  ctx.fillRect(rx + 2 * scale, y + 3.5 * scale, 36 * scale, 5 * scale);
   ctx.fillStyle = bottomColor;
-  ctx.fillRect(rx, y + 8, 40, 4);
+  ctx.fillRect(rx, y + 7 * scale, 40 * scale, 3.5 * scale);
 }
 
 function drawSkyline(ctx: CanvasRenderingContext2D, frameTick: number): void {
   const buildings: ReadonlyArray<[number, number, number]> = [
-    [16, 134, 24],
-    [42, 122, 20],
-    [66, 140, 26],
-    [98, 128, 18],
-    [122, 114, 22], // Tall tower
-    [148, 136, 20],
-    [314, 132, 22],
-    [340, 112, 24], // Azrieli-inspired tall tower
-    [368, 124, 20],
-    [394, 138, 28],
-    [426, 126, 22],
-    [452, 136, 20],
+    [12, 134, 24],
+    [38, 120, 22],
+    [62, 138, 26],
+    [94, 126, 20],
+    [118, 110, 24],
+    [144, 134, 22],
+    [312, 130, 22],
+    [338, 108, 24],
+    [366, 122, 22],
+    [392, 136, 28],
+    [424, 124, 22],
+    [450, 134, 22],
   ];
 
   for (let b = 0; b < buildings.length; b++) {
     const [bx, topY, w] = buildings[b];
     const h = 164 - topY;
-    ctx.fillStyle = '#1c2440';
+    ctx.fillStyle = '#19213c';
     ctx.fillRect(bx, topY, w, h);
-    ctx.fillStyle = '#283354';
-    ctx.fillRect(bx, topY, 3, h);
+    ctx.fillStyle = '#29355c';
+    ctx.fillRect(bx, topY, 2.5, h);
+    // Warm sunset rim highlight on inner side facing the sun
+    ctx.fillStyle = 'rgba(255, 178, 96, 0.25)';
+    if (bx < 240) {
+      ctx.fillRect(bx + w - 1.5, topY, 1.5, h);
+    } else {
+      ctx.fillRect(bx, topY, 1.5, h);
+    }
 
-    // Tiny lit pixel windows
-    for (let wy = topY + 5; wy < 160; wy += 7) {
-      for (let wx = bx + 5; wx < bx + w - 4; wx += 6) {
-        const hash = (wx * 13 + wy * 7 + b * 19) % 11;
+    for (let wy = topY + 5; wy < 160; wy += 6.5) {
+      for (let wx = bx + 4.5; wx < bx + w - 4; wx += 5.5) {
+        const hash = (Math.floor(wx) * 13 + Math.floor(wy) * 7 + b * 19) % 11;
         if (hash < 4) {
           ctx.fillStyle = hash === 0 && (frameTick >> 5) % 2 === 0 ? '#fff3b0' : '#f4a261';
-          ctx.fillRect(wx, wy, 2, 3);
+          ctx.fillRect(wx, wy, 2, 2.8);
         }
       }
     }
@@ -214,45 +243,27 @@ function drawPalmTree(
   leanDir: 1 | -1,
   frameTick: number
 ): void {
-  const sway = Math.round(Math.sin(frameTick * 0.04) * 1.5);
-  ctx.fillStyle = '#111827';
+  const sway = Math.sin(frameTick * 0.04) * 1.8;
+  ctx.fillStyle = '#101726';
 
-  // Curved trunk
-  for (let i = 0; i < 9; i++) {
-    const tx = baseX + Math.round(leanDir * i * 1.1) + Math.round((sway * i) / 9);
-    const ty = baseY - i * 8;
-    ctx.fillRect(tx - 3, ty - 8, 6 - Math.floor(i / 4), 9);
+  for (let i = 0; i < 10; i++) {
+    const tx = baseX + leanDir * i * 1.0 + (sway * i) / 10;
+    const ty = baseY - i * 7.5;
+    ctx.fillRect(tx - 3, ty - 8, 6 - i * 0.2, 8.5);
   }
 
-  const topX = baseX + Math.round(leanDir * 9) + sway;
-  const topY = baseY - 70;
+  const topX = baseX + leanDir * 9 + sway;
+  const topY = baseY - 72;
 
-  // Pixel palm fronds
   const fronds: ReadonlyArray<[number, number, number, number]> = [
-    [-22, -4, 22, 4],
-    [-16, -12, 18, 4],
-    [0, -14, 20, 4],
-    [4, -6, 22, 4],
-    [-18, 4, 16, 4],
-    [6, 4, 16, 4],
+    [-24, -4, 24, 3.5],
+    [-18, -12, 20, 3.5],
+    [-2, -16, 20, 3.5],
+    [4, -8, 24, 3.5],
+    [-20, 4, 18, 3.5],
+    [6, 4, 18, 3.5],
   ];
   for (const [fx, fy, fw, fh] of fronds) {
     ctx.fillRect(topX + fx, topY + fy, fw, fh);
-  }
-}
-
-function drawPixelLine(
-  ctx: CanvasRenderingContext2D,
-  x0: number,
-  y0: number,
-  x1: number,
-  y1: number
-): void {
-  const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
-  if (steps === 0) return;
-  for (let i = 0; i <= steps; i += 2) {
-    const px = Math.round(x0 + ((x1 - x0) * i) / steps);
-    const py = Math.round(y0 + ((y1 - y0) * i) / steps);
-    ctx.fillRect(px, py, 1, 2);
   }
 }
