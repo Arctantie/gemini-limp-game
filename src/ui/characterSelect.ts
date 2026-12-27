@@ -82,7 +82,7 @@ export function renderCharacterSelect(
           </div>
           <div class="panel-hero">
             <div class="hero-portrait-frame hero-frame-p1">
-              <canvas id="p1-portrait-canvas" width="24" height="24" class="pixel-canvas hero-portrait"></canvas>
+              <canvas id="p1-portrait-canvas" width="40" height="40" class="pixel-canvas hero-portrait"></canvas>
             </div>
             <div class="hero-identity">
               <h2 class="fighter-name">${p1.name}</h2>
@@ -102,7 +102,7 @@ export function renderCharacterSelect(
           <div class="special-box">
             <div class="special-box-top">
               <span class="special-chip" style="background:${p1.specialMove.projectileColor};color:#0d1424">${SPECIAL_MOVE_ARCHETYPES[p1.specialMove.type].label}</span>
-              <span class="special-dmg">DMG ${p1.specialMove.damage}</span>
+              <span class="special-dmg">${p1.specialMove.type === 'BANANA_BUFF' ? '5s BUFF' : `DMG ${p1.specialMove.damage}`}</span>
             </div>
             <div class="special-title">${p1.specialMove.name}</div>
             <p class="special-desc">${p1.specialMove.description}</p>
@@ -142,7 +142,7 @@ export function renderCharacterSelect(
                       id="roster-card-${fighter.id}"
                     >
                       <div class="card-badges">${badges}</div>
-                      <canvas class="pixel-canvas card-portrait" width="24" height="24" data-portrait-id="${fighter.id}"></canvas>
+                      <canvas class="pixel-canvas card-portrait" width="40" height="40" data-portrait-id="${fighter.id}"></canvas>
                       <div class="card-name">${fighter.name}</div>
                       <div class="card-special-type">${fighter.specialMove.name}</div>
                     </button>
@@ -169,7 +169,7 @@ export function renderCharacterSelect(
           </div>
           <div class="panel-hero">
             <div class="hero-portrait-frame hero-frame-p2">
-              <canvas id="p2-portrait-canvas" width="24" height="24" class="pixel-canvas hero-portrait"></canvas>
+              <canvas id="p2-portrait-canvas" width="40" height="40" class="pixel-canvas hero-portrait"></canvas>
             </div>
             <div class="hero-identity">
               <h2 class="fighter-name">${p2.name}</h2>
@@ -189,7 +189,7 @@ export function renderCharacterSelect(
           <div class="special-box">
             <div class="special-box-top">
               <span class="special-chip" style="background:${p2.specialMove.projectileColor};color:#0d1424">${SPECIAL_MOVE_ARCHETYPES[p2.specialMove.type].label}</span>
-              <span class="special-dmg">DMG ${p2.specialMove.damage}</span>
+              <span class="special-dmg">${p2.specialMove.type === 'BANANA_BUFF' ? '5s BUFF' : `DMG ${p2.specialMove.damage}`}</span>
             </div>
             <div class="special-title">${p2.specialMove.name}</div>
             <p class="special-desc">${p2.specialMove.description}</p>

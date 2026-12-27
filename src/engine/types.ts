@@ -2,9 +2,23 @@ export type SpecialMoveType =
   | 'PROJECTILE'
   | 'DASH_STRIKE'
   | 'AREA_SLAM'
-  | 'UPPERCUT_LAUNCH';
+  | 'UPPERCUT_LAUNCH'
+  | 'BANANA_BUFF'
+  | 'PHONE_VIDEO'
+  | 'MEDICINE_DOT'
+  | 'CARD_21_SILENCE'
+  | 'VIBECODE_GLITCH';
 
-export type EffectStyle = 'fire' | 'electric' | 'earth' | 'starlight';
+export type EffectStyle =
+  | 'fire'
+  | 'electric'
+  | 'earth'
+  | 'starlight'
+  | 'banana'
+  | 'phone'
+  | 'medicine'
+  | 'card21'
+  | 'gemini';
 
 export interface FighterPalette {
   /** Primary torso / shirt hex color */
@@ -35,13 +49,13 @@ export interface SpecialMoveConfig {
   type: SpecialMoveType;
   /** Short flavor/mechanic summary */
   description: string;
-  /** Base damage on clean hit */
+  /** Base damage on clean hit (or total effect potency for buff/DoT specials) */
   damage: number;
   /** Minimum cooldown between uses in milliseconds */
   cooldownMs: number;
   /** Primary hex color for projectiles, trails, and particles */
   projectileColor: string;
-  /** Visual particle / glow style preset */
+  /** Visual particle / prop style preset */
   effectStyle: EffectStyle;
 }
 
@@ -100,13 +114,15 @@ export interface InputState {
 }
 
 export interface PixelatedAvatar {
-  /** 24x24 crisp 8-bit square portrait for Character Select & HUD */
+  /** 40x40 crisp 8-bit square portrait for Character Select & HUD */
   portraitCanvas: HTMLCanvasElement;
-  /** 20x20 masked & outlined 8-bit head sprite for the animated fighter body */
+  /** 28x28 masked & outlined 8-bit head sprite for the animated fighter body */
   headCanvas: HTMLCanvasElement;
   /** True when loaded from an actual photo; false when using procedural pixel-art fallback */
   fromPhoto: boolean;
 }
+
+export type StatusEffectKind = 'POISON' | 'SILENCE' | 'GLITCH';
 
 export interface Projectile {
   id: number;
@@ -125,6 +141,12 @@ export interface Projectile {
   lifeFrames: number;
   maxLifeFrames: number;
   facing: 1 | -1;
+  /** Optional status effect applied to the target on hit */
+  statusEffect?: {
+    kind: StatusEffectKind;
+    durationFrames: number;
+    tickDamage?: number;
+  };
 }
 
 export interface Particle {

@@ -52,9 +52,22 @@ export class Fighter {
   public hitFlashFrames = 0;
   public invulnerableFrames = 0;
 
+  // === STATUS EFFECTS & BUFFS ===
+  /** Banana power-up remaining frames (5s = 300 frames: regen + 1.45x damage) */
+  public bananaBuffFrames = 0;
+  /** Rx Medicine DoT remaining frames (4.5s = 270 frames) */
+  public poisonFrames = 0;
+  public poisonTickDamage = 4;
+  /** Card 21 Silence remaining frames (4.5s = 270 frames: cannot attack or use specials) */
+  public silenceFrames = 0;
+  /** Gemini Vibecode Glitch remaining frames (4.0s = 240 frames: lag rubber-band + dmg) */
+  public glitchFrames = 0;
+  public glitchAnchorX = 0;
+  public glitchTickDamage = 4;
+
   /** Prevents the same attack swing from landing more than once */
   public attackHasConnected = false;
-  /** Tracks whether a special move's one-shot trigger (e.g. projectile spawn / slam impact) already fired */
+  /** Tracks whether a special move's one-shot trigger already fired */
   public specialActionTriggered = false;
 
   public comboCount = 0;
@@ -63,8 +76,7 @@ export class Fighter {
   constructor(playerIndex: 0 | 1, config: FighterConfig) {
     this.playerIndex = playerIndex;
     this.config = config;
-    // Health scales smoothly from ~95 (health=5) to ~130 (health=10)
-    this.maxHealth = Math.round(75 + config.stats.health * 5.5);
+    this.maxHealth = Math.round(78 + config.stats.health * 5.5);
     this.health = this.maxHealth;
     this.displayHealth = this.maxHealth;
     this.x = playerIndex === 0 ? 132 : 348;
@@ -87,6 +99,11 @@ export class Fighter {
     this.hitstunFrames = 0;
     this.hitFlashFrames = 0;
     this.invulnerableFrames = 0;
+    this.bananaBuffFrames = 0;
+    this.poisonFrames = 0;
+    this.silenceFrames = 0;
+    this.glitchFrames = 0;
+    this.glitchAnchorX = this.x;
     this.attackHasConnected = false;
     this.specialActionTriggered = false;
     this.comboCount = 0;
@@ -97,18 +114,32 @@ export class Fighter {
     return this.y >= GROUND_Y - 0.5;
   }
 
+  public get isSilenced(): boolean {
+    return this.silenceFrames > 0;
+  }
+
+  public get isGlitched(): boolean {
+    return this.glitchFrames > 0;
+  }
+
+  public get hasBananaBuff(): boolean {
+    return this.bananaBuffFrames > 0;
+  }
+
   public get moveSpeed(): number {
-    // Speed scales from ~2.1 (stat=4) to ~3.4 (stat=10)
-    return 1.55 + this.config.stats.speed * 0.19;
+    const base = 1.55 + this.config.stats.speed * 0.19;
+    // Glitched enemies move sluggishly with lag stutter
+    return this.glitchFrames > 0 ? base * 0.58 : base;
   }
 
   public get powerMultiplier(): number {
-    // Power scales from ~0.85 (stat=4) to ~1.24 (stat=10)
-    return 0.68 + this.config.stats.power * 0.056;
+    const base = 0.68 + this.config.stats.power * 0.056;
+    return this.bananaBuffFrames > 0 ? base * 1.45 : base;
   }
 
   public canUseSpecial(meterCost: number): boolean {
     return (
+      !this.isSilenced &&
       this.specialMeter >= meterCost &&
       this.specialCooldownMs <= 0 &&
       (this.state === 'IDLE' || this.state === 'WALK' || this.state === 'JUMP')
@@ -153,10 +184,10 @@ export class Fighter {
         knockbackY: -1.1,
         hitstunFrames: 13,
         hitstopFrames: 3,
-        screenShake: 2,
+        screenShake: this.hasBananaBuff ? 4 : 2,
         isHeavy: false,
         isSpecial: false,
-        color: '#fff3b0',
+        color: this.hasBananaBuff ? '#ffb703' : '#fff3b0',
       };
     }
 
@@ -167,20 +198,39 @@ export class Fighter {
       return {
         rect: { x: hx, y: this.y - 38, w, h },
         damage: Math.max(8, Math.round(13.5 * this.powerMultiplier)),
-        knockbackX: 5.8,
+        knockbackX: this.hasBananaBuff ? 6.8 : 5.8,
         knockbackY: -3.2,
         hitstunFrames: 21,
-        hitstopFrames: 6,
-        screenShake: 5,
+        hitstopFrames: this.hasBananaBuff ? 8 : 6,
+        screenShake: this.hasBananaBuff ? 7 : 5,
         isHeavy: true,
         isSpecial: false,
-        color: this.config.palette.accent,
+        color: this.hasBananaBuff ? '#ffb703' : this.config.palette.accent,
       };
     }
 
     if (this.state === 'SPECIAL') {
       const sp = this.config.specialMove;
-      const scaledDmg = Math.max(10, Math.round(sp.damage * (0.75 + this.config.stats.power * 0.04)));
+      const scaledDmg = Math.max(10, Math.round(sp.damage * (0.78 + this.config.stats.power * 0.035)));
+
+      if (sp.type === 'PHONE_VIDEO' && this.stateFrame >= 17 && this.stateFrame <= 27) {
+        // Long-range blazing viral video beam projected from Nadav's smartphone screen!
+        const w = 210;
+        const h = 52;
+        const hx = this.facing === 1 ? this.x + 10 : this.x - 10 - w;
+        return {
+          rect: { x: hx, y: this.y - 54, w, h },
+          damage: Math.max(28, Math.round(sp.damage * (0.82 + this.config.stats.power * 0.03))),
+          knockbackX: 8.2,
+          knockbackY: -4.8,
+          hitstunFrames: 32,
+          hitstopFrames: 10,
+          screenShake: 10,
+          isHeavy: true,
+          isSpecial: true,
+          color: sp.projectileColor,
+        };
+      }
 
       if (sp.type === 'DASH_STRIKE' && this.stateFrame >= 6 && this.stateFrame <= 18) {
         const w = 34;
@@ -259,9 +309,9 @@ export class Fighter {
       this.displayHealth = this.health;
     }
 
-    // Passive slight meter trickle during active fight
+    // Very slow passive trickle so specials are rare and earned via combat
     if (this.state !== 'KO' && this.state !== 'SPECIAL') {
-      this.gainMeter(0.045);
+      this.gainMeter(0.028);
     }
 
     // Apply velocity & gravity

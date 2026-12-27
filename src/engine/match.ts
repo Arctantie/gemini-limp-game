@@ -115,7 +115,6 @@ export class MatchEngine {
   }
 
   public step(p1Input: InputState, p2Input: InputState): void {
-    // Decay screen shake and visual timers every frame
     if (this.screenShake > 0) {
       this.screenShake = Math.max(0, this.screenShake - 0.55);
     }
@@ -126,13 +125,11 @@ export class MatchEngine {
 
     this.updateEffects();
 
-    // Hit-stop freezes combat logic briefly for arcade impact
     if (this.hitStopFrames > 0) {
       this.hitStopFrames--;
       return;
     }
 
-    // Brief dramatic slow-mo right after a KO
     if (this.phase === 'ROUND_OVER' && this.roundEndReason === 'KO' && this.phaseFrames < 36) {
       this.koSlowMoTick++;
       if (this.koSlowMoTick % 2 === 1) {
@@ -143,7 +140,6 @@ export class MatchEngine {
     this.phaseFrames++;
 
     if (this.phase === 'ROUND_INTRO') {
-      // Allow subtle idle animation during round intro
       this.fighters[0].animTick++;
       this.fighters[1].animTick++;
       if (this.phaseFrames === 60) {
@@ -195,15 +191,17 @@ export class MatchEngine {
     this.fighters[0].tickTimersAndPhysics();
     this.fighters[1].tickTimersAndPhysics();
 
+    // Tick custom status effects (banana regen, medicine DoT, Card 21 silence, Gemini glitch lag)
+    this.tickFighterStatuses(this.fighters[0]);
+    this.tickFighterStatuses(this.fighters[1]);
+
     resolveFighterPushbox(this.fighters[0], this.fighters[1]);
 
-    // Resolve melee attacks, projectiles, and shockwaves
     this.resolveMeleeHit(this.fighters[0], this.fighters[1]);
     this.resolveMeleeHit(this.fighters[1], this.fighters[0]);
     this.updateProjectiles();
     this.updateShockwaves();
 
-    // Check KO or time-over win conditions
     this.checkRoundEnd();
   }
 
@@ -214,6 +212,7 @@ export class MatchEngine {
       spawnShockwave: (s) => this.shockwaves.push(s),
       spawnAfterimage: (a) => this.afterimages.push(a),
       spawnParticles: (list) => this.particles.push(...list),
+      spawnFloatingText: (ft) => this.floatingTexts.push(ft),
       triggerScreenShake: (amt) => {
         this.screenShake = Math.max(this.screenShake, amt);
       },
@@ -224,10 +223,146 @@ export class MatchEngine {
     };
   }
 
+  private tickFighterStatuses(fighter: Fighter): void {
+    if (fighter.state === 'KO') return;
+
+    // 1. Haitin's Brown Banana Power-Up (5s health regen + extra damage)
+    if (fighter.bananaBuffFrames > 0) {
+      fighter.bananaBuffFrames--;
+      // Heal +2 HP every 30 frames (~20 HP total over 5 seconds)
+      if (fighter.bananaBuffFrames % 30 === 0 && fighter.health < fighter.maxHealth) {
+        const healAmt = Math.min(2, fighter.maxHealth - fighter.health);
+        fighter.health += healAmt;
+        this.floatingTexts.push({
+          x: fighter.x + (Math.random() - 0.5) * 14,
+          y: fighter.y - 54,
+          vy: -0.7,
+          text: `+${healAmt} HP`,
+          color: '#7bf1a8',
+          life: 24,
+          maxLife: 24,
+        });
+      }
+      if (fighter.bananaBuffFrames % 8 === 0) {
+        this.particles.push({
+          x: fighter.x + (Math.random() - 0.5) * 20,
+          y: fighter.y - 6 - Math.random() * 42,
+          vx: 0,
+          vy: -0.9,
+          size: 2,
+          color: fighter.bananaBuffFrames % 16 === 0 ? '#7bf1a8' : '#ffd166',
+          life: 16,
+          maxLife: 16,
+          gravity: -0.02,
+        });
+      }
+    }
+
+    // 2. Dr. Milstein's Rx Medicine Damage-Over-Time
+    if (fighter.poisonFrames > 0) {
+      fighter.poisonFrames--;
+      if (fighter.poisonFrames % 10 === 0) {
+        this.particles.push({
+          x: fighter.x + (Math.random() - 0.5) * 20,
+          y: fighter.y - 16 - Math.random() * 34,
+          vx: (Math.random() - 0.5) * 0.6,
+          vy: -0.8,
+          size: 3,
+          color: fighter.poisonFrames % 20 === 0 ? '#2ec4b6' : '#a8ff78',
+          life: 18,
+          maxLife: 18,
+          gravity: -0.01,
+        });
+      }
+      if (fighter.poisonFrames % 45 === 0) {
+        const dmg = fighter.poisonTickDamage;
+        fighter.health = Math.max(0, fighter.health - dmg);
+        fighter.hitFlashFrames = 5;
+        this.sound.playHit(false);
+        this.floatingTexts.push({
+          x: fighter.x,
+          y: fighter.y - 54,
+          vy: -0.8,
+          text: `-${dmg} RX`,
+          color: '#2ec4b6',
+          life: 28,
+          maxLife: 28,
+        });
+        if (fighter.health <= 0) {
+          this.triggerKo(fighter, -fighter.facing * 3.5);
+          return;
+        }
+      }
+    }
+
+    // 3. Filus's Card 21 Silence (cannot attack)
+    if (fighter.silenceFrames > 0) {
+      fighter.silenceFrames--;
+    }
+
+    // 4. Eitan's Gemini Vibecode Glitch (lag rubber-banding + glitch damage)
+    if (fighter.glitchFrames > 0) {
+      fighter.glitchFrames--;
+      if (fighter.glitchFrames % 6 === 0) {
+        this.particles.push({
+          x: fighter.x + (Math.random() - 0.5) * 26,
+          y: fighter.y - 10 - Math.random() * 46,
+          vx: (Math.random() - 0.5) * 1.4,
+          vy: (Math.random() - 0.5) * 0.6,
+          size: 3,
+          color: fighter.glitchFrames % 12 === 0 ? '#38bdf8' : '#f472b6',
+          life: 10,
+          maxLife: 10,
+          gravity: 0,
+        });
+      }
+      // Periodic lag spike: rubber-band X back slightly + brief stutter + glitch damage!
+      if (fighter.glitchFrames % 34 === 0) {
+        const pull = (fighter.glitchAnchorX - fighter.x) * 0.45;
+        const jitter = (Math.random() > 0.5 ? 1 : -1) * 10;
+        fighter.x = Math.max(STAGE_LEFT, Math.min(STAGE_RIGHT, fighter.x + pull + jitter));
+        fighter.vx *= 0.1;
+        fighter.glitchAnchorX = fighter.x;
+
+        const dmg = fighter.glitchTickDamage;
+        fighter.health = Math.max(0, fighter.health - dmg);
+        fighter.hitFlashFrames = 6;
+        if (fighter.state === 'IDLE' || fighter.state === 'WALK') {
+          fighter.hitstunFrames = 7;
+          fighter.setState('HITSTUN');
+        }
+        this.screenShake = Math.max(this.screenShake, 2.5);
+        this.sound.playHit(false);
+        this.floatingTexts.push({
+          x: fighter.x,
+          y: fighter.y - 56,
+          vy: -0.8,
+          text: `LAG! -${dmg}`,
+          color: '#38bdf8',
+          life: 26,
+          maxLife: 26,
+        });
+        if (fighter.health <= 0) {
+          this.triggerKo(fighter, -fighter.facing * 3.8);
+          return;
+        }
+      }
+    }
+  }
+
+  private triggerKo(defender: Fighter, knockbackX: number): void {
+    defender.setState('KO');
+    defender.vx = knockbackX;
+    defender.vy = -5.6;
+    this.hitStopFrames = 14;
+    this.screenShake = 11;
+    this.sound.playKo();
+    this.particles.push(...createBurstParticles(defender.x, defender.y - 28, '#ffb703', 28, 2.0, 6.2, 0.16));
+  }
+
   private updateFighterFsm(fighter: Fighter, opponent: Fighter, input: InputState): void {
     if (fighter.state === 'KO') return;
 
-    // Auto-face opponent whenever grounded and neutral
     if (
       fighter.isGrounded &&
       (fighter.state === 'IDLE' || fighter.state === 'WALK' || fighter.state === 'BLOCK')
@@ -237,7 +372,6 @@ export class MatchEngine {
       }
     }
 
-    // Handle active HITSTUN
     if (fighter.state === 'HITSTUN') {
       fighter.hitstunFrames--;
       if (fighter.hitstunFrames <= 0 && fighter.isGrounded) {
@@ -246,7 +380,6 @@ export class MatchEngine {
       return;
     }
 
-    // Handle active LIGHT_ATTACK
     if (fighter.state === 'LIGHT_ATTACK') {
       if (fighter.stateFrame >= 16) {
         fighter.setState(fighter.isGrounded ? 'IDLE' : 'JUMP');
@@ -254,7 +387,6 @@ export class MatchEngine {
       return;
     }
 
-    // Handle active HEAVY_ATTACK
     if (fighter.state === 'HEAVY_ATTACK') {
       if (fighter.stateFrame >= 28) {
         fighter.setState(fighter.isGrounded ? 'IDLE' : 'JUMP');
@@ -262,7 +394,6 @@ export class MatchEngine {
       return;
     }
 
-    // Handle active SPECIAL
     if (fighter.state === 'SPECIAL') {
       const done = updateSpecialMove(fighter, this.getSpecialContext());
       if (done) {
@@ -271,7 +402,6 @@ export class MatchEngine {
       return;
     }
 
-    // Handle BLOCK state
     if (fighter.state === 'BLOCK') {
       if (!input.block || !fighter.isGrounded) {
         fighter.setState(fighter.isGrounded ? 'IDLE' : 'JUMP');
@@ -281,28 +411,42 @@ export class MatchEngine {
       }
     }
 
-    // From IDLE, WALK, or JUMP -> check Special, Attacks, Block, Jump, Movement
-    if (input.specialPressed && fighter.canUseSpecial(SPECIAL_METER_COST)) {
-      // Face opponent immediately on special activation
-      if (Math.abs(opponent.x - fighter.x) > 2) {
-        fighter.facing = opponent.x >= fighter.x ? 1 : -1;
+    // Card 21 Silence prevents attacking or activating special moves
+    if (fighter.isSilenced) {
+      if (input.lightPressed || input.heavyPressed || input.specialPressed) {
+        this.sound.playBlock();
+        this.floatingTexts.push({
+          x: fighter.x,
+          y: fighter.y - 60,
+          vy: -0.6,
+          text: '21 LOCKED!',
+          color: '#ffd166',
+          life: 20,
+          maxLife: 20,
+        });
       }
-      activateSpecialMove(fighter, this.getSpecialContext());
-      return;
-    }
+    } else {
+      if (input.specialPressed && fighter.canUseSpecial(SPECIAL_METER_COST)) {
+        if (Math.abs(opponent.x - fighter.x) > 2) {
+          fighter.facing = opponent.x >= fighter.x ? 1 : -1;
+        }
+        activateSpecialMove(fighter, this.getSpecialContext());
+        return;
+      }
 
-    if (input.heavyPressed) {
-      fighter.setState('HEAVY_ATTACK');
-      if (fighter.isGrounded) fighter.vx = fighter.facing * 1.4;
-      this.sound.playHeavyAttack();
-      return;
-    }
+      if (input.heavyPressed) {
+        fighter.setState('HEAVY_ATTACK');
+        if (fighter.isGrounded) fighter.vx = fighter.facing * 1.4;
+        this.sound.playHeavyAttack();
+        return;
+      }
 
-    if (input.lightPressed) {
-      fighter.setState('LIGHT_ATTACK');
-      if (fighter.isGrounded) fighter.vx = fighter.facing * 0.9;
-      this.sound.playLightAttack();
-      return;
+      if (input.lightPressed) {
+        fighter.setState('LIGHT_ATTACK');
+        if (fighter.isGrounded) fighter.vx = fighter.facing * 0.9;
+        this.sound.playLightAttack();
+        return;
+      }
     }
 
     if (input.block && fighter.isGrounded) {
@@ -311,7 +455,6 @@ export class MatchEngine {
       return;
     }
 
-    // Horizontal movement
     const moveDir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
     if (fighter.isGrounded) {
       if (input.jumpPressed) {
@@ -328,7 +471,6 @@ export class MatchEngine {
         if (fighter.state !== 'IDLE') fighter.setState('IDLE');
       }
     } else {
-      // Air control
       if (moveDir !== 0) {
         fighter.vx += moveDir * 0.18;
         const maxAir = fighter.moveSpeed * 1.15;
@@ -348,8 +490,10 @@ export class MatchEngine {
     if (!rectsOverlap(hitbox.rect, hurtbox)) return;
 
     attacker.attackHasConnected = true;
-    const hitX = (Math.max(hitbox.rect.x, hurtbox.x) + Math.min(hitbox.rect.x + hitbox.rect.w, hurtbox.x + hurtbox.w)) / 2;
-    const hitY = (Math.max(hitbox.rect.y, hurtbox.y) + Math.min(hitbox.rect.y + hitbox.rect.h, hurtbox.y + hurtbox.h)) / 2;
+    const hitX =
+      (Math.max(hitbox.rect.x, hurtbox.x) + Math.min(hitbox.rect.x + hitbox.rect.w, hurtbox.x + hurtbox.w)) / 2;
+    const hitY =
+      (Math.max(hitbox.rect.y, hurtbox.y) + Math.min(hitbox.rect.y + hitbox.rect.h, hurtbox.y + hurtbox.h)) / 2;
 
     this.applyDamage(attacker, defender, {
       damage: hitbox.damage,
@@ -359,6 +503,7 @@ export class MatchEngine {
       hitstopFrames: hitbox.hitstopFrames,
       screenShake: hitbox.screenShake,
       isHeavy: hitbox.isHeavy,
+      isSpecial: hitbox.isSpecial,
       color: hitbox.color,
       hitX,
       hitY,
@@ -376,19 +521,20 @@ export class MatchEngine {
       hitstopFrames: number;
       screenShake: number;
       isHeavy: boolean;
+      isSpecial?: boolean;
       color: string;
       hitX: number;
       hitY: number;
     }
-  ): void {
+  ): boolean {
     const blocked = defender.state === 'BLOCK';
 
     if (blocked) {
-      const chip = Math.max(1, Math.round(hit.damage * 0.25));
+      const chip = Math.max(1, Math.round(hit.damage * (hit.isSpecial ? 0.35 : 0.25)));
       defender.health = Math.max(0, defender.health - chip);
       defender.vx = hit.knockbackX * 0.45;
-      defender.gainMeter(8);
-      attacker.gainMeter(5);
+      defender.gainMeter(7);
+      if (!hit.isSpecial) attacker.gainMeter(4);
       this.hitStopFrames = Math.max(this.hitStopFrames, 3);
       this.screenShake = Math.max(this.screenShake, 2);
       this.sound.playBlock();
@@ -412,8 +558,10 @@ export class MatchEngine {
 
       attacker.comboCount++;
       attacker.comboResetTimer = 75;
-      attacker.gainMeter(hit.isHeavy ? 15 : 10);
-      defender.gainMeter(hit.isHeavy ? 11 : 7);
+      if (!hit.isSpecial) {
+        attacker.gainMeter(hit.isHeavy ? 14 : 9);
+      }
+      defender.gainMeter(hit.isHeavy ? 10 : 7);
 
       this.hitStopFrames = Math.max(this.hitStopFrames, hit.hitstopFrames);
       this.screenShake = Math.max(this.screenShake, hit.screenShake);
@@ -433,14 +581,10 @@ export class MatchEngine {
     }
 
     if (defender.health <= 0) {
-      defender.setState('KO');
-      defender.vx = hit.knockbackX * 1.15;
-      defender.vy = -5.6;
-      this.hitStopFrames = 14;
-      this.screenShake = 11;
-      this.sound.playKo();
-      this.particles.push(...createBurstParticles(defender.x, defender.y - 28, '#ffb703', 28, 2.0, 6.2, 0.16));
+      this.triggerKo(defender, hit.knockbackX * 1.15);
     }
+
+    return !blocked;
   }
 
   private updateProjectiles(): void {
@@ -469,7 +613,7 @@ export class MatchEngine {
       const projRect = { x: p.x - p.width / 2, y: p.y - p.height / 2, w: p.width, h: p.height };
 
       if (target.state !== 'KO' && target.invulnerableFrames <= 0 && rectsOverlap(projRect, target.getHurtbox())) {
-        this.applyDamage(owner, target, {
+        const cleanHit = this.applyDamage(owner, target, {
           damage: p.damage,
           knockbackX: p.facing * p.knockbackX,
           knockbackY: p.knockbackY,
@@ -477,10 +621,57 @@ export class MatchEngine {
           hitstopFrames: 6,
           screenShake: 5,
           isHeavy: true,
+          isSpecial: true,
           color: p.color,
           hitX: p.x,
           hitY: p.y,
         });
+
+        // Apply bespoke special status effects (full duration on clean hit, reduced on block)
+        if (p.statusEffect && target.health > 0) {
+          const dur = cleanHit
+            ? p.statusEffect.durationFrames
+            : Math.round(p.statusEffect.durationFrames * 0.6);
+
+          if (p.statusEffect.kind === 'POISON') {
+            target.poisonFrames = dur;
+            target.poisonTickDamage = p.statusEffect.tickDamage ?? 4;
+            this.floatingTexts.push({
+              x: target.x,
+              y: target.y - 62,
+              vy: -0.7,
+              text: 'PRESCRIBED!',
+              color: '#2ec4b6',
+              life: 36,
+              maxLife: 36,
+            });
+          } else if (p.statusEffect.kind === 'SILENCE') {
+            target.silenceFrames = dur;
+            this.floatingTexts.push({
+              x: target.x,
+              y: target.y - 62,
+              vy: -0.7,
+              text: 'CARD 21! NO ATK!',
+              color: '#ffd166',
+              life: 40,
+              maxLife: 40,
+            });
+          } else if (p.statusEffect.kind === 'GLITCH') {
+            target.glitchFrames = dur;
+            target.glitchAnchorX = target.x;
+            target.glitchTickDamage = p.statusEffect.tickDamage ?? 4;
+            this.floatingTexts.push({
+              x: target.x,
+              y: target.y - 62,
+              vy: -0.7,
+              text: 'GLITCHED!',
+              color: '#38bdf8',
+              life: 38,
+              maxLife: 38,
+            });
+          }
+        }
+
         this.projectiles.splice(i, 1);
         continue;
       }
@@ -516,6 +707,7 @@ export class MatchEngine {
           hitstopFrames: 5,
           screenShake: 5,
           isHeavy: true,
+          isSpecial: true,
           color: s.color,
           hitX: s.x,
           hitY: s.y - 10,
@@ -585,7 +777,6 @@ export class MatchEngine {
       return;
     }
 
-    // Time over -> higher health percentage wins
     const p1Pct = p1.health / p1.maxHealth;
     const p2Pct = p2.health / p2.maxHealth;
     this.roundEndReason = 'TIME';

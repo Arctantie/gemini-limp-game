@@ -16,6 +16,11 @@ const ARCHETYPE_EFFECT_STYLE: Record<SpecialMoveType, EffectStyle> = {
   DASH_STRIKE: 'electric',
   AREA_SLAM: 'earth',
   UPPERCUT_LAUNCH: 'fire',
+  BANANA_BUFF: 'banana',
+  PHONE_VIDEO: 'phone',
+  MEDICINE_DOT: 'medicine',
+  CARD_21_SILENCE: 'card21',
+  VIBECODE_GLITCH: 'gemini',
 };
 
 /**
@@ -42,7 +47,7 @@ export function openQuickAddModal({ onSave, onClose }: QuickAddModalOptions): HT
         <div class="modal-top-grid">
           <div class="preview-column">
             <div class="preview-frame">
-              <canvas id="quick-add-preview-canvas" width="24" height="24" class="pixel-canvas preview-canvas"></canvas>
+              <canvas id="quick-add-preview-canvas" width="40" height="40" class="pixel-canvas preview-canvas"></canvas>
             </div>
             <label for="qa-photo" class="arcade-btn arcade-btn-secondary upload-btn">
               UPLOAD PHOTO
@@ -195,7 +200,7 @@ export function openQuickAddModal({ onSave, onClose }: QuickAddModalOptions): HT
     const avatar = uploadedPhotoDataUrl
       ? await loadPixelatedAvatar(draft)
       : generateProceduralAvatar(draft);
-    pctx.drawImage(avatar.portraitCanvas, 0, 0, 24, 24);
+    pctx.drawImage(avatar.portraitCanvas, 0, 0, 40, 40);
   };
 
   const updateSliders = () => {

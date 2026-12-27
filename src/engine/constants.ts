@@ -14,11 +14,12 @@ export const GROUND_FRICTION = 0.78;
 export const AIR_FRICTION = 0.96;
 
 export const FIGHTER_WIDTH = 28;
-export const FIGHTER_HEIGHT = 54;
+export const FIGHTER_HEIGHT = 56;
 
+// Rare, high-impact special economy: must charge a full 100% super meter
 export const SPECIAL_METER_MAX = 100;
-export const SPECIAL_METER_COST = 40;
-export const SPECIAL_METER_START = 50;
+export const SPECIAL_METER_COST = 100;
+export const SPECIAL_METER_START = 15;
 
 export const ROUNDS_TO_WIN = 2;
 export const ROUND_TIME_SECONDS = 99;

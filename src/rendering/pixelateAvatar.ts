@@ -1,38 +1,50 @@
 import type { FighterConfig, PixelatedAvatar } from '../engine/types';
 
 /**
- * Curated 48-color NES / late-8-bit Arcade palette.
- * Includes rich skin tones, hair browns/blacks, denim blues, warm golds,
- * arcade reds, cyans, and crisp shadow tones so real photos quantize cleanly
- * without looking muddy or washed out.
+ * Curated 64-color retro 8-bit/16-bit Arcade palette.
+ * Includes rich facial skin shades, lip/tongue pinks, glasses dark grays,
+ * curly brown/black hair tones, and vibrant arcade colors so real friend
+ * photos quantize cleanly while staying instantly recognizable.
  */
 const ARCADE_8BIT_PALETTE: ReadonlyArray<[number, number, number]> = [
-  // Neutrals & shadows
+  // Neutrals, outlines & glasses frames
   [12, 12, 18],
-  [36, 36, 48],
-  [72, 74, 92],
-  [120, 124, 142],
-  [176, 182, 198],
-  [238, 240, 246],
-  // Skin tones (light to deep)
-  [252, 224, 200],
-  [244, 196, 160],
-  [226, 166, 124],
-  [196, 132, 92],
-  [156, 96, 62],
-  [112, 66, 42],
-  [76, 44, 28],
-  // Hair & warm browns
-  [44, 26, 18],
-  [92, 52, 28],
-  [148, 86, 40],
-  [208, 146, 68],
-  [242, 202, 108],
+  [28, 28, 36],
+  [52, 54, 66],
+  [84, 88, 104],
+  [122, 126, 142],
+  [166, 172, 188],
+  [208, 212, 224],
+  [242, 244, 248],
+  // Skin tones (broad nuanced ramp for real portraits)
+  [254, 234, 218],
+  [248, 214, 190],
+  [238, 190, 162],
+  [224, 166, 136],
+  [206, 142, 112],
+  [184, 118, 88],
+  [158, 96, 68],
+  [130, 76, 52],
+  [98, 56, 38],
+  [68, 38, 26],
+  // Rosy cheeks, lips & tongue tones
+  [236, 152, 152],
+  [216, 118, 122],
+  [188, 86, 94],
+  [152, 66, 76],
+  [244, 184, 178],
+  // Hair browns, curls & shadows
+  [36, 22, 16],
+  [58, 36, 24],
+  [86, 54, 34],
+  [118, 76, 48],
+  [154, 102, 62],
+  [196, 142, 82],
+  [236, 198, 118],
   // Reds & pinks
   [128, 24, 34],
   [198, 38, 52],
   [236, 76, 76],
-  [248, 138, 130],
   [204, 62, 124],
   [246, 132, 178],
   // Oranges & yellows
@@ -40,34 +52,39 @@ const ARCADE_8BIT_PALETTE: ReadonlyArray<[number, number, number]> = [
   [234, 118, 28],
   [252, 178, 38],
   [252, 226, 92],
-  // Greens & teals
+  // Greens & olives (e.g. olive polo, background plants)
   [24, 86, 56],
   [42, 148, 92],
   [98, 202, 112],
   [176, 232, 142],
+  [68, 66, 54],
+  [104, 98, 80],
+  [146, 138, 112],
+  [192, 184, 154],
+  // Teals, blues & cyans
   [24, 108, 120],
   [44, 174, 184],
-  // Blues & cyans
   [20, 44, 98],
   [34, 84, 168],
   [58, 142, 224],
   [122, 202, 248],
   [0, 212, 232],
-  // Purples / indigos (for clothing / shadows in photos)
+  // Warm indoor wall / wood / curtain tones
+  [162, 158, 152],
+  [206, 202, 194],
+  [232, 226, 214],
+  [128, 102, 78],
+  [174, 142, 106],
+  [92, 74, 64],
+  // Purples / indigos
   [58, 34, 96],
   [104, 58, 158],
   [158, 102, 214],
-  // Olive / khaki / warm shadow accents
-  [96, 98, 52],
-  [148, 144, 84],
-  [194, 184, 132],
-  [64, 48, 62],
-  [116, 82, 92],
-  [178, 136, 134],
+  [76, 58, 72],
 ];
 
-const PORTRAIT_PX = 24;
-const HEAD_PX = 20;
+const PORTRAIT_PX = 40;
+const HEAD_PX = 28;
 
 const avatarCache = new Map<string, PixelatedAvatar>();
 
@@ -81,7 +98,6 @@ function nearestPaletteColor(r: number, g: number, b: number): [number, number, 
 
   for (let i = 0; i < ARCADE_8BIT_PALETTE.length; i++) {
     const c = ARCADE_8BIT_PALETTE[i];
-    // Weighted Euclidean RGB distance approximating human perception
     const dr = r - c[0];
     const dg = g - c[1];
     const db = b - c[2];
@@ -103,24 +119,26 @@ function computeFaceCrop(width: number, height: number): { sx: number; sy: numbe
   const sx = Math.floor((width - size) / 2);
   let sy = Math.floor((height - size) / 2);
   if (height > width) {
-    // Portrait photo: bias toward upper-middle head region
-    sy = Math.floor((height - size) * 0.22);
+    sy = Math.floor((height - size) * 0.2);
   }
   return { sx, sy, size };
 }
 
+function clampByte(v: number): number {
+  return v < 0 ? 0 : v > 255 ? 255 : Math.round(v);
+}
+
 /**
  * Quantize an offscreen canvas in-place into the 8-bit arcade palette with
- * subtle contrast boost so faces stay expressive at low resolution.
+ * subtle 2x2 Bayer dithering and crisp facial contrast preservation.
  */
 function quantizeCanvasTo8Bit(ctx: CanvasRenderingContext2D, w: number, h: number): void {
   const imgData = ctx.getImageData(0, 0, w, h);
   const data = imgData.data;
 
-  // Mild 2x2 Bayer matrix for subtle 8-bit dithering without noise
   const bayer = [
-    [-6, 6],
-    [10, -2],
+    [-5, 5],
+    [8, -2],
   ];
 
   for (let y = 0; y < h; y++) {
@@ -133,10 +151,9 @@ function quantizeCanvasTo8Bit(ctx: CanvasRenderingContext2D, w: number, h: numbe
       }
 
       const dither = bayer[y & 1][x & 1];
-      // Slight contrast stretch around midpoint 128
-      const r = clampByte((data[idx] - 128) * 1.12 + 128 + dither);
-      const g = clampByte((data[idx + 1] - 128) * 1.12 + 128 + dither);
-      const b = clampByte((data[idx + 2] - 128) * 1.12 + 128 + dither);
+      const r = clampByte((data[idx] - 128) * 1.1 + 128 + dither);
+      const g = clampByte((data[idx + 1] - 128) * 1.1 + 128 + dither);
+      const b = clampByte((data[idx + 2] - 128) * 1.1 + 128 + dither);
 
       const [qr, qg, qb] = nearestPaletteColor(r, g, b);
       data[idx] = qr;
@@ -149,32 +166,29 @@ function quantizeCanvasTo8Bit(ctx: CanvasRenderingContext2D, w: number, h: numbe
   ctx.putImageData(imgData, 0, 0);
 }
 
-function clampByte(v: number): number {
-  return v < 0 ? 0 : v > 255 ? 255 : Math.round(v);
-}
-
 /**
- * Create a rounded/head-masked 20x20 sprite with a 1px dark arcade outline
- * from a square quantized source canvas so it composites cleanly onto the fighter body.
+ * Create a rounded/head-masked 28x28 sprite with a crisp 1px dark arcade outline
+ * directly from the source image so glasses, hair, and expressions stay recognizable.
  */
-function buildMaskedHeadFromPortrait(portraitCanvas: HTMLCanvasElement): HTMLCanvasElement {
+function buildMaskedHeadFromImage(img: HTMLImageElement): HTMLCanvasElement {
   const head = document.createElement('canvas');
   head.width = HEAD_PX;
   head.height = HEAD_PX;
   const ctx = head.getContext('2d')!;
   ctx.imageSmoothingEnabled = false;
 
-  // Downscale portrait onto 20x20 grid (inner 18x18 face area)
-  ctx.drawImage(portraitCanvas, 0, 0, portraitCanvas.width, portraitCanvas.height, 1, 1, HEAD_PX - 2, HEAD_PX - 2);
+  const { sx, sy, size } = computeFaceCrop(img.naturalWidth || img.width, img.naturalHeight || img.height);
+  // Draw slightly tighter inner face area inside 28x28 (leaving 1px border for outline)
+  ctx.drawImage(img, sx, sy, size, size, 1, 1, HEAD_PX - 2, HEAD_PX - 2);
+  quantizeCanvasTo8Bit(ctx, HEAD_PX, HEAD_PX);
 
-  const img = ctx.getImageData(0, 0, HEAD_PX, HEAD_PX);
-  const d = img.data;
+  const imgData = ctx.getImageData(0, 0, HEAD_PX, HEAD_PX);
+  const d = imgData.data;
   const cx = (HEAD_PX - 1) / 2;
   const cy = (HEAD_PX - 1) / 2;
-  const rx = 8.4;
-  const ry = 8.9;
+  const rx = 12.1;
+  const ry = 12.6;
 
-  // Oval head mask
   const inside = new Uint8Array(HEAD_PX * HEAD_PX);
   for (let y = 0; y < HEAD_PX; y++) {
     for (let x = 0; x < HEAD_PX; x++) {
@@ -189,7 +203,7 @@ function buildMaskedHeadFromPortrait(portraitCanvas: HTMLCanvasElement): HTMLCan
     }
   }
 
-  // Draw crisp 1px dark arcade outline around masked pixels
+  // Crisp 1px dark arcade outline
   for (let y = 0; y < HEAD_PX; y++) {
     for (let x = 0; x < HEAD_PX; x++) {
       if (inside[y * HEAD_PX + x]) continue;
@@ -200,20 +214,20 @@ function buildMaskedHeadFromPortrait(portraitCanvas: HTMLCanvasElement): HTMLCan
         (y < HEAD_PX - 1 && inside[(y + 1) * HEAD_PX + x]);
       if (touches) {
         const idx = (y * HEAD_PX + x) * 4;
-        d[idx] = 16;
-        d[idx + 1] = 16;
-        d[idx + 2] = 24;
+        d[idx] = 14;
+        d[idx + 1] = 14;
+        d[idx + 2] = 22;
         d[idx + 3] = 255;
       }
     }
   }
 
-  ctx.putImageData(img, 0, 0);
+  ctx.putImageData(imgData, 0, 0);
   return head;
 }
 
 /**
- * Pixelate an HTMLImageElement into both a 24x24 portrait and a 20x20 fighter head.
+ * Pixelate an HTMLImageElement into both a 40x40 portrait and a 28x28 fighter head.
  */
 function pixelateImageElement(img: HTMLImageElement): PixelatedAvatar {
   const portraitCanvas = document.createElement('canvas');
@@ -226,7 +240,7 @@ function pixelateImageElement(img: HTMLImageElement): PixelatedAvatar {
   pCtx.drawImage(img, sx, sy, size, size, 0, 0, PORTRAIT_PX, PORTRAIT_PX);
   quantizeCanvasTo8Bit(pCtx, PORTRAIT_PX, PORTRAIT_PX);
 
-  const headCanvas = buildMaskedHeadFromPortrait(portraitCanvas);
+  const headCanvas = buildMaskedHeadFromImage(img);
   return { portraitCanvas, headCanvas, fromPhoto: true };
 }
 
@@ -250,7 +264,7 @@ function darkenHex(hex: string, factor = 0.72): string {
 
 /**
  * Automatic procedural 8-bit pixel-art avatar fallback when a character photo
- * does not exist yet in `public/characters/`.
+ * is not present yet in `public/characters/`.
  */
 export function generateProceduralAvatar(fighter: FighterConfig): PixelatedAvatar {
   const hash = hashString(fighter.id);
@@ -259,14 +273,13 @@ export function generateProceduralAvatar(fighter: FighterConfig): PixelatedAvata
   const hair = fighter.palette.hair ?? '#2b1d14';
   const accent = fighter.palette.accent;
   const shirt = fighter.palette.shirt;
-  const hairStyle = hash % 4; // 0: spiky, 1: sleek bob/ponytail, 2: buzz+headband, 3: curly/wavy
-  const accessory = (hash >> 2) % 4; // 0: headband, 1: arcade shades, 2: visor/band, 3: none
+  const hairStyle = hash % 4;
 
-  // Build 20x20 fighter head directly on crisp pixel grid
-  const headCanvas = document.createElement('canvas');
-  headCanvas.width = HEAD_PX;
-  headCanvas.height = HEAD_PX;
-  const hctx = headCanvas.getContext('2d')!;
+  // Build crisp 20x20 sprite first then upscale nearest-neighbor onto 28x28 / 40x40
+  const baseHead = document.createElement('canvas');
+  baseHead.width = 20;
+  baseHead.height = 20;
+  const hctx = baseHead.getContext('2d')!;
   hctx.imageSmoothingEnabled = false;
 
   const px = (x: number, y: number, w: number, h: number, color: string) => {
@@ -274,122 +287,83 @@ export function generateProceduralAvatar(fighter: FighterConfig): PixelatedAvata
     hctx.fillRect(x, y, w, h);
   };
 
-  // Base outline silhouette for face
   px(4, 3, 12, 15, '#12121a');
   px(3, 5, 14, 11, '#12121a');
-
-  // Face fill + warm shadow
   px(5, 4, 10, 13, skin);
   px(4, 6, 12, 9, skin);
-  // Ears
   px(3, 9, 1, 3, skinShadow);
   px(16, 9, 1, 3, skinShadow);
-  // Jaw shadow
   px(5, 15, 10, 2, skinShadow);
-  px(4, 13, 2, 2, skinShadow);
 
-  // Hair variations
   if (hairStyle === 0) {
-    // Spiky arcade hero hair
     px(4, 2, 12, 4, hair);
-    px(6, 1, 3, 2, hair);
-    px(10, 1, 3, 2, hair);
+    px(6, 1, 8, 2, hair);
     px(3, 4, 2, 5, hair);
     px(15, 4, 2, 4, hair);
   } else if (hairStyle === 1) {
-    // Swept side hair + longer sides
     px(4, 2, 12, 4, hair);
-    px(3, 4, 3, 9, hair);
-    px(14, 4, 3, 8, hair);
-    px(5, 5, 6, 1, hair);
-  } else if (hairStyle === 2) {
-    // Short high-top fade
-    px(5, 1, 10, 4, hair);
-    px(4, 3, 12, 3, hair);
-    px(4, 5, 2, 3, hair);
-    px(14, 5, 2, 3, hair);
+    px(3, 4, 3, 7, hair);
+    px(14, 4, 3, 7, hair);
   } else {
-    // Fluffy retro curls
-    px(3, 2, 14, 4, hair);
+    px(4, 2, 12, 4, hair);
     px(5, 1, 10, 2, hair);
-    px(2, 5, 3, 6, hair);
-    px(15, 5, 3, 6, hair);
+    px(3, 4, 2, 4, hair);
+    px(15, 4, 2, 4, hair);
   }
 
-  // Headband / accessory
-  if (accessory === 0) {
-    px(4, 5, 12, 2, accent);
-    px(2, 6, 2, 2, accent);
-  } else if (accessory === 2) {
-    px(4, 5, 12, 2, shirt);
-    px(8, 5, 4, 2, accent);
-  }
-
-  // Eyes / Sunglasses (facing slightly right by default)
-  if (accessory === 1) {
-    // Cool pixel sunglasses
-    px(5, 8, 5, 3, '#101420');
-    px(11, 8, 5, 3, '#101420');
-    px(10, 9, 1, 1, '#101420');
-    px(6, 9, 2, 1, accent);
-    px(12, 9, 2, 1, accent);
-  } else {
-    // Determined arcade eyes + brows
-    px(6, 8, 3, 1, hair);
-    px(12, 8, 3, 1, hair);
-    px(6, 9, 3, 2, '#f4f6fc');
-    px(12, 9, 3, 2, '#f4f6fc');
-    px(7, 9, 2, 2, '#141824');
-    px(13, 9, 2, 2, '#141824');
-    // Tiny eye glint
-    px(7, 9, 1, 1, '#ffffff');
-    px(13, 9, 1, 1, '#ffffff');
-  }
-
-  // Nose & confident smirk
+  // Calm focused eyes + brow
+  px(6, 8, 3, 1, hair);
+  px(12, 8, 3, 1, hair);
+  px(6, 9, 3, 2, '#f4f6fc');
+  px(12, 9, 3, 2, '#f4f6fc');
+  px(7, 9, 2, 2, '#141824');
+  px(13, 9, 2, 2, '#141824');
+  px(7, 9, 1, 1, '#ffffff');
+  px(13, 9, 1, 1, '#ffffff');
   px(10, 11, 1, 2, skinShadow);
   px(8, 14, 5, 1, '#5e2c26');
-  px(12, 13, 2, 1, '#5e2c26');
-  px(9, 14, 3, 1, '#ffffff');
 
-  // Build 24x24 Character Select Portrait (with arcade backdrop + shoulders + head)
+  const headCanvas = document.createElement('canvas');
+  headCanvas.width = HEAD_PX;
+  headCanvas.height = HEAD_PX;
+  const hc = headCanvas.getContext('2d')!;
+  hc.imageSmoothingEnabled = false;
+  hc.drawImage(baseHead, 0, 0, HEAD_PX, HEAD_PX);
+
   const portraitCanvas = document.createElement('canvas');
   portraitCanvas.width = PORTRAIT_PX;
   portraitCanvas.height = PORTRAIT_PX;
   const pctx = portraitCanvas.getContext('2d')!;
   pctx.imageSmoothingEnabled = false;
 
-  // Stylized warm dusk backdrop inside portrait
   pctx.fillStyle = '#18243d';
   pctx.fillRect(0, 0, PORTRAIT_PX, PORTRAIT_PX);
   pctx.fillStyle = '#243658';
-  pctx.fillRect(0, 0, PORTRAIT_PX, 10);
+  pctx.fillRect(0, 0, PORTRAIT_PX, 16);
   pctx.fillStyle = darkenHex(accent, 0.55);
-  pctx.fillRect(0, 18, PORTRAIT_PX, 6);
+  pctx.fillRect(0, 30, PORTRAIT_PX, 10);
 
-  // Diagonal highlight stripes
-  pctx.fillStyle = 'rgba(255,255,255,0.08)';
-  pctx.fillRect(2, 0, 3, PORTRAIT_PX);
-  pctx.fillRect(19, 0, 2, PORTRAIT_PX);
-
-  // Shoulders & collar
-  pctx.fillStyle = '#12121a';
-  pctx.fillRect(3, 18, 18, 6);
-  pctx.fillStyle = shirt;
-  pctx.fillRect(4, 19, 16, 5);
+  // Subtle bookshelf hint in fallback portrait backdrop
+  pctx.fillStyle = '#2e221b';
+  pctx.fillRect(3, 6, 8, 22);
+  pctx.fillRect(29, 6, 8, 22);
   pctx.fillStyle = accent;
-  pctx.fillRect(9, 19, 6, 2);
+  pctx.fillRect(4, 10, 6, 2);
+  pctx.fillRect(30, 16, 6, 2);
 
-  // Composite the 20x20 head onto the 24x24 portrait
-  pctx.drawImage(headCanvas, 2, 2);
+  // Shoulders
+  pctx.fillStyle = '#12121a';
+  pctx.fillRect(5, 30, 30, 10);
+  pctx.fillStyle = shirt;
+  pctx.fillRect(6, 31, 28, 9);
+  pctx.fillStyle = accent;
+  pctx.fillRect(15, 31, 10, 3);
+
+  pctx.drawImage(baseHead, 4, 4, 32, 32);
 
   return { portraitCanvas, headCanvas, fromPhoto: false };
 }
 
-/**
- * Load and pixelate a fighter's avatar. Uses cache and transparently falls back
- * to the procedural 8-bit avatar if the photo file is missing or cannot load.
- */
 export async function loadPixelatedAvatar(fighter: FighterConfig): Promise<PixelatedAvatar> {
   const key = cacheKey(fighter);
   const cached = avatarCache.get(key);
@@ -424,9 +398,6 @@ export async function loadPixelatedAvatar(fighter: FighterConfig): Promise<Pixel
   });
 }
 
-/**
- * Synchronously retrieve a cached avatar (or instant procedural fallback while loading).
- */
 export function getCachedAvatar(fighter: FighterConfig): PixelatedAvatar {
   const key = cacheKey(fighter);
   const cached = avatarCache.get(key);
@@ -436,9 +407,6 @@ export function getCachedAvatar(fighter: FighterConfig): PixelatedAvatar {
   return fallback;
 }
 
-/**
- * Preload avatars for the entire roster in parallel.
- */
 export async function preloadRosterAvatars(roster: FighterConfig[]): Promise<Map<string, PixelatedAvatar>> {
   const entries = await Promise.all(
     roster.map(async (fighter) => [fighter.id, await loadPixelatedAvatar(fighter)] as const)
@@ -446,10 +414,6 @@ export async function preloadRosterAvatars(roster: FighterConfig[]): Promise<Map
   return new Map(entries);
 }
 
-/**
- * Process a user-uploaded photo file from the Quick Add modal into a compact
- * quantized 8-bit data URL (48x48 PNG) suitable for previewing and localStorage.
- */
 export async function processUploadedPhotoToDataUrl(file: File): Promise<string> {
   const objectUrl = URL.createObjectURL(file);
   try {
@@ -461,7 +425,6 @@ export async function processUploadedPhotoToDataUrl(file: File): Promise<string>
     });
 
     const { portraitCanvas } = pixelateImageElement(img);
-    // Upscale 2x with nearest-neighbor to 48x48 so data URL stays crisp and tiny
     const out = document.createElement('canvas');
     out.width = PORTRAIT_PX * 2;
     out.height = PORTRAIT_PX * 2;

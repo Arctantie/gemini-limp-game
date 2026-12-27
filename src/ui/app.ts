@@ -42,8 +42,8 @@ export class AvivShowdownApp {
 
   constructor(root: HTMLElement) {
     this.root = root;
-    this.p1Id = this.roster[0]?.id ?? 'aviv';
-    this.p2Id = this.roster[1]?.id ?? this.roster[0]?.id ?? 'noa';
+    this.p1Id = this.roster[0]?.id ?? 'haitin';
+    this.p2Id = this.roster[1]?.id ?? this.roster[0]?.id ?? 'nadav';
 
     // Unlock Web Audio cleanly on first user interaction anywhere in the app
     const unlockOnce = () => {
@@ -208,7 +208,7 @@ export class AvivShowdownApp {
               <div class="victory-card">
                 <div class="victory-kicker">MATCH COMPLETE</div>
                 <div class="victory-winner-row">
-                  <canvas id="victory-portrait" width="24" height="24" class="pixel-canvas victory-portrait"></canvas>
+                  <canvas id="victory-portrait" width="40" height="40" class="pixel-canvas victory-portrait"></canvas>
                   <div>
                     <h2 id="victory-headline" class="victory-headline">WINNER!</h2>
                     <p id="victory-sub" class="victory-sub">2 - 0</p>
@@ -319,8 +319,8 @@ export class AvivShowdownApp {
         const vctx = victoryPortrait.getContext('2d');
         if (vctx) {
           vctx.imageSmoothingEnabled = false;
-          vctx.clearRect(0, 0, 24, 24);
-          vctx.drawImage(winAvatar.portraitCanvas, 0, 0, 24, 24);
+          vctx.clearRect(0, 0, 40, 40);
+          vctx.drawImage(winAvatar.portraitCanvas, 0, 0, 40, 40);
         }
         victoryOverlay.classList.remove('is-hidden');
       },

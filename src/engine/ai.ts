@@ -6,7 +6,8 @@ type AiIntent = 'APPROACH' | 'RETREAT' | 'STRIKE' | 'DEFEND' | 'JUMP_IN';
 
 /**
  * Fair, reactive arcade CPU AI state controller.
- * Reads live fighter positions, states, and incoming projectiles without cheating.
+ * Adapts to custom status effects (e.g. defending/evading while Card 21 silenced)
+ * and uses all special move archetypes at appropriate ranges.
  */
 export class FighterAI {
   private intent: AiIntent = 'APPROACH';
@@ -43,15 +44,26 @@ export class FighterAI {
     if (this.attackCooldown > 0) this.attackCooldown--;
     if (this.decisionCooldown > 0) this.decisionCooldown--;
 
+    // If silenced by Card 21, focus on defense and spacing until it expires
+    if (self.isSilenced) {
+      if (dist < 76) {
+        input.block = true;
+      } else {
+        if (towardLeft) input.right = true;
+        else input.left = true;
+      }
+      return input;
+    }
+
     // React to incoming enemy projectile by jumping or blocking
     const incomingProjectile = projectiles.find(
       (p) =>
         p.ownerIndex !== self.playerIndex &&
-        Math.abs(p.x - self.x) < 105 &&
+        Math.abs(p.x - self.x) < 115 &&
         Math.sign(p.vx) === Math.sign(self.x - p.x)
     );
     if (incomingProjectile && self.isGrounded) {
-      if (Math.abs(incomingProjectile.x - self.x) < 66 && Math.random() < 0.24) {
+      if (Math.abs(incomingProjectile.x - self.x) < 68 && Math.random() < 0.25) {
         input.jump = true;
         input.jumpPressed = true;
         if (towardLeft) input.left = true;
@@ -62,7 +74,6 @@ export class FighterAI {
       return input;
     }
 
-    // Opportunistic block when opponent swings at close range
     const opponentAttacking =
       opponent.state === 'LIGHT_ATTACK' ||
       opponent.state === 'HEAVY_ATTACK' ||
@@ -72,7 +83,6 @@ export class FighterAI {
       return input;
     }
 
-    // Re-evaluate tactical intent periodically
     if (this.decisionCooldown === 0) {
       this.decisionCooldown = 14 + Math.floor(Math.random() * 16);
       const roll = Math.random();
@@ -88,7 +98,6 @@ export class FighterAI {
       }
     }
 
-    // Execute movement intent
     if (this.intent === 'APPROACH') {
       if (dist > 40) {
         if (towardLeft) input.left = true;
@@ -115,22 +124,24 @@ export class FighterAI {
       }
     }
 
-    // Execute attack & special move decisions
     if (this.attackCooldown === 0 && this.intent !== 'DEFEND') {
       const canSpecial = self.canUseSpecial(SPECIAL_METER_COST);
       const spType = self.config.specialMove.type;
 
-      // Use special when at ideal range for the fighter's configured archetype
       const goodSpecialRange =
-        (spType === 'PROJECTILE' && dist >= 95 && dist <= 320) ||
+        spType === 'BANANA_BUFF' ||
+        (spType === 'PHONE_VIDEO' && dist <= 205) ||
+        ((spType === 'MEDICINE_DOT' || spType === 'CARD_21_SILENCE' || spType === 'VIBECODE_GLITCH' || spType === 'PROJECTILE') &&
+          dist >= 70 &&
+          dist <= 340) ||
         (spType === 'DASH_STRIKE' && dist >= 65 && dist <= 185) ||
         (spType === 'AREA_SLAM' && dist <= 115) ||
         (spType === 'UPPERCUT_LAUNCH' && dist <= 56);
 
-      if (canSpecial && goodSpecialRange && Math.random() < 0.16) {
+      if (canSpecial && goodSpecialRange && Math.random() < 0.22) {
         input.special = true;
         input.specialPressed = true;
-        this.attackCooldown = 34;
+        this.attackCooldown = 36;
         return input;
       }
 
