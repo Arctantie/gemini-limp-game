@@ -1,4 +1,4 @@
-import type { StageId } from '../engine/types';
+import type { StageId, StagePlatform } from '../engine/types';
 
 export type HazardKind =
   // Orna's Classroom (Physics)
@@ -30,6 +30,13 @@ export interface StageConfig {
   floorTheme: 'lab_table' | 'workshop' | 'classroom';
   hazardSummary: string;
   hazards: StageHazardDescriptor[];
+  /**
+   * Optional one-way platforms in world coordinates (`x` = left edge, `y` = top surface).
+   * Arena spans x ∈ [STAGE_LEFT, STAGE_RIGHT] = [28, 596], floor at GROUND_Y = 232.
+   * A normal jump peaks ~77px above the floor, so keep platform tops at y ≥ ~165 to stay
+   * reachable in a single jump.
+   */
+  platforms: StagePlatform[];
 }
 
 export const STAGES: StageConfig[] = [
@@ -45,6 +52,11 @@ export const STAGES: StageConfig[] = [
       { kind: 'CIRCUIT_SPARK', name: 'CIRCUIT SPARK', telegraphFrames: 76, activeFrames: 52, damage: 10 },
       { kind: 'AIR_TRACK', name: 'AIR-TRACK ICE', telegraphFrames: 55, activeFrames: 280, damage: 0 },
     ],
+    // Two low, narrow wall-mounted physics lab shelves near each side of the room
+    platforms: [
+      { id: 'orna_shelf_left', x: 82, y: 170, width: 76, style: 'lab_shelf' },
+      { id: 'orna_shelf_right', x: 466, y: 170, width: 76, style: 'lab_shelf' },
+    ],
   },
   {
     id: 'steampunk_lab',
@@ -58,6 +70,8 @@ export const STAGES: StageConfig[] = [
       { kind: 'STEAM_VENT', name: 'PNEUMATIC STEAM VENT', telegraphFrames: 72, activeFrames: 64, damage: 4 },
       { kind: 'GANTRY_CRANE', name: 'GANTRY CRANE HOOK', telegraphFrames: 66, activeFrames: 150, damage: 8 },
     ],
+    // One suspended industrial catwalk directly above the center steam vent grate
+    platforms: [{ id: 'steampunk_catwalk', x: 248, y: 172, width: 128, style: 'catwalk' }],
   },
   {
     id: 'nachson_class',
@@ -71,6 +85,8 @@ export const STAGES: StageConfig[] = [
       { kind: 'ROLLING_CHAIR', name: 'RUNAWAY CHAIR', telegraphFrames: 66, activeFrames: 110, damage: 10 },
       { kind: 'TEXTBOOK_DROP', name: 'POP-QUIZ DROP', telegraphFrames: 74, activeFrames: 42, damage: 9 },
     ],
+    // Classic completely flat competitive stage
+    platforms: [],
   },
 ];
 

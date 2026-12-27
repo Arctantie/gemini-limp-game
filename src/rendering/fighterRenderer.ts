@@ -1,6 +1,7 @@
-import { GROUND_Y, GUARD_MAX } from '../engine/constants';
+import { GUARD_MAX } from '../engine/constants';
 import type { Fighter } from '../engine/fighter';
-import type { Afterimage, LoadedFighterSprites } from '../engine/types';
+import { getSurfaceYBelow } from '../engine/platforms';
+import type { Afterimage, LoadedFighterSprites, StagePlatform } from '../engine/types';
 
 let flashScratchCanvas: HTMLCanvasElement | null = null;
 
@@ -75,7 +76,8 @@ export function renderAfterimages(ctx: CanvasRenderingContext2D, afterimages: Af
 export function renderFighter(
   ctx: CanvasRenderingContext2D,
   fighter: Fighter,
-  sprites: LoadedFighterSprites
+  sprites: LoadedFighterSprites,
+  platforms: readonly StagePlatform[] = []
 ): void {
   const { x, y, facing, state, stateFrame, animTick, config } = fighter;
   const { accent } = config.palette;
@@ -90,19 +92,20 @@ export function renderFighter(
   const rx = x + glitchJitterX;
   const ry = y;
 
-  // Ground shadow
-  const heightAboveGround = Math.max(0, GROUND_Y - y);
-  const shadowScale = Math.max(0.42, 1 - heightAboveGround / 145);
+  // Dynamic shadow projected onto the highest walkable surface (platform top or main floor) below feet
+  const surfaceY = getSurfaceYBelow(platforms, rx, ry);
+  const heightAboveSurface = Math.max(0, surfaceY - ry);
+  const shadowScale = Math.max(0.42, 1 - heightAboveSurface / 145);
   const gorillaShadowBoost = fighter.hasGorillaMode ? 1.38 : 1;
   const shadowW = 34 * wScale * gorillaShadowBoost * shadowScale;
   ctx.fillStyle = 'rgba(6, 9, 18, 0.52)';
   ctx.beginPath();
-  ctx.ellipse(rx, GROUND_Y, shadowW / 2, 3.4 * shadowScale, 0, 0, Math.PI * 2);
+  ctx.ellipse(rx, surfaceY, shadowW / 2, 3.4 * shadowScale, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Player indicator pip on boardwalk floor
+  // Player indicator pip on floor or platform lip
   ctx.fillStyle = fighter.playerIndex === 0 ? '#ff4d5a' : '#00d9ff';
-  ctx.fillRect(rx - 7, GROUND_Y + 2, 14, 2);
+  ctx.fillRect(rx - 7, surfaceY + 2, 14, 2);
 
   ctx.save();
   ctx.translate(rx, ry);

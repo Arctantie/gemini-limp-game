@@ -14,6 +14,7 @@ export type VirtualAction =
 interface RawPlayerState {
   left: boolean;
   right: boolean;
+  down: boolean;
   jump: boolean;
   light: boolean;
   heavy: boolean;
@@ -27,6 +28,7 @@ function emptyRaw(): RawPlayerState {
   return {
     left: false,
     right: false,
+    down: false,
     jump: false,
     light: false,
     heavy: false,
@@ -38,6 +40,7 @@ function emptyRaw(): RawPlayerState {
 }
 
 const DOUBLE_TAP_WINDOW_MS = 240;
+const MOBILE_DROP_WINDOW_MS = 420;
 const SIMULTANEOUS_THROW_WINDOW_MS = 95;
 
 /**
@@ -45,6 +48,7 @@ const SIMULTANEOUS_THROW_WINDOW_MS = 95;
  * - Double-tap Left/Right for PC Dodge Dash
  * - Simultaneous Light + Heavy (within ~95ms window) for PC Guard-Break Throw
  * - Compact virtual Dash & contextual Grab (plus mobile double-tap Heavy Grab)
+ * - One-way platform drop-through (PC: S / ArrowDown; Mobile: double-tap Block)
  * - Clean edge-triggered Parry & Rival Intro skip detection
  */
 export class InputManager {
@@ -70,11 +74,13 @@ export class InputManager {
   private lastTapRight: [number, number] = [0, 0];
   private pendingDashDir: [-1 | 0 | 1, -1 | 0 | 1] = [0, 0];
 
-  // Simultaneous Light+Heavy throw grace timers & mobile double-tap Heavy timer
+  // Simultaneous Light+Heavy throw grace timers & mobile double-tap timers
   private lastLightPressMs: [number, number] = [0, 0];
   private lastHeavyPressMs: [number, number] = [0, 0];
   private lastVirtualHeavyMs = 0;
+  private lastVirtualBlockMs = 0;
   private pendingThrow: [boolean, boolean] = [false, false];
+  private pendingDrop: [boolean, boolean] = [false, false];
 
   constructor() {
     window.addEventListener('keydown', this.handleKeyDown, { passive: false });
@@ -112,6 +118,14 @@ export class InputManager {
         } else {
           this.lastVirtualHeavyMs = now;
         }
+      } else if (action === 'block') {
+        // Mobile ergonomics: double-tapping Block while on a platform drops through (no extra buttons!)
+        if (now - this.lastVirtualBlockMs <= MOBILE_DROP_WINDOW_MS) {
+          this.pendingDrop[0] = true;
+          this.lastVirtualBlockMs = 0;
+        } else {
+          this.lastVirtualBlockMs = now;
+        }
       }
     }
   }
@@ -125,6 +139,7 @@ export class InputManager {
     this.prevP2 = emptyRaw();
     this.pendingDashDir = [0, 0];
     this.pendingThrow = [false, false];
+    this.pendingDrop = [false, false];
   }
 
   public destroy(): void {
@@ -137,6 +152,7 @@ export class InputManager {
     const p1Raw: RawPlayerState = {
       left: this.pressedCodes.has('KeyA') || this.virtualActions.left,
       right: this.pressedCodes.has('KeyD') || this.virtualActions.right,
+      down: this.pressedCodes.has('KeyS'),
       jump: this.pressedCodes.has('KeyW') || this.virtualActions.jump,
       light: this.pressedCodes.has('KeyF') || this.virtualActions.light,
       heavy: this.pressedCodes.has('KeyG') || this.virtualActions.heavy,
@@ -152,6 +168,7 @@ export class InputManager {
     const p2Raw: RawPlayerState = {
       left: this.pressedCodes.has('ArrowLeft'),
       right: this.pressedCodes.has('ArrowRight'),
+      down: this.pressedCodes.has('ArrowDown'),
       jump: this.pressedCodes.has('ArrowUp'),
       light: this.pressedCodes.has('KeyJ'),
       heavy: this.pressedCodes.has('KeyK'),
@@ -176,6 +193,8 @@ export class InputManager {
     const heavyPressed = cur.heavy && !prev.heavy;
     const blockPressed = cur.block && !prev.block;
     const specialPressed = cur.special && !prev.special;
+    const dropPressed = (cur.down && !prev.down) || this.pendingDrop[playerIdx];
+    this.pendingDrop[playerIdx] = false;
 
     let throwPressed = this.pendingThrow[playerIdx];
     this.pendingThrow[playerIdx] = false;
@@ -204,6 +223,7 @@ export class InputManager {
       blockPressed ||
       specialPressed ||
       throwPressed ||
+      dropPressed ||
       dashDir !== 0;
 
     return {
@@ -222,6 +242,7 @@ export class InputManager {
       dashDir,
       throwPressed,
       anyPressed,
+      dropPressed,
     };
   }
 

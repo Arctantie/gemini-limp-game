@@ -1,4 +1,12 @@
-import { STAGE_HEIGHT, STAGE_WIDTH } from '../engine/constants';
+import {
+  GROUND_Y,
+  HUD_HEIGHT,
+  STAGE_WIDTH,
+  VIEW_HEIGHT,
+  VIEW_WIDTH,
+  WORLD_BOTTOM,
+  WORLD_TOP,
+} from '../engine/constants';
 import type {
   FloatingText,
   ImpactRing,
@@ -22,9 +30,9 @@ export function renderSuperFlash(
   const intensity = progress < 0.2 ? progress / 0.2 : Math.max(0, 1 - (progress - 0.2) / 0.8);
 
   ctx.save();
-  // Dramatic backdrop dim
+  // Dramatic backdrop dim across the entire expanded world
   ctx.fillStyle = `rgba(6, 10, 24, ${(0.58 * intensity).toFixed(2)})`;
-  ctx.fillRect(0, 0, STAGE_WIDTH, STAGE_HEIGHT);
+  ctx.fillRect(0, WORLD_TOP, STAGE_WIDTH, WORLD_BOTTOM - WORLD_TOP);
 
   // Converging radial anime/arcade speedlines
   ctx.translate(flash.x, flash.y);
@@ -663,25 +671,26 @@ export function renderRainOverlay(
   ctx.save();
   ctx.globalAlpha = alpha;
 
-  // Subtle cool stormy tint
+  // Subtle cool stormy tint across full expanded world
   ctx.fillStyle = 'rgba(15, 34, 62, 0.24)';
-  ctx.fillRect(0, 52, STAGE_WIDTH, STAGE_HEIGHT - 52);
+  ctx.fillRect(0, WORLD_TOP, STAGE_WIDTH, WORLD_BOTTOM - WORLD_TOP);
 
   // Dark stormy clouds along upper arena
   ctx.fillStyle = 'rgba(30, 41, 59, 0.72)';
   for (let cx = -10; cx < STAGE_WIDTH + 40; cx += 56) {
     const shift = ((frameTick * 0.45 + cx) % (STAGE_WIDTH + 60)) - 30;
-    ctx.fillRect(shift, 52, 48, 12);
-    ctx.fillRect(shift + 8, 62, 34, 6);
+    ctx.fillRect(shift, 44, 48, 12);
+    ctx.fillRect(shift + 8, 54, 34, 6);
   }
 
-  // Diagonal falling 8-bit raindrops across the entire arena
+  // Diagonal falling 8-bit raindrops across the entire expanded arena
   ctx.strokeStyle = 'rgba(125, 211, 252, 0.78)';
   ctx.lineWidth = 1.4;
   ctx.beginPath();
-  for (let i = 0; i < 42; i++) {
-    const rx = (i * 37 + frameTick * 5) % (STAGE_WIDTH + 40) - 20;
-    const ry = 54 + ((i * 53 + frameTick * 11) % 182);
+  const rainHeight = GROUND_Y - WORLD_TOP;
+  for (let i = 0; i < 58; i++) {
+    const rx = ((i * 37 + frameTick * 5) % (STAGE_WIDTH + 40)) - 20;
+    const ry = WORLD_TOP + ((i * 53 + frameTick * 11) % rainHeight);
     ctx.moveTo(rx, ry);
     ctx.lineTo(rx - 4, ry + 11);
   }
@@ -689,15 +698,15 @@ export function renderRainOverlay(
 
   // Floor splash pips
   ctx.fillStyle = 'rgba(186, 230, 253, 0.75)';
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < 16; i++) {
     const sx = (i * 43 + frameTick * 7) % STAGE_WIDTH;
-    ctx.fillRect(sx, 230, 3, 2);
+    ctx.fillRect(sx, GROUND_Y - 2, 3, 2);
   }
   ctx.restore();
 }
 
 /**
- * Renders Wajchberg's Canadian Flashbang blinding pure-whiteout over the arena
+ * Renders Wajchberg's Canadian Flashbang blinding pure-whiteout in screen space
  * (peaking bright white for ~1.5s then smoothly fading out over ~2.0s, zero strobing).
  */
 export function renderFlashbangOverlay(
@@ -709,12 +718,12 @@ export function renderFlashbangOverlay(
   const alpha = flashbangFrames > 115 ? 0.97 : Math.max(0, (flashbangFrames / 115) * 0.97);
   ctx.save();
   ctx.fillStyle = `rgba(255, 255, 255, ${alpha.toFixed(3)})`;
-  ctx.fillRect(0, 52, STAGE_WIDTH, STAGE_HEIGHT - 52);
+  ctx.fillRect(0, HUD_HEIGHT, VIEW_WIDTH, VIEW_HEIGHT - HUD_HEIGHT);
 
-  // Subtle translucent Canadian Maple Leaf silhouette + playful label
+  // Subtle translucent Canadian Maple Leaf silhouette + playful label centered on viewport
   if (alpha > 0.25) {
     ctx.globalAlpha = Math.min(0.65, alpha * 0.55);
-    const cx = STAGE_WIDTH / 2;
+    const cx = VIEW_WIDTH / 2;
     const cy = 148;
     ctx.fillStyle = '#dc2626';
     // Stylized pixel Canadian maple leaf

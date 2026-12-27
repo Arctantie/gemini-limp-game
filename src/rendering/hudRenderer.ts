@@ -4,7 +4,7 @@ import {
   ROUNDS_TO_WIN,
   SPECIAL_METER_COST,
   SPECIAL_METER_MAX,
-  STAGE_WIDTH,
+  VIEW_WIDTH as STAGE_WIDTH,
 } from '../engine/constants';
 import type { Fighter } from '../engine/fighter';
 import type { MatchEngine } from '../engine/match';

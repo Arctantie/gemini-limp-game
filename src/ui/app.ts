@@ -349,7 +349,7 @@ export class AvivShowdownApp {
         <footer class="controls-legend" id="controls-legend">
           <div class="legend-group">
             <span class="legend-tag legend-p1">P1</span>
-            <span><kbd>WASD</kbd> Move/Jump</span>
+            <span><kbd>WASD</kbd> Move/Jump/Drop</span>
             <span><kbd>2×A/D</kbd> Dash</span>
             <span><kbd>F</kbd> Combo</span>
             <span><kbd>G</kbd> Kick</span>
@@ -359,7 +359,7 @@ export class AvivShowdownApp {
           </div>
           <div class="legend-group ${this.mode === 'CPU' ? 'is-dimmed' : ''}">
             <span class="legend-tag legend-p2">${this.mode === 'CPU' ? 'CPU' : 'P2'}</span>
-            <span><kbd>↑←↓→</kbd> Move</span>
+            <span><kbd>↑←↓→</kbd> Move/Drop</span>
             <span><kbd>2×←/→</kbd> Dash</span>
             <span><kbd>J</kbd> Combo</span>
             <span><kbd>K</kbd> Kick</span>

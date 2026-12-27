@@ -1,5 +1,6 @@
 import {
   AIR_FRICTION,
+  DROP_THROUGH_FRAMES,
   FIGHTER_HEIGHT,
   FIGHTER_WIDTH,
   FIXED_DT_MS,
@@ -10,12 +11,15 @@ import {
   JUMP_VELOCITY,
   LOW_FRICTION_SURFACE,
   PARRY_WINDOW_FRAMES,
+  SPAWN_OFFSET_X,
   SPECIAL_METER_MAX,
   SPECIAL_METER_START,
   STAGE_LEFT,
   STAGE_RIGHT,
+  STAGE_WIDTH,
 } from './constants';
-import type { FighterConfig, FighterState, Rect } from './types';
+import { findLandingPlatform, isOverPlatform } from './platforms';
+import type { FighterConfig, FighterState, Rect, StagePlatform } from './types';
 
 export interface ActiveHitbox {
   rect: Rect;
@@ -104,6 +108,12 @@ export class Fighter {
   public comboCount = 0;
   public comboResetTimer = 0;
 
+  // === ONE-WAY PLATFORM STATE ===
+  private grounded = true;
+  private onPlatform = false;
+  /** Remaining frames where one-way platforms are ignored after pressing Down to drop through (~200ms) */
+  public dropThroughFrames = 0;
+
   constructor(playerIndex: 0 | 1, config: FighterConfig) {
     this.playerIndex = playerIndex;
     this.config = config;
@@ -111,17 +121,20 @@ export class Fighter {
     this.maxHealth = Math.round(145 + config.stats.health * 10);
     this.health = this.maxHealth;
     this.displayHealth = this.maxHealth;
-    this.x = playerIndex === 0 ? 132 : 348;
+    this.x = playerIndex === 0 ? STAGE_WIDTH / 2 - SPAWN_OFFSET_X : STAGE_WIDTH / 2 + SPAWN_OFFSET_X;
     this.y = GROUND_Y;
     this.facing = playerIndex === 0 ? 1 : -1;
   }
 
   public resetForRound(oneHpSuddenDeath = false, infiniteMeter = false): void {
     this.maxHealth = oneHpSuddenDeath ? 1 : Math.round(145 + this.config.stats.health * 10);
-    this.x = this.playerIndex === 0 ? 132 : 348;
+    this.x = this.playerIndex === 0 ? STAGE_WIDTH / 2 - SPAWN_OFFSET_X : STAGE_WIDTH / 2 + SPAWN_OFFSET_X;
     this.y = GROUND_Y;
     this.vx = 0;
     this.vy = 0;
+    this.grounded = true;
+    this.onPlatform = false;
+    this.dropThroughFrames = 0;
     this.facing = this.playerIndex === 0 ? 1 : -1;
     this.state = 'IDLE';
     this.stateFrame = 0;
@@ -159,7 +172,11 @@ export class Fighter {
   }
 
   public get isGrounded(): boolean {
-    return this.y >= GROUND_Y - 0.5;
+    return this.grounded;
+  }
+
+  public get isOnPlatform(): boolean {
+    return this.grounded && this.onPlatform;
   }
 
   public get canBlock(): boolean {
@@ -466,7 +483,8 @@ export class Fighter {
     isLowFriction = false,
     minX = STAGE_LEFT,
     maxX = STAGE_RIGHT,
-    infiniteMeter = false
+    infiniteMeter = false,
+    platforms: readonly StagePlatform[] = []
   ): void {
     this.animTick++;
     this.stateFrame++;
@@ -479,6 +497,7 @@ export class Fighter {
     if (this.parryFlashFrames > 0) this.parryFlashFrames--;
     if (this.dashCooldownFrames > 0) this.dashCooldownFrames--;
     if (this.speedBoostFrames > 0) this.speedBoostFrames--;
+    if (this.dropThroughFrames > 0) this.dropThroughFrames--;
 
     if (this.state === 'BLOCK') {
       this.blockHoldFrames++;
@@ -503,23 +522,9 @@ export class Fighter {
       this.gainMeter(0.022);
     }
 
-    // Apply velocity & gravity
+    // Apply horizontal velocity & stage bounds first so platform edge tests use current x
+    const prevY = this.y;
     this.x += this.vx;
-    this.y += this.vy;
-
-    if (!this.isGrounded) {
-      this.vy += GRAVITY * gravityMultiplier;
-      this.vx *= AIR_FRICTION;
-    } else {
-      this.y = GROUND_Y;
-      if (this.vy > 0) this.vy = 0;
-      if (this.state !== 'WALK' && this.state !== 'SPECIAL' && this.state !== 'DASH') {
-        const friction = isLowFriction ? LOW_FRICTION_SURFACE : GROUND_FRICTION;
-        this.vx *= friction;
-        if (Math.abs(this.vx) < 0.08) this.vx = 0;
-      }
-    }
-
     if (this.x < minX) {
       this.x = minX;
       if (this.vx < 0) this.vx = 0;
@@ -527,11 +532,74 @@ export class Fighter {
       this.x = maxX;
       if (this.vx > 0) this.vx = 0;
     }
+
+    // Apply vertical velocity
+    this.y += this.vy;
+
+    // One-way platform & ground collision:
+    // 1. Rising (vy < 0) always passes cleanly upward through one-way platforms.
+    // 2. Descending (vy >= 0) lands on a platform ONLY if feet crossed from above its top surface
+    //    (prevY <= plat.y && y >= plat.y) and drop-through is not active.
+    if (this.vy < 0) {
+      this.grounded = false;
+      this.onPlatform = false;
+    } else {
+      let landedPlatform: StagePlatform | null = null;
+      if (this.dropThroughFrames <= 0 && platforms.length > 0) {
+        if (this.onPlatform && this.vy === 0) {
+          // Stay supported while still horizontally over the platform we're standing on
+          for (const p of platforms) {
+            if (Math.abs(p.y - prevY) < 1 && isOverPlatform(p, this.x)) {
+              landedPlatform = p;
+              break;
+            }
+          }
+        } else {
+          landedPlatform = findLandingPlatform(platforms, this.x, prevY, this.y);
+        }
+      }
+
+      if (landedPlatform) {
+        this.y = landedPlatform.y;
+        this.vy = 0;
+        this.grounded = true;
+        this.onPlatform = true;
+      } else if (this.y >= GROUND_Y) {
+        this.y = GROUND_Y;
+        this.vy = 0;
+        this.grounded = true;
+        this.onPlatform = false;
+      } else {
+        this.grounded = false;
+        this.onPlatform = false;
+      }
+    }
+
+    if (!this.grounded) {
+      this.vy += GRAVITY * gravityMultiplier;
+      this.vx *= AIR_FRICTION;
+    } else if (this.state !== 'WALK' && this.state !== 'SPECIAL' && this.state !== 'DASH') {
+      const friction = isLowFriction && !this.onPlatform ? LOW_FRICTION_SURFACE : GROUND_FRICTION;
+      this.vx *= friction;
+      if (Math.abs(this.vx) < 0.08) this.vx = 0;
+    }
   }
 
   public startJump(): void {
-    if (!this.isGrounded) return;
+    if (!this.grounded) return;
     this.vy = JUMP_VELOCITY;
+    this.grounded = false;
+    this.onPlatform = false;
+    this.setState('JUMP');
+  }
+
+  public startDropThrough(): void {
+    if (!this.isOnPlatform) return;
+    this.dropThroughFrames = DROP_THROUGH_FRAMES;
+    this.grounded = false;
+    this.onPlatform = false;
+    this.y += 2;
+    this.vy = Math.max(this.vy, 1.5);
     this.setState('JUMP');
   }
 }

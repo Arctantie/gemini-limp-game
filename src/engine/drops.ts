@@ -4,11 +4,13 @@ import {
   DROP_TELEGRAPH_FRAMES,
   GROUND_Y,
 } from './constants';
-import type { DropKind, MidRoundDrop, Rect } from './types';
+import { findLandingPlatform, getPlatformAt } from './platforms';
+import type { DropKind, MidRoundDrop, Rect, StagePlatform } from './types';
 
 /**
  * Manages telegraphed Mid-Round Supply Drops (Heal, Full Meter, Speed Boost,
  * and Slippery Banana/Oil Trap) spawning every ~15-19 seconds during active play.
+ * Crates land cleanly on either one-way platforms or the main floor.
  */
 export class DropManager {
   public drops: MidRoundDrop[] = [];
@@ -26,7 +28,12 @@ export class DropManager {
       Math.floor(Math.random() * (DROP_MAX_INTERVAL_FRAMES - DROP_MIN_INTERVAL_FRAMES));
   }
 
-  public step(minX: number, maxX: number, onTelegraph: () => void): void {
+  public step(
+    minX: number,
+    maxX: number,
+    onTelegraph: () => void,
+    platforms: readonly StagePlatform[] = []
+  ): void {
     if (this.nextDropTimer > 0) {
       this.nextDropTimer--;
     } else if (this.drops.length < 2) {
@@ -60,9 +67,17 @@ export class DropManager {
           d.vy = 2.0;
         }
       } else if (d.phase === 'FALLING') {
+        const prevY = d.y;
         d.vy += 0.42;
         d.y += d.vy;
-        if (d.y >= GROUND_Y) {
+        const landedPlat = findLandingPlatform(platforms, d.x, prevY, d.y);
+        if (landedPlat) {
+          d.y = landedPlat.y;
+          d.vy = 0;
+          d.phase = 'CRATE';
+          d.timerFrames = 600; // Crate sits for 10s before despawning
+          d.maxTimerFrames = 600;
+        } else if (d.y >= GROUND_Y) {
           d.y = GROUND_Y;
           d.vy = 0;
           d.phase = 'CRATE';
@@ -74,6 +89,12 @@ export class DropManager {
         // Keep crates inside shrinking Sudden Death walls
         if (d.x < minX + 16) d.x = minX + 16;
         if (d.x > maxX - 16) d.x = maxX - 16;
+        // If pushed off a platform edge by Sudden Death walls, drop smoothly to the floor
+        if (d.y < GROUND_Y - 1 && !getPlatformAt(platforms, d.x, d.y)) {
+          d.vy = Math.min(8, d.vy + 0.42);
+          d.y = Math.min(GROUND_Y, d.y + d.vy);
+          if (d.y >= GROUND_Y) d.vy = 0;
+        }
         if (d.timerFrames <= 0) {
           this.drops.splice(i, 1);
         }

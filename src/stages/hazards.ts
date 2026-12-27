@@ -107,17 +107,17 @@ export class StageHazardManager {
       h.progress = 1 - h.timerFrames / Math.max(1, h.maxTimerFrames);
 
       if (h.kind === 'PENDULUM') {
-        // Swings smoothly across upper/mid arena around pivot (240, 62)
-        const angle = Math.sin(h.progress * Math.PI * 2 - Math.PI / 2) * 0.92 * h.direction;
-        const armLen = 114;
+        // Swings smoothly across upper/mid arena around center ceiling pivot
+        const angle = Math.sin(h.progress * Math.PI * 2 - Math.PI / 2) * 0.96 * h.direction;
+        const armLen = 124;
         h.x = STAGE_WIDTH / 2 + Math.sin(angle) * armLen;
-        h.y = 62 + Math.cos(angle) * armLen;
+        h.y = 54 + Math.cos(angle) * armLen;
       } else if (h.kind === 'GANTRY_CRANE') {
-        // Sweeps smoothly across mid-air
-        const startX = h.direction === 1 ? STAGE_LEFT - 10 : STAGE_RIGHT + 10;
-        const endX = h.direction === 1 ? STAGE_RIGHT + 10 : STAGE_LEFT - 10;
+        // Sweeps smoothly across mid-air just above the industrial catwalk
+        const startX = h.direction === 1 ? STAGE_LEFT - 12 : STAGE_RIGHT + 12;
+        const endX = h.direction === 1 ? STAGE_RIGHT + 12 : STAGE_LEFT - 12;
         h.x = startX + (endX - startX) * h.progress;
-        h.y = 166 + Math.sin(h.progress * Math.PI * 3) * 6;
+        h.y = 148 + Math.sin(h.progress * Math.PI * 3) * 6;
       } else if (h.kind === 'ROLLING_CHAIR') {
         // Zips across the classroom floor
         const startX = h.direction === 1 ? STAGE_LEFT - 18 : STAGE_RIGHT + 18;
@@ -127,7 +127,7 @@ export class StageHazardManager {
       } else if (h.kind === 'TEXTBOOK_DROP') {
         // Drops rapidly from ceiling onto the floor, then bounces briefly
         const dropT = Math.min(1, h.progress * 2.3);
-        h.y = 58 + (GROUND_Y - 58) * (dropT * dropT);
+        h.y = 50 + (GROUND_Y - 50) * (dropT * dropT);
       }
 
       if (h.timerFrames <= 0) {
@@ -283,47 +283,49 @@ export class StageHazardManager {
     const desc = list[idx];
     const dir: 1 | -1 = Math.random() < 0.5 ? 1 : -1;
 
-    let x = 120 + Math.random() * 240;
+    const centerX = STAGE_WIDTH / 2;
+    let x = STAGE_LEFT + 80 + Math.random() * (STAGE_RIGHT - STAGE_LEFT - 160);
     let y = GROUND_Y;
-    let width = 76;
+    let width = 82;
     let height = 30;
 
     switch (desc.kind) {
       case 'PENDULUM':
-        x = STAGE_WIDTH / 2;
-        y = 176;
+        x = centerX;
+        y = 178;
         width = 26;
         height = 26;
         break;
       case 'CIRCUIT_SPARK':
-        x = [135, 240, 345][Math.floor(Math.random() * 3)];
-        width = 82;
+        x = [centerX - 156, centerX, centerX + 156][Math.floor(Math.random() * 3)];
+        width = 96;
         height = 26;
         break;
       case 'AIR_TRACK':
-        x = [160, 240, 320][Math.floor(Math.random() * 3)];
-        width = 132;
+        x = [centerX - 132, centerX, centerX + 132][Math.floor(Math.random() * 3)];
+        width = 152;
         height = 8;
         break;
       case 'LATHE_SPRAY':
         x = dir === 1 ? STAGE_LEFT : STAGE_RIGHT;
-        width = 158;
+        width = 188;
         height = 24;
         break;
       case 'STEAM_VENT':
-        x = [148, 240, 332][Math.floor(Math.random() * 3)];
-        width = 44;
-        height = 125;
+        // Center grate (312) sits directly beneath the industrial catwalk so steam launches fighters up onto it!
+        x = [centerX - 140, centerX, centerX + 140][Math.floor(Math.random() * 3)];
+        width = 48;
+        height = 132;
         break;
       case 'GANTRY_CRANE':
         x = dir === 1 ? STAGE_LEFT : STAGE_RIGHT;
-        y = 166;
+        y = 148;
         width = 30;
         height = 28;
         break;
       case 'COMPUTER_SURGE':
-        x = [135, 240, 345][Math.floor(Math.random() * 3)];
-        width = 74;
+        x = [centerX - 160, centerX, centerX + 160][Math.floor(Math.random() * 3)];
+        width = 86;
         height = 76;
         break;
       case 'ROLLING_CHAIR':
@@ -333,8 +335,8 @@ export class StageHazardManager {
         height = 30;
         break;
       case 'TEXTBOOK_DROP':
-        x = 115 + Math.random() * 250;
-        y = 58;
+        x = STAGE_LEFT + 76 + Math.random() * (STAGE_RIGHT - STAGE_LEFT - 152);
+        y = 50;
         width = 36;
         height = 24;
         break;

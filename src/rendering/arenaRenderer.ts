@@ -1,6 +1,7 @@
-import { STAGE_HEIGHT, STAGE_WIDTH } from '../engine/constants';
+import { VIEW_HEIGHT, VIEW_WIDTH } from '../engine/constants';
 import type { MatchEngine } from '../engine/match';
 import type { LoadedFighterSprites } from '../engine/types';
+import { ArenaCamera } from './camera';
 import {
   renderFlashbangOverlay,
   renderFloatingTexts,
@@ -23,17 +24,21 @@ import {
 
 /**
  * Renders at 2x HD Retro resolution (960x540) mapped cleanly onto the 480x270
- * simulation coordinate system with crisp nearest-neighbor sprite rendering.
+ * screen-space HUD and dynamic fighter-tracking world camera with crisp
+ * nearest-neighbor sprite rendering.
  */
 const RENDER_SCALE = 2;
 
 export class ArenaRenderer {
   private readonly ctx: CanvasRenderingContext2D;
+  private readonly camera = new ArenaCamera();
+  private lastMatchRef: MatchEngine | null = null;
+  private lastRoundNumber = -1;
   private frameTick = 0;
 
   constructor(canvas: HTMLCanvasElement) {
-    canvas.width = STAGE_WIDTH * RENDER_SCALE;
-    canvas.height = STAGE_HEIGHT * RENDER_SCALE;
+    canvas.width = VIEW_WIDTH * RENDER_SCALE;
+    canvas.height = VIEW_HEIGHT * RENDER_SCALE;
     const ctx = canvas.getContext('2d');
     if (!ctx) {
       throw new Error('Could not initialize 2D canvas context');
@@ -45,19 +50,35 @@ export class ArenaRenderer {
     this.frameTick++;
     const ctx = this.ctx;
 
+    // Snap camera immediately on a new match or fresh round so there's no swoop glitch
+    const isFreshView =
+      match !== this.lastMatchRef || match.roundNumber !== this.lastRoundNumber;
+    if (isFreshView) {
+      this.lastMatchRef = match;
+      this.lastRoundNumber = match.roundNumber;
+      this.camera.reset();
+    }
+    this.camera.update(match.fighters, isFreshView);
+
     ctx.setTransform(RENDER_SCALE, 0, 0, RENDER_SCALE, 0, 0);
     ctx.imageSmoothingEnabled = false;
 
-    ctx.save();
+    const platforms = match.stageConfig.platforms;
+
+    let shakeX = 0;
+    let shakeY = 0;
     if (match.screenShake > 0.3) {
-      const ox = Math.round((Math.random() - 0.5) * 2 * match.screenShake * 2) / 2;
-      const oy = Math.round((Math.random() - 0.5) * 2 * match.screenShake * 2) / 2;
-      ctx.translate(ox, oy);
+      shakeX = Math.round((Math.random() - 0.5) * 2 * match.screenShake * 2) / 2;
+      shakeY = Math.round((Math.random() - 0.5) * 2 * match.screenShake * 2) / 2;
     }
+
+    // === WORLD SPACE (BOUNDED FIGHTER-TRACKING CAMERA) ===
+    ctx.save();
+    this.camera.applyTransform(ctx, shakeX, shakeY);
 
     renderStage(ctx, match.config.stageId, this.frameTick);
     renderStageHazards(ctx, match.hazardManager.hazards, this.frameTick);
-    renderMidRoundDrops(ctx, match.dropManager.drops, this.frameTick);
+    renderMidRoundDrops(ctx, match.dropManager.drops, this.frameTick, platforms);
 
     if (match.superFlash) {
       renderSuperFlash(ctx, match.superFlash, this.frameTick);
@@ -77,11 +98,11 @@ export class ArenaRenderer {
       p1.state === 'THROW' ||
       p1.state === 'SPECIAL';
     if (p1Attacking) {
-      renderFighter(ctx, p2, sprites[1]);
-      renderFighter(ctx, p1, sprites[0]);
+      renderFighter(ctx, p2, sprites[1], platforms);
+      renderFighter(ctx, p1, sprites[0], platforms);
     } else {
-      renderFighter(ctx, p1, sprites[0]);
-      renderFighter(ctx, p2, sprites[1]);
+      renderFighter(ctx, p1, sprites[0], platforms);
+      renderFighter(ctx, p2, sprites[1], platforms);
     }
 
     renderSlashArcs(ctx, match.slashes);
@@ -90,10 +111,11 @@ export class ArenaRenderer {
     renderParticles(ctx, match.particles);
     renderRainOverlay(ctx, match.rainFrames, this.frameTick);
     renderSuddenDeathWalls(ctx, match.suddenDeathWallInset, this.frameTick);
-    renderFlashbangOverlay(ctx, match.flashbangFrames);
     renderFloatingTexts(ctx, match.floatingTexts);
     ctx.restore();
 
+    // === SCREEN SPACE (480x270 FIXED VIEWPORT OVERLAYS & HUD) ===
+    renderFlashbangOverlay(ctx, match.flashbangFrames);
     renderHud(ctx, match, sprites, this.frameTick);
   }
 }

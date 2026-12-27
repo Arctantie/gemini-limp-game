@@ -62,6 +62,7 @@ import type {
 } from './types';
 import { resolveRivalIntro } from '../fighters/roster';
 import { StageHazardManager } from '../stages/hazards';
+import { getStageConfig, type StageConfig } from '../stages/stages';
 
 export interface SoundHooks {
   playLightAttack: () => void;
@@ -90,6 +91,7 @@ export interface MatchCallbacks {
 
 export class MatchEngine {
   public readonly config: MatchConfig;
+  public readonly stageConfig: StageConfig;
   public readonly mode: MatchMode;
   public readonly fighters: [Fighter, Fighter];
   public readonly ai = new FighterAI();
@@ -148,6 +150,7 @@ export class MatchEngine {
     callbacks: MatchCallbacks = {}
   ) {
     this.config = matchConfig;
+    this.stageConfig = getStageConfig(matchConfig.stageId);
     this.mode = matchConfig.mode;
     this.fighters = [new Fighter(0, p1Config), new Fighter(1, p2Config)];
     this.hazardManager = new StageHazardManager(
@@ -327,8 +330,23 @@ export class MatchEngine {
     // === ROUND OVER ===
     if (this.phase === 'ROUND_OVER') {
       const grav = this.config.houseRules.lowGravity ? LOW_GRAVITY_MULTIPLIER : 1.0;
-      this.fighters[0].tickTimersAndPhysics(grav, false, this.activeStageLeft, this.activeStageRight);
-      this.fighters[1].tickTimersAndPhysics(grav, false, this.activeStageLeft, this.activeStageRight);
+      const platforms = this.stageConfig.platforms;
+      this.fighters[0].tickTimersAndPhysics(
+        grav,
+        false,
+        this.activeStageLeft,
+        this.activeStageRight,
+        false,
+        platforms
+      );
+      this.fighters[1].tickTimersAndPhysics(
+        grav,
+        false,
+        this.activeStageLeft,
+        this.activeStageRight,
+        false,
+        platforms
+      );
       if (this.phaseFrames >= ROUND_OVER_FRAMES) {
         if (this.roundWins[0] >= ROUNDS_TO_WIN || this.roundWins[1] >= ROUNDS_TO_WIN) {
           this.phase = 'MATCH_OVER';
@@ -385,8 +403,10 @@ export class MatchEngine {
 
     // Update contextual throw range flags (used by mobile UI for Grab pill)
     const distBetween = Math.abs(this.fighters[0].x - this.fighters[1].x);
+    const sameLevel = Math.abs(this.fighters[0].y - this.fighters[1].y) <= 28;
     const closeAndGrounded =
       distBetween <= THROW_RANGE &&
+      sameLevel &&
       this.fighters[0].isGrounded &&
       this.fighters[1].isGrounded &&
       this.fighters[0].state !== 'KO' &&
@@ -402,13 +422,16 @@ export class MatchEngine {
     this.roundMaxDeficit[0] = Math.max(this.roundMaxDeficit[0], p2Pct - p1Pct);
     this.roundMaxDeficit[1] = Math.max(this.roundMaxDeficit[1], p1Pct - p2Pct);
 
+    const platforms = this.stageConfig.platforms;
+
     const effectiveP2Input =
       this.mode === 'CPU'
         ? this.ai.computeInput(
             this.fighters[1],
             this.fighters[0],
             this.projectiles,
-            this.suddenDeathActive
+            this.suddenDeathActive,
+            platforms
           )
         : p2Input;
 
@@ -426,14 +449,16 @@ export class MatchEngine {
       this.hazardManager.isLowFrictionAt(this.fighters[0].x),
       this.activeStageLeft,
       this.activeStageRight,
-      infMeter
+      infMeter,
+      platforms
     );
     this.fighters[1].tickTimersAndPhysics(
       gravMult,
       this.hazardManager.isLowFrictionAt(this.fighters[1].x),
       this.activeStageLeft,
       this.activeStageRight,
-      infMeter
+      infMeter,
+      platforms
     );
 
     // Check Sudden Death closing wall burn/bounce
@@ -442,15 +467,18 @@ export class MatchEngine {
       this.checkSuddenDeathWalls(this.fighters[1]);
     }
 
-    if (p1WasAir && this.fighters[0].isGrounded) this.spawnDust(this.fighters[0].x, GROUND_Y, 7);
-    if (p2WasAir && this.fighters[1].isGrounded) this.spawnDust(this.fighters[1].x, GROUND_Y, 7);
+    if (p1WasAir && this.fighters[0].isGrounded) this.spawnDust(this.fighters[0].x, this.fighters[0].y, 7);
+    if (p2WasAir && this.fighters[1].isGrounded) this.spawnDust(this.fighters[1].x, this.fighters[1].y, 7);
 
     this.tickFighterStatuses(this.fighters[0]);
     this.tickFighterStatuses(this.fighters[1]);
 
     // Step Mid-Round Supply Drops & Stage Hazards
-    this.dropManager.step(this.activeStageLeft, this.activeStageRight, () =>
-      this.sound.playHazardWarn()
+    this.dropManager.step(
+      this.activeStageLeft,
+      this.activeStageRight,
+      () => this.sound.playHazardWarn(),
+      platforms
     );
     this.resolveDrops();
 
@@ -575,7 +603,7 @@ export class MatchEngine {
             f.setState('HITSTUN');
             this.sound.playHazardHit();
             this.particles.push(
-              ...createBurstParticles(f.x, GROUND_Y - 6, '#facc15', 14, 1.4, 4.2, 0.14, 'star', '#ffffff')
+              ...createBurstParticles(f.x, f.y - 6, '#facc15', 14, 1.4, 4.2, 0.14, 'star', '#ffffff')
             );
             this.floatingTexts.push({
               x: f.x,
@@ -1554,6 +1582,11 @@ export class MatchEngine {
 
     // === BLOCK (disabled during Sudden Death!) ===
     if (fighter.state === 'BLOCK') {
+      if (input.dropPressed && fighter.isOnPlatform) {
+        fighter.startDropThrough();
+        this.spawnDust(fighter.x, fighter.y, 4);
+        return;
+      }
       if (this.suddenDeathActive || !input.block || !fighter.isGrounded || !fighter.canBlock) {
         fighter.setState(fighter.isGrounded ? 'IDLE' : 'JUMP');
       } else {
@@ -1595,6 +1628,7 @@ export class MatchEngine {
         input.throwPressed &&
         fighter.isGrounded &&
         opponent.isGrounded &&
+        Math.abs(opponent.y - fighter.y) <= 28 &&
         opponent.state !== 'KO' &&
         opponent.state !== 'THROWN' &&
         opponent.invulnerableFrames <= 0 &&
@@ -1638,6 +1672,13 @@ export class MatchEngine {
       }
     }
 
+    // === ONE-WAY PLATFORM DROP-THROUGH (takes priority over BLOCK when standing on a platform!) ===
+    if (input.dropPressed && fighter.isOnPlatform) {
+      fighter.startDropThrough();
+      this.spawnDust(fighter.x, fighter.y, 4);
+      return;
+    }
+
     // Enter BLOCK (disabled during Sudden Death!)
     if (!this.suddenDeathActive && input.block && fighter.isGrounded && fighter.canStartBlock) {
       fighter.setState('BLOCK');
@@ -1648,9 +1689,10 @@ export class MatchEngine {
     const moveDir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
     if (fighter.isGrounded) {
       if (input.jumpPressed) {
+        const takeoffY = fighter.y;
         fighter.vx = moveDir * fighter.moveSpeed * 1.05;
         fighter.startJump();
-        this.spawnDust(fighter.x, GROUND_Y, 6);
+        this.spawnDust(fighter.x, takeoffY, 6);
         this.sound.playJump();
         return;
       }
@@ -1659,7 +1701,7 @@ export class MatchEngine {
         fighter.vx = moveDir * fighter.moveSpeed;
         if (fighter.state !== 'WALK') fighter.setState('WALK');
         if (fighter.animTick % 12 === 0) {
-          this.spawnDust(fighter.x - moveDir * 6, GROUND_Y, 2);
+          this.spawnDust(fighter.x - moveDir * 6, fighter.y, 2);
         }
       } else {
         if (fighter.state !== 'IDLE') fighter.setState('IDLE');
@@ -1681,7 +1723,7 @@ export class MatchEngine {
     fighter.invulnerableFrames = Math.max(fighter.invulnerableFrames, DASH_IFRAMES);
     fighter.setState('DASH');
     this.sound.playDash();
-    this.spawnDust(fighter.x, GROUND_Y, 6);
+    this.spawnDust(fighter.x, fighter.y, 6);
   }
 
   private resolveMeleeHit(attacker: Fighter, defender: Fighter): void {
@@ -1912,7 +1954,7 @@ export class MatchEngine {
         if (p.dropCooldown !== undefined) {
           p.dropCooldown--;
           if (p.dropCooldown <= 0 && p.x >= STAGE_LEFT + 22 && p.x <= STAGE_RIGHT - 22) {
-            p.dropCooldown = 14;
+            p.dropCooldown = 17;
             newlySpawned.push({
               id: this.projectileCounter++,
               ownerIndex: p.ownerIndex,

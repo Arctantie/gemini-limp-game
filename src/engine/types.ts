@@ -197,6 +197,26 @@ export interface InputState {
   throwPressed: boolean;
   /** True if any button was pressed this frame (used to skip Rival Intros) */
   anyPressed: boolean;
+  /**
+   * One-way platform drop-through trigger: fresh Down press on PC (`S` for P1 / `ArrowDown` for P2),
+   * or a quick double-tap of the existing Block button on mobile. Only acts while standing on a platform.
+   */
+  dropPressed: boolean;
+}
+
+/** Visual theme of a one-way platform (rendered in `src/rendering/stageRenderer.ts`) */
+export type PlatformStyle = 'lab_shelf' | 'catwalk';
+
+/**
+ * Data-driven one-way platform. Fighters pass up through it while rising and land on it only when
+ * descending from above its top surface. `x` is the left edge, `y` is the walkable top surface.
+ */
+export interface StagePlatform {
+  id: string;
+  x: number;
+  y: number;
+  width: number;
+  style: PlatformStyle;
 }
 
 export interface LoadedFighterSprites {
