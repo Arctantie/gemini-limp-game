@@ -111,6 +111,13 @@ export function renderFighter(
   ctx.translate(rx, ry);
   ctx.scale(facing, 1);
 
+  if (fighter.motoPinnedFrames > 0) {
+    // Lying flat horizontally on the floor with head anchored directly under Sagi's rear tire!
+    const jitterY = animTick % 2 === 0 ? 1.2 : -0.8;
+    ctx.translate(-46, -9 + jitterY);
+    ctx.rotate(Math.PI / 2);
+  }
+
   const isFlashing =
     (fighter.hitFlashFrames > 0 && fighter.hitFlashFrames % 2 === 0) ||
     (state === 'PARRY_FLASH' && stateFrame < 6);
@@ -1712,6 +1719,13 @@ function renderSpecialProp(
     ctx.fillStyle = '#475569';
     ctx.fillRect(-20, -11, 8, 7);
     ctx.fillRect(14, -11, 8, 7);
+    if (fighter.motoBurnoutActive) {
+      // Blazing spinning rear tire treads & hot friction glow directly on enemy's head!
+      ctx.fillStyle = animTick % 2 === 0 ? '#f59e0b' : '#fde047';
+      ctx.fillRect(-24 + (animTick % 3) * 4, -3, 6, 3);
+      ctx.fillStyle = 'rgba(239, 68, 68, 0.45)';
+      ctx.fillRect(-25, -4, 18, 4);
+    }
     // Chassis & amber/red racing fairing
     ctx.fillStyle = '#0f172a';
     ctx.fillRect(-14, -22, 30, 12);

@@ -293,6 +293,25 @@ function drawRivalIntroBox(
   ctx.textBaseline = 'middle';
   ctx.fillText(nameplateText, plateX + plateW / 2, plateY + plateH / 2 + 0.5);
 
+  // Optional Star-Unlocked Campaign Title Badge beside nameplate
+  const titleBadge = isP1Turn
+    ? match.config.campaignModifiers?.p1Title
+    : match.config.campaignModifiers?.p2Title;
+  if (titleBadge) {
+    const badgeLabel = `★ ${titleBadge.toUpperCase()}`;
+    ctx.font = 'bold 5.5px "Press Start 2P", monospace';
+    const bw = ctx.measureText(badgeLabel).width + 12;
+    const bh = 13;
+    const bx = isP1Turn ? Math.min(boxX + boxW - bw - 8, plateX + plateW + 6) : Math.max(boxX + 8, plateX - bw - 6);
+    const by = boxY - 7;
+    ctx.fillStyle = '#070b15';
+    ctx.fillRect(bx - 1, by - 1, bw + 2, bh + 2);
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(bx, by, bw, bh);
+    ctx.fillStyle = '#0b1120';
+    ctx.fillText(badgeLabel, bx + bw / 2, by + bh / 2 + 0.5);
+  }
+
   // 4. Large, High-Contrast Pre-Wrapped Typewriter Dialogue Text
   ctx.font = 'bold 9.5px "Press Start 2P", monospace';
   ctx.textAlign = 'left';

@@ -194,11 +194,37 @@ export interface HouseRules {
   stageHazardsOff: boolean;
 }
 
+export interface CampaignMatchModifiers {
+  /** Carry-over starting HP ratio for P1 (e.g. 0.45..1.0) on Round 1 */
+  p1StartHpRatio?: number;
+  /** Bonus starting special meter for P1 (e.g. 50 from Energy Drink perk) */
+  p1StartMeter?: number;
+  /** Persistent run speed bonus for P1 (e.g. 0.1 from Fast Sneakers) */
+  p1SpeedBonus?: number;
+  /** Boss max HP multiplier for P2 (e.g. 1.15 or 1.20) */
+  p2HpMult?: number;
+  /** Starting special meter for P2 boss */
+  p2StartMeter?: number;
+  /** Extra special meter trickle rate for P2 boss */
+  p2MeterRateMult?: number;
+  /** Optional title badge displayed under P1 name in Pre-Match Intro */
+  p1Title?: string;
+  /** Optional title badge displayed under P2 name in Pre-Match Intro */
+  p2Title?: string;
+  /** Optional custom 2-beat intro banter override (used by Campaign chapters) */
+  customIntro?: [string, string];
+  /** Chapter number if this is a Campaign match */
+  chapterNumber?: number;
+}
+
 export interface MatchConfig {
   mode: MatchMode;
   stageId: StageId;
   houseRules: HouseRules;
   cpuDifficulty?: CpuDifficulty;
+  campaignModifiers?: CampaignMatchModifiers;
+  /** Interactive Tutorial mode: disables round timeout/KO on dummy, skips rival intro */
+  tutorialMode?: boolean;
 }
 
 export type MatchPhase =

@@ -93,16 +93,18 @@ export class ArenaRenderer {
     renderShockwaves(ctx, match.shockwaves);
 
     const [p1, p2] = match.fighters;
-    const p1Attacking =
-      p1.state === 'LIGHT_ATTACK' ||
-      p1.state === 'COMBO_1' ||
-      p1.state === 'COMBO_2' ||
-      p1.state === 'COMBO_3' ||
-      p1.state === 'AIR_ATTACK' ||
-      p1.state === 'HEAVY_ATTACK' ||
-      p1.state === 'THROW' ||
-      p1.state === 'SPECIAL';
-    if (p1Attacking) {
+    const p1OnTop =
+      p2.motoPinnedFrames > 0 ||
+      (p1.motoPinnedFrames <= 0 &&
+        (p1.state === 'LIGHT_ATTACK' ||
+          p1.state === 'COMBO_1' ||
+          p1.state === 'COMBO_2' ||
+          p1.state === 'COMBO_3' ||
+          p1.state === 'AIR_ATTACK' ||
+          p1.state === 'HEAVY_ATTACK' ||
+          p1.state === 'THROW' ||
+          p1.state === 'SPECIAL'));
+    if (p1OnTop) {
       renderFighter(ctx, p2, sprites[1], platforms);
       renderFighter(ctx, p1, sprites[0], platforms);
     } else {

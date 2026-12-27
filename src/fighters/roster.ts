@@ -259,12 +259,16 @@ export const ROSTER: FighterConfig[] = [
     introLines: [
       'All aboard! The Captain is about to serve a brown banana beatdown.',
       'Hope you brought snacks—once I pop Pearl Buff, it is game over!',
+      'The Captain never misses a fight. Who wants a cracked brown banana?',
+      'Full speed ahead! Nobody sinks the Captain on my watch.',
     ],
     rivalIntros: {
       nadav: ['Put the phone away, Nadav—the Captain is talking.', 'Smile for the clip, Haitin! This is going viral.'],
       milstein: ['Doc, tell me—is a brown, cracked banana medically approved?', 'Absolutely not. I am writing you a prescription.'],
       filus: ['Rizz will not save you from Captain power, Fellus.', 'Just wait till you see Profile 21, Cap.'],
       eitan: ['Did you buff yourself in the code, Eitan?', 'Strictly balanced. Now hold still while I vibecode.'],
+      sagi: ['Keep that motorcycle off my deck, Hummus Heir!', 'Too late Cap—my rear tire already has your name on it!'],
+      yoni: ['Put the M16 down, CEO—this is hand-to-hand!', 'Tell that to my recoil! Hope you can parry!'],
     },
   },
   {
@@ -303,12 +307,19 @@ export const ROSTER: FighterConfig[] = [
     introLines: [
       'Camera is rolling! Say cheese before this clip goes viral.',
       'Ready to get ratioed in 4K? Let us make this quick!',
+      'Hold that pose—this knockout is going straight to the group chat.',
+      'One tap on record and your whole reputation is finished!',
     ],
     rivalIntros: {
+      shaked: [
+        'Look at this monkey jumping around! Hey monkey, did you escape the zoo, you little monkey?!',
+        'STOP CALLING ME A MONKEY, NADAV! I am about to go full Gorilla Mode and smash your phone!',
+      ],
       haitin: ['Let us get this Captain takedown in 4K!', 'One brown banana and your phone is toast.'],
       milstein: ['Any medical cure for getting ratioed, Doc?', 'Yes—a heavy dose of Rx Overdose.'],
       filus: ['Your rizz is about to get exposed on camera!', 'Flash all the clips you want, Profile 21 wins.'],
       eitan: ['Hope your server can handle this viral blast.', 'I will patch you out in real time.'],
+      ziv: ['Leftist Strategy Lead? Let us see whose speech hits harder!', 'My protest squad brought way more signs than your phone!'],
     },
   },
   {
@@ -347,11 +358,15 @@ export const ROSTER: FighterConfig[] = [
     introLines: [
       'The Doctor is in. Time for your daily prescription of pain!',
       'Diagnosis: severe lack of parries. Take two of these!',
+      'Open wide—Dr. Milstein never misses an appointment.',
+      'Side effects of fighting me include rapid HP loss and regret.',
     ],
     rivalIntros: {
       filus: ['Diagnosis: terminal overconfidence.', 'Only side effect is your attacks getting locked.'],
       eitan: ['Too much screen time, Eitan. Take two of these.', 'Cannot—Gemini is mid-compile right now!'],
       haitin: ['You are seriously eating a peel-less brown banana?', 'Peak nutrition, Doc. Watch and learn!'],
+      yanai: ['You need eight hours of sleep, Yanai—doctor\'s orders.', 'Five more minutes, Doc, or I am roasting your lab coat!'],
+      shahar_shoam: ['Let me check your eyesight—you dropped your glasses again.', 'I do not need glasses to dunk on you, Doc!'],
     },
   },
   {
@@ -390,10 +405,14 @@ export const ROSTER: FighterConfig[] = [
     introLines: [
       'Unmatched rizz, Profile 21 in pocket—you cannot even touch me.',
       'Check the card: Profile 21 means you do not even get to swing!',
+      'Try throwing a punch—go ahead, I dare you after I flash the 21.',
+      'Rizz Master on stage. Try not to look too intimidated.',
     ],
     rivalIntros: {
       eitan: ['Can Gemini generate rizz like this?', 'Let us see your rizz survive 999ms ping.'],
       nadav: ['Careful who you film—Profile 21 is loaded.', 'Parry timing ready. Bring it!'],
+      tamir: ['You had to call your girlfriend for backup, Tamir?', 'Says the guy hiding behind Profile 21!'],
+      pinto: ['Nice tent, Contractor—does it come with rizz?', 'Step inside and meet my screwdriver, Fellus!'],
     },
   },
   {
@@ -432,11 +451,14 @@ export const ROSTER: FighterConfig[] = [
     introLines: [
       'Laptop open, Gemini warmed up—time to vibecode your defeat.',
       'I coded every pixel of this arena. Hope you enjoy lag spikes!',
+      'Push to production? More like push you straight into KO.',
+      'One prompt and your entire moveset starts stuttering!',
     ],
     rivalIntros: {
       haitin: ['I built this arena, Captain—I know every pixel.', 'Then you should have nerfed the brown banana!'],
       filus: ['Watch what happens when I vibecode your hitbox.', 'Profile 21 says you cannot even type.'],
       shahar: ['Rule one of Fight Club: do not break my server!', 'Rule one is actually: freeze and take the L.'],
+      yohan: ['Careful with those live batteries near my laptop, Yohan!', 'One spark and your Gemini tab is history!'],
     },
   },
   {
@@ -475,11 +497,14 @@ export const ROSTER: FighterConfig[] = [
     introLines: [
       'First rule of Fight Club: nobody moves when I drop the freeze.',
       'Step into my ring and watch your whole screen lock up for two seconds!',
+      'You talked about Fight Club, did not you? Now pay the price.',
+      'Red hoodie on, lights flashing—time to settle this.',
     ],
     rivalIntros: {
       shaked: ['Even an Ape cannot smash when he is frozen solid!', 'Gorilla Mode laughs at your Fight Club rules!'],
       mantsour: ['No dogs allowed in Fight Club, Mantsour!', 'Tell that to Bilbo—he does not read rules!'],
       eilam: ['Put the guitar down, Eilam. This is Fight Club.', 'Wait till you hear this riff at max volume!'],
+      shahar_shoam: ['Only one Shahar walks out of this ring!', 'And it is the Basketball Monster—watch the dunk!'],
     },
   },
   {
@@ -518,8 +543,14 @@ export const ROSTER: FighterConfig[] = [
     introLines: [
       'Blocking will not save you once the Ape goes full Gorilla Mode!',
       'Hold your shield up—I love smashing right through it at 1.5x power!',
+      'You want a fair fight? Too bad, I brought pure Gorilla strength.',
+      'One roar and your guard bar is completely gone!',
     ],
     rivalIntros: {
+      nadav: [
+        'Do NOT even start with the monkey jokes, Nadav—I am warning you right now!',
+        'Relax, monkey! Look at this angry little monkey—smile for the camera, monkey!',
+      ],
       haitin: ['Hand over that brown banana, Captain—apes eat first!', 'Touch my banana and feel the Captain combo!'],
       shahar: ['Your Fight Club is about to become a jungle!', 'Try going Gorilla when you are frozen for 2 seconds!'],
       mantsour: ['Gorilla versus Bilbo—heavyweight championship!', 'My money is on Bilbo every single time!'],
@@ -561,10 +592,13 @@ export const ROSTER: FighterConfig[] = [
     introLines: [
       'Amp is cranked to eleven—hope you can dodge three power chords!',
       'Time for a live concert. Spoiler: every note hits like a truck.',
+      'Soundcheck complete. Your health bar is about to drop in D-minor!',
+      'Encore? You have not even survived the opening riff yet!',
     ],
     rivalIntros: {
       nadav: ['Film this guitar solo in 4K, Nadav!', 'Sure—right after my Viral Blast hits!'],
       mantsour: ['Even Bilbo is gonna vibe to this solo!', 'Bilbo only vibes with running straight through you!'],
+      yanai: ['Try sleeping through THIS amp at max volume, Yanai!', 'Play one chord and I am roasting your whole setlist!'],
     },
   },
   {
@@ -603,11 +637,14 @@ export const ROSTER: FighterConfig[] = [
     introLines: [
       'Mantsy Buns is here—and trust me, you better jump when Bilbo runs!',
       'Stay off the ground when I whistle. Bilbo stops for nobody!',
+      'Who is a good unstoppable bowling ball? Bilbo is!',
+      'You brought fists? Cute. I brought a 40-kilo fur missile.',
     ],
     rivalIntros: {
       milstein: ['Doc, Bilbo is NOT fat—he is just big-boned!', 'Medically speaking, that dog hits like a freight train.'],
       shaked: ['Think Gorilla Mode is heavy? Wait till Bilbo charges!', 'Nothing stops the Ape—not even a chonky pup!'],
       amir: ['Bilbo versus your FRC robot—floor race of the century!', 'My autonomous pathing will run circles around Bilbo!'],
+      sagi: ['Keep that motorcycle revving—Bilbo still wins the drag race!', 'No dog outruns my rear-tire burnout!'],
     },
   },
   {
@@ -646,10 +683,13 @@ export const ROSTER: FighterConfig[] = [
     introLines: [
       'Hold on, let me call Lian—she is warming up the Russian plane.',
       'Careful where you stand, my girlfriend handles air support!',
+      'Clear the runway—Lian is circling overhead with extra bombs.',
+      'You fight solo? Cute. I have a whole air force on speed dial.',
     ],
     rivalIntros: {
       filus: ['All that rizz and you still do not have air support, Fellus.', 'Profile 21 will ground that plane before takeoff!'],
       wajchberg: ['Even a Canadian flashbang cannot stop Lian in the sky!', 'Good luck aiming bombs when your screen is pure white!'],
+      yoni: ['CEO of Tomer Tamir? Let us see who owns the name!', 'My M16 recoil beats air support any day!'],
     },
   },
   {
@@ -688,10 +728,13 @@ export const ROSTER: FighterConfig[] = [
     introLines: [
       'Bow to the King of Oreos—dodge it once, it still hits you coming back!',
       'Twist, lick, dunk—and catch this giant Oreo boomerang!',
+      'Got milk? You are going to need it after this double-stuf knockout.',
+      'Jump over my Oreo all you want—it always comes back for seconds.',
     ],
     rivalIntros: {
       haitin: ['Double-Stuf Oreo beats a brown banana any day, Cap!', 'No cookie beats Captain Banana power!'],
       evyatar: ['Pumpkin stew?! Please—Oreos are the only true food.', 'Wait till it rains, Eyal. You will be running away!'],
+      alon_patt: ['You call yourself Oreo Prince? Kneel before the King!', 'My 4 Oreo mines are about to stage a royal coup!'],
     },
   },
   {
@@ -730,10 +773,13 @@ export const ROSTER: FighterConfig[] = [
     introLines: [
       'Forecast says rain—and trust me, you will NOT want to stand near me.',
       'Pumpkin Stew is cooking. One raindrop and you are sprinting the other way!',
+      'Forgot your umbrella? Huge mistake.',
+      'Even your controls will try to run away once the storm hits!',
     ],
     rivalIntros: {
       wajchberg: ['Does it smell like rain in Canada, Wajchberg?', 'Do not come near me—I am flashbanging the whole room!'],
       milstein: ['Doc, any prescription for rain-induced aroma?', 'Only a gas mask and a full sprint away!'],
+      pinto: ['Hope that contractor tent is waterproof, Pinto!', 'Stay outside my tent or get the screwdriver!'],
     },
   },
   {
@@ -772,10 +818,13 @@ export const ROSTER: FighterConfig[] = [
     introLines: [
       'Sorry in advance—my Canadian glow is about to flashbang your whole screen.',
       'Put on sunglasses, eh? Pure blinding whiteout incoming!',
+      'Turn down your monitor brightness right now—trust me, eh.',
+      'Polite on the outside, 10,000-lumen flashbang on the inside!',
     ],
     rivalIntros: {
       shahar: ['Epilepsy freeze versus Canadian flashbang—nobody sees anything!', 'Bold talk for someone about to be frozen for 2 seconds!'],
       amir: ['Can your FRC vision camera handle THIS much white?', 'My limelight sensor is going to overheat!'],
+      shahar_shoam: ['Even with your glasses on, you will not see through this whiteout!', 'Good thing I am about to toss them right at your face!'],
     },
   },
   {
@@ -814,10 +863,13 @@ export const ROSTER: FighterConfig[] = [
     introLines: [
       'Driver station connected—time to test my FRC autonomous routine on you.',
       'Code compiled with zero warnings. Hope your jump timing is ready!',
+      'PID loop tuned to perfection—you are getting swept off the field.',
+      'Autonomous mode enabled. Manual dodging recommended!',
     ],
     rivalIntros: {
       eitan: ['Real engineers deploy FRC autonomous—not Gemini vibecode!', 'Let us see your swerve bot survive a 999ms glitch!'],
       mantsour: ['My autonomous robot is faster than Bilbo!', 'Bilbo has zero code bugs and 100% chonk!'],
+      yohan: ['Your wiring better hold up during my autonomous run, Yohan!', 'My live batteries will fry your roboRIO in two seconds!'],
     },
   },
   {
@@ -846,7 +898,7 @@ export const ROSTER: FighterConfig[] = [
     specialMove: {
       name: 'M16 BARRAGE',
       type: 'M16_BARRAGE',
-      description: 'Quickly assembles an M16 assault rifle, firing nonstop for 3s—each bullet kicks him back with recoil!',
+      description: 'Quickly assembles an M16 assault rifle, firing nonstop for ~2s—each bullet kicks him back with recoil!',
       damage: 5,
       cooldownMs: 13000,
       projectileColor: '#fbbf24',
@@ -856,10 +908,13 @@ export const ROSTER: FighterConfig[] = [
     introLines: [
       'Tomer Tamir CEO reporting in. Give me half a second to assemble this M16.',
       'Hold on—this recoil might launch me backwards, but you are catching every bullet!',
+      'Executive decision: full-auto suppression on aisle one.',
+      'Try holding block if you want—my volley never stops!',
     ],
     rivalIntros: {
       tamir: ['CEO of Tomer Tamir vs the Boyfriend—let us settle the boardroom!', 'Wait until Lian flies over your M16!'],
       toled: ['Nice prototype, Toled, wait till you see my M16 assembly speed.', 'Forget rifles—come grab a beer first, Yoni!'],
+      sagi: ['Your motorcycle cannot outrun an M16 barrage, Sagi!', 'Watch me rev right through your bullets with i-frames!'],
     },
   },
   {
@@ -898,10 +953,13 @@ export const ROSTER: FighterConfig[] = [
     introLines: [
       'Why fight right away? Come grab a cold beer with the Prototype King!',
       'First we clink glasses, then I break out the power screwdriver.',
+      'Fresh out of the workshop—one sip and you are getting drilled.',
+      'Nobody refuses a free beer from Toled. Big mistake!',
     ],
     rivalIntros: {
       yahel: ['You just turned 18—let the Prototype King pour the first beer!', 'My 18+ beer bottle delivers itself straight to your face!'],
       amir: ['Hardware prototypes beat software bugs every day of the week.', 'My FRC autonomous never needs a screwdriver fix!'],
+      pinto: ['Hey! Give me back my screwdriver blueprint, Pinto!', 'Too late—already installed it inside my contractor tent!'],
     },
   },
   {
@@ -940,10 +998,13 @@ export const ROSTER: FighterConfig[] = [
     introLines: [
       'Buckle up! The Steely Dan express has zero brakes before the wall.',
       'Hope you like roller coasters—next stop is face-first into the arena wall!',
+      'Keep your hands inside the cart—this crash is going to hurt.',
+      'All aboard the Steely Dan thrill ride. Tickets are non-refundable!',
     ],
     rivalIntros: {
       mantsour: ['A roller coaster cart beats a fat dog any day!', 'Bilbo has more momentum than your whole theme park!'],
       eilam: ['Steely Dan grooves harder than your guitar!', 'Wait till you catch three wide rock notes to the face!'],
+      sagi: ['Four wheels on steel track beats two wheels on asphalt!', 'Wait until my rear tire spins right on your forehead!'],
     },
   },
   {
@@ -982,10 +1043,13 @@ export const ROSTER: FighterConfig[] = [
     introLines: [
       'Small hitbox, massive kipa shield. Watch out for the flashbang!',
       'Laugh at my height now—you will not see anything for two seconds after this bash!',
+      'Fastest feet in Aviv. Good luck hitting down here!',
+      'Stun first, flashbang second—the classic Micha combo!',
     ],
     rivalIntros: {
       wajchberg: ['Who needs Canadian sun when my kipa shield flashbangs you too?', 'Nobody out-blinds the White Canadian, eh!'],
       asaf: ['You got all that neck and still cannot dodge my kipa bash!', 'Hold on, I am skipping this fight to play Deadlock.'],
+      shahar_shoam: ['Height advantage means nothing when you are stunned and blind!', 'I will still dunk over your kipa shield!'],
     },
   },
   {
@@ -1024,10 +1088,13 @@ export const ROSTER: FighterConfig[] = [
     introLines: [
       'Should I attend university or queue Deadlock? Let RNG decide your fate.',
       'Skipping class either makes me 1.4x stronger or gets you pulled into a punch!',
+      'Lecture starts in five minutes—better finish you fast.',
+      '50% scholar, 50% Deadlock main, 100% your problem!',
     ],
     rivalIntros: {
       eitan: ['Put Gemini away—I am grinding Deadlock mid-match!', 'Enjoy playing Deadlock at 999ms ping, Asaf!'],
       micha: ['Too busy skipping class to look down there, Micha.', 'Look down right now before my kipa shield stuns you!'],
+      yanai: ['At least I skip class to play Deadlock instead of napping!', 'I do not nap—I recharge my roast meter!'],
     },
   },
   {
@@ -1066,10 +1133,13 @@ export const ROSTER: FighterConfig[] = [
     introLines: [
       'Officially 18! Happy birthday to me—and a homing beer bottle for you.',
       'Checked my ID? Good. Now try running from a heat-seeking beer bottle!',
+      'Make a birthday wish—mine is landing this homing bottle clean.',
+      'Eighteen and legally dangerous. Watch the skies!',
     ],
     rivalIntros: {
       toled: ['I am 18 now, Toled—I brought my own homing bottle!', 'Still better to drink it with me before the screwdriver comes out!'],
       eyal: ['Homing beer bottle vs Oreo boomerang—ultimate snack showdown!', 'Nothing beats the King of Oreos on the return trip!'],
+      alon_patt: ['Keep your Oreo mines—my homing bottle flies right over them!', 'Try landing without stepping on a royal mine!'],
     },
   },
   {
@@ -1108,10 +1178,13 @@ export const ROSTER: FighterConfig[] = [
     introLines: [
       'Strategy check: my protest squad is circling the block with extra signs.',
       'Good luck dodging an entire protest drive-by!',
+      'The megaphone is charged and the van is idling outside.',
+      'We have a ten-point strategy, and step one is knocking you out.',
     ],
     rivalIntros: {
       nadav: ['The Leftist vs the Leftist Strategy Lead—let us coordinate!', 'I am filming your whole protest drive-by for the algorithm!'],
       evyatar: ['Your stinky rain cannot stop our protest convoy!', 'Wait until the rain makes your whole squad run away!'],
+      yoni: ['You brought an M16 to a peaceful protest drive-by?!', 'Just standard CEO security protocol!'],
     },
   },
   {
@@ -1140,7 +1213,7 @@ export const ROSTER: FighterConfig[] = [
     specialMove: {
       name: 'MOTO BURNOUT',
       type: 'MOTORCYCLE_BURNOUT',
-      description: 'Invincible mounting & revving a motorcycle, then rips a multi-hit tire burnout into close enemies!',
+      description: 'Invincible mounting & revving a motorcycle, then pins close enemies flat under his spinning rear tire!',
       damage: 7,
       cooldownMs: 12500,
       projectileColor: '#f59e0b',
@@ -1150,10 +1223,13 @@ export const ROSTER: FighterConfig[] = [
     introLines: [
       'Fresh tahini, full tank—ready to smell burnt rubber?',
       'Stay out of range or eat my rear tire!',
+      'Hummus Heir on two wheels—hope you like pavement up close!',
+      'Revving up! If you get caught, my back tire is parking on your head.',
     ],
     rivalIntros: {
       haitin: ['Hummus beats brown banana every day, Cap!', 'Not after I pop Pearl Buff!'],
       eyal: ['Oreo dust has nothing on tire smoke!', 'Wait until my boomerang catches your helmet!'],
+      matan: ['Keep your roller coaster—real speed rides on two wheels!', 'Try beating my coaster when it slams you into the wall!'],
     },
   },
   {
@@ -1192,9 +1268,12 @@ export const ROSTER: FighterConfig[] = [
     introLines: [
       'Step onto my job site and bring a hard hat!',
       'Once this tent goes up, trespassers get the screwdriver!',
+      'Permit approved: I am about to renovate your health bar.',
+      'Free healing inside my tent—free screwdriver if you walk in uninvited!',
     ],
     rivalIntros: {
       toled: ['Borrowed your screwdriver specs, Prototype King!', 'Respect the craftsmanship, Contractor!'],
+      yohan: ['Check the wiring on my site tent, Electronics Lead!', 'Do not step on my 12V trap while pitching it!'],
     },
   },
   {
@@ -1233,9 +1312,12 @@ export const ROSTER: FighterConfig[] = [
     introLines: [
       'Watch your step—those 12V batteries are wired live!',
       'No breaker box can save you from my wiring harness.',
+      'Step on my wire and enjoy two full seconds of high-voltage stun!',
+      'Electronics Lead checked in. Everything on this floor is live.',
     ],
     rivalIntros: {
       amir: ['Programming vs Electronics—let us see whose bot survives!', 'My autonomous routine never touches live wires!'],
+      eitan: ['One loose battery wire and your Gemini laptop shorts out!', 'Good thing I already pushed to the cloud!'],
     },
   },
   {
@@ -1274,9 +1356,12 @@ export const ROSTER: FighterConfig[] = [
     introLines: [
       'Careful where you step—royal Oreo mines are armed.',
       'Twist, lick, dunk… and watch your HP disappear!',
+      'Four cookies on the floor, zero safe spots left for you.',
+      'The Oreo Prince has arrived—watch every single footstep!',
     ],
     rivalIntros: {
       eyal: ['King of Oreos vs The Oreo Prince—the throne is mine!', 'Bring it on, Prince! My giant Oreo boomerangs!'],
+      yanai: ['Step on one of my Oreo mines and you will wake right up!', 'Leave me alone—I am trying to sleep!'],
     },
   },
   {
@@ -1315,7 +1400,13 @@ export const ROSTER: FighterConfig[] = [
     introLines: [
       'Let me sleep five minutes… or get roasted to zero HP.',
       'You woke me up for THIS matchup? Skill issue!',
+      'Zero hours of sleep, infinite trash talk ready to fly.',
+      'Do not interrupt my nap unless you want flying L-ratio boxes!',
     ],
+    rivalIntros: {
+      milstein: ['Doc, I do not need medicine—I just need a pillow!', 'Prescription: one knockout so you can finally sleep!'],
+      alon_patt: ['Stop dropping Oreo mines while I am trying to nap!', 'Wake up, Clone—the floor is a cookie minefield!'],
+    },
   },
   {
     id: 'shahar_shoam',
@@ -1353,9 +1444,12 @@ export const ROSTER: FighterConfig[] = [
     introLines: [
       'Welcome to the paint—good luck hitting anything without my glasses!',
       'Buckets on offense, 70% misses on defense!',
+      'Step into the key and watch every swing turn into an airball.',
+      'Basketball Monster checked in—hope you enjoy seeing MISS pop up!',
     ],
     rivalIntros: {
       shahar: ['There is only room for one Shahar on this court!', 'Then let us see who rules Round 1!'],
+      micha: ['You are going to need a ladder to guard me in the paint!', 'Do not need a ladder when my kipa shield blinds you!'],
     },
   },
 ];

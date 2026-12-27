@@ -26,6 +26,7 @@ export interface CharacterSelectState {
   houseRules: HouseRules;
   muted: boolean;
   touchMoveMode: TouchMoveMode;
+  activeTitle?: string;
   online?: OnlineSelectMeta;
 }
 
@@ -33,6 +34,8 @@ export interface CharacterSelectCallbacks {
   onSelectFighter: (slot: 0 | 1, fighterId: string) => void;
   onSwitchActiveSlot: (slot: 0 | 1) => void;
   onChangeMode: (mode: MatchMode) => void;
+  onOpenCampaign: () => void;
+  onOpenTutorial: () => void;
   onToggleHouseRule: (rule: keyof HouseRules) => void;
   onToggleMute: () => void;
   onOpenControls: () => void;
@@ -178,6 +181,8 @@ export function renderCharacterSelect(
                   <button type="button" id="mode-2p-btn" class="mode-btn ${state.mode === 'LOCAL_2P' ? 'is-active' : ''}">LOCAL 2P</button>
                   <button type="button" id="mode-online-btn" class="mode-btn ${state.mode === 'ONLINE_1V1' ? 'is-active' : ''}">ONLINE 1V1</button>
                 </div>
+                <button type="button" id="open-campaign-btn" class="arcade-btn arcade-btn-campaign">🏆 CAMPAIGN</button>
+                <button type="button" id="open-tutorial-btn" class="arcade-btn arcade-btn-secondary">🎓 PLAY TUTORIAL</button>
                 <button type="button" id="open-quick-add-btn" class="arcade-btn arcade-btn-secondary">+ ADD FIGHTER</button>
               `
           }
@@ -215,6 +220,11 @@ export function renderCharacterSelect(
             <div class="hero-identity">
               <h2 class="fighter-name">${p1.name}</h2>
               <p class="fighter-tagline">${p1.tagline}</p>
+              ${
+                state.activeTitle && (!online || online.role === 'HOST')
+                  ? `<div class="player-title-badge" id="p1-title-badge">★ ${state.activeTitle}</div>`
+                  : ''
+              }
               <div class="palette-dots">
                 <span class="p-dot" style="background:${p1.palette.shirt}" title="Shirt"></span>
                 <span class="p-dot" style="background:${p1.palette.outfit}" title="Pants"></span>
@@ -419,6 +429,8 @@ export function renderCharacterSelect(
   container.querySelector('#mode-cpu-btn')?.addEventListener('click', () => cb.onChangeMode('CPU'));
   container.querySelector('#mode-2p-btn')?.addEventListener('click', () => cb.onChangeMode('LOCAL_2P'));
   container.querySelector('#mode-online-btn')?.addEventListener('click', () => cb.onChangeMode('ONLINE_1V1'));
+  container.querySelector('#open-campaign-btn')?.addEventListener('click', cb.onOpenCampaign);
+  container.querySelector('#open-tutorial-btn')?.addEventListener('click', cb.onOpenTutorial);
   container.querySelector('#move-mode-joystick-btn')?.addEventListener('click', () => cb.onChangeTouchMoveMode('joystick'));
   container.querySelector('#move-mode-dpad-btn')?.addEventListener('click', () => cb.onChangeTouchMoveMode('dpad'));
   container.querySelector('#open-quick-add-btn')?.addEventListener('click', cb.onOpenQuickAdd);

@@ -158,17 +158,36 @@ export class MatchEngine {
     this.stageConfig = getStageConfig(matchConfig.stageId);
     this.mode = matchConfig.mode;
     this.fighters = [new Fighter(0, p1Config), new Fighter(1, p2Config)];
+
+    const mods = matchConfig.campaignModifiers;
+    if (mods?.p1SpeedBonus) {
+      this.fighters[0].campaignSpeedBonus = mods.p1SpeedBonus;
+    }
+    if (mods?.p2HpMult && mods.p2HpMult !== 1) {
+      this.fighters[1].maxHealth = Math.max(
+        10,
+        Math.round(this.fighters[1].maxHealth * mods.p2HpMult)
+      );
+    }
+
     this.ai = new FighterAI(matchConfig.cpuDifficulty);
     this.hazardManager = new StageHazardManager(
       matchConfig.stageId,
-      matchConfig.houseRules.stageHazardsOff
+      matchConfig.houseRules.stageHazardsOff || Boolean(matchConfig.tutorialMode)
     );
     this.sound = sound;
     this.callbacks = callbacks;
 
-    // Initialize Round 1 with two-beat turn-based Pre-Match Intro Dialogue
+    // Initialize Round 1
     this.prepareRoundEntities(1);
-    const lines = resolveRivalIntro(p1Config, p2Config);
+    if (matchConfig.tutorialMode) {
+      this.phase = 'FIGHTING';
+      this.phaseFrames = 0;
+      this.rivalIntro = null;
+      return;
+    }
+
+    const lines = mods?.customIntro ?? resolveRivalIntro(p1Config, p2Config);
     this.phase = 'RIVAL_INTRO';
     this.phaseFrames = 0;
     this.rivalIntro = {
@@ -247,6 +266,29 @@ export class MatchEngine {
       this.config.houseRules.oneHpSuddenDeath,
       this.config.houseRules.infiniteMeter
     );
+
+    const mods = this.config.campaignModifiers;
+    if (mods && !this.config.houseRules.oneHpSuddenDeath) {
+      if (roundNum === 1 && mods.p1StartHpRatio !== undefined && mods.p1StartHpRatio < 1) {
+        this.fighters[0].health = Math.max(
+          20,
+          Math.round(this.fighters[0].maxHealth * Math.max(0.25, Math.min(1, mods.p1StartHpRatio)))
+        );
+      }
+      if (mods.p1StartMeter && !this.config.houseRules.infiniteMeter) {
+        this.fighters[0].specialMeter = Math.min(
+          SPECIAL_METER_MAX,
+          Math.max(this.fighters[0].specialMeter, mods.p1StartMeter)
+        );
+      }
+      if (mods.p2StartMeter && !this.config.houseRules.infiniteMeter) {
+        this.fighters[1].specialMeter = Math.min(
+          SPECIAL_METER_MAX,
+          Math.max(this.fighters[1].specialMeter, mods.p2StartMeter)
+        );
+      }
+    }
+
     this.hazardManager.resetForRound();
     this.dropManager.resetForRound();
     this.ai.reset();
@@ -390,12 +432,33 @@ export class MatchEngine {
     }
 
     // === ACTIVE FIGHTING PHASE ===
-    if (this.timerFrames > 0) {
+    const isTutorial = Boolean(this.config.tutorialMode);
+    if (!isTutorial && this.timerFrames > 0) {
       this.timerFrames--;
     }
 
+    // Boss slight meter edge (e.g. Campaign Finale)
+    const p2MeterMult = this.config.campaignModifiers?.p2MeterRateMult;
+    if (!isTutorial && p2MeterMult && p2MeterMult > 1 && this.phaseFrames % 12 === 0) {
+      this.fighters[1].specialMeter = Math.min(
+        SPECIAL_METER_MAX,
+        this.fighters[1].specialMeter + (p2MeterMult - 1) * 1.6
+      );
+    }
+
+    // Tutorial auto-heal so player & Training Dummy never KO early
+    if (isTutorial) {
+      for (const f of this.fighters) {
+        const floorHp = Math.max(25, Math.round(f.maxHealth * 0.3));
+        if (f.health < floorHp) f.health = floorHp;
+        if (f.health < f.maxHealth && f.state !== 'HITSTUN' && f.state !== 'THROWN' && this.phaseFrames % 6 === 0) {
+          f.health = Math.min(f.maxHealth, f.health + 2);
+        }
+      }
+    }
+
     // Trigger Sudden Death during final 10 seconds!
-    if (!this.suddenDeathActive && this.timerSeconds <= SUDDEN_DEATH_SECONDS) {
+    if (!isTutorial && !this.suddenDeathActive && this.timerSeconds <= SUDDEN_DEATH_SECONDS) {
       this.activateSuddenDeath();
     }
 
@@ -434,7 +497,7 @@ export class MatchEngine {
     const platforms = this.stageConfig.platforms;
 
     const effectiveP2Input =
-      this.mode === 'CPU'
+      this.mode === 'CPU' && !isTutorial
         ? this.ai.computeInput(
             this.fighters[1],
             this.fighters[0],
@@ -828,21 +891,22 @@ export class MatchEngine {
         const opp = this.fighters[caster.playerIndex === 0 ? 1 : 0];
         if (opp.state === 'KO' || opp.invulnerableFrames > 0) return;
         const dist = Math.abs(opp.x - caster.x);
-        if (dist > 128) return;
-        const baseDmg = Math.max(4, Math.round(caster.config.specialMove.damage * caster.specialDamageMultiplier));
+        if (dist > 136) return;
+        const tickDmg = Math.max(2, Math.round(3 * caster.specialDamageMultiplier));
+        const finalDmg = Math.max(6, Math.round(8 * caster.specialDamageMultiplier));
         this.applyDamage(caster, opp, {
-          damage: isFinalHit ? Math.round(baseDmg * 1.4) : baseDmg,
-          knockbackX: caster.facing * (isFinalHit ? 7.6 : 1.4),
-          knockbackY: isFinalHit ? -4.2 : -0.8,
-          hitstunFrames: isFinalHit ? 24 : 10,
-          hitstopFrames: isFinalHit ? 6 : 2,
-          screenShake: isFinalHit ? 8 : 3,
+          damage: isFinalHit ? finalDmg : tickDmg,
+          knockbackX: (isFinalHit ? -caster.facing : caster.facing) * (isFinalHit ? 7.8 : 0),
+          knockbackY: isFinalHit ? -4.6 : 0,
+          hitstunFrames: isFinalHit ? 26 : 12,
+          hitstopFrames: isFinalHit ? 7 : 1,
+          screenShake: isFinalHit ? 9 : 2.5,
           isHeavy: isFinalHit,
           isSpecial: true,
           isMelee: false,
           color: isFinalHit ? '#ef4444' : '#f59e0b',
           hitX: opp.x,
-          hitY: opp.y - 24,
+          hitY: opp.y - 12,
         });
       },
     };
@@ -1744,6 +1808,10 @@ export class MatchEngine {
   }
 
   private triggerKo(defender: Fighter, knockbackX: number, attackerIndex?: 0 | 1): void {
+    if (this.config.tutorialMode) {
+      defender.health = Math.max(25, Math.round(defender.maxHealth * 0.35));
+      return;
+    }
     defender.setState('KO');
     defender.vx = knockbackX;
     defender.vy = -5.8;
@@ -3485,6 +3553,7 @@ export class MatchEngine {
   }
 
   private checkRoundEnd(): void {
+    if (this.config.tutorialMode) return;
     const p1 = this.fighters[0];
     const p2 = this.fighters[1];
 

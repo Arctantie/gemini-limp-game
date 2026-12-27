@@ -26,6 +26,7 @@ export interface StageSelectState {
 
 export interface StageSelectCallbacks {
   onSelectStage: (stageId: StageId) => void;
+  onRandomStage: () => void;
   onConfirmStage: () => void;
   onBack: () => void;
   onToggleMute: () => void;
@@ -193,6 +194,7 @@ export function renderStageSelect(
               </div>
               <div class="stage-footer-actions">
                 <button type="button" id="stage-back-footer-btn" class="arcade-btn arcade-btn-ghost">◀ CHANGE FIGHTERS</button>
+                <button type="button" id="stage-random-btn" class="arcade-btn arcade-btn-secondary">🎲 RANDOM MAP</button>
                 <button type="button" id="stage-confirm-btn" class="arcade-btn arcade-btn-primary start-fight-btn">
                   ${state.mode === 'CPU' ? 'NEXT: CPU DIFFICULTY ▶' : `START FIGHT ON ${activeStage.name} ▶`}
                 </button>
@@ -225,6 +227,7 @@ export function renderStageSelect(
 
   container.querySelector('#stage-back-btn')?.addEventListener('click', cb.onBack);
   container.querySelector('#stage-back-footer-btn')?.addEventListener('click', cb.onBack);
+  container.querySelector('#stage-random-btn')?.addEventListener('click', cb.onRandomStage);
   container.querySelector('#stage-confirm-btn')?.addEventListener('click', cb.onConfirmStage);
 
   container.querySelectorAll<HTMLButtonElement>('button[data-stage-id]').forEach((btn) => {

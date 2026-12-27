@@ -1,4 +1,19 @@
 import { SoundEngine } from '../audio/soundEngine';
+import {
+  CAMPAIGN_CHAPTERS,
+  computeChapterStars,
+  getCampaignChapter,
+  type CampaignChapter,
+} from '../campaign/chapters';
+import {
+  applyRunPerk,
+  getActiveCampaignTitleText,
+  loadCampaignSave,
+  recordChapterVictory,
+  saveCampaignSave,
+  type CampaignSaveData,
+  type ChapterClearOutcome,
+} from '../campaign/campaignStore';
 import { CPU_DIFFICULTY_PRESETS, DEFAULT_CPU_DIFFICULTY } from '../engine/ai';
 import { FixedTimestepLoop } from '../engine/gameLoop';
 import { MatchEngine } from '../engine/match';
@@ -33,6 +48,12 @@ import {
   preloadRosterSprites,
 } from '../rendering/spriteLoader';
 import { getStageConfig, STAGES } from '../stages/stages';
+import {
+  hasSeenTutorialPrompt,
+  markTutorialPromptSeen,
+  TutorialController,
+} from '../tutorial/tutorialController';
+import { renderCampaignHub, renderCampaignPerkScreen } from './campaignScreen';
 import { renderCharacterSelect } from './characterSelect';
 import { openControlsModal } from './controlsModal';
 import { renderCpuDifficultySelect } from './cpuDifficultySelect';
@@ -47,8 +68,22 @@ import {
   TouchControls,
   type TouchMoveMode,
 } from './touchControls';
+import {
+  openFirstTimeTutorialModal,
+  renderTutorialExplainer,
+  TutorialChecklistHud,
+  type TutorialInputHintMode,
+} from './tutorialOverlay';
 
-type AppScreen = 'SELECT' | 'ONLINE_LOBBY' | 'STAGE_SELECT' | 'CPU_DIFFICULTY' | 'MATCH';
+type AppScreen =
+  | 'SELECT'
+  | 'ONLINE_LOBBY'
+  | 'STAGE_SELECT'
+  | 'CPU_DIFFICULTY'
+  | 'CAMPAIGN'
+  | 'CAMPAIGN_PERK'
+  | 'TUTORIAL_EXPLAINER'
+  | 'MATCH';
 
 const CPU_DIFFICULTY_STORAGE_KEY = 'aviv_showdown_cpu_difficulty';
 
@@ -94,6 +129,24 @@ export class AvivShowdownApp {
     oneHpSuddenDeath: false,
     stageHazardsOff: false,
   };
+
+  // Campaign mode state
+  private campaignSave: CampaignSaveData = loadCampaignSave();
+  private campaignSelectedChapter: number = this.campaignSave.unlockedChapter;
+  private campaignSelectedFighterId: string =
+    this.campaignSave.campaignUnlockedCharacters[0] ?? 'haitin';
+  private activeCampaignChapter: CampaignChapter | null = null;
+  private pendingPerkState: {
+    chapter: CampaignChapter;
+    outcome: ChapterClearOutcome;
+    remainingHpRatio: number;
+  } | null = null;
+
+  // Tutorial mode state
+  private isTutorialMatch = false;
+  private tutorialController: TutorialController | null = null;
+  private tutorialHud: TutorialChecklistHud | null = null;
+  private closeFirstTimeTutorialPrompt: (() => void) | null = null;
 
   // Persistent mobile movement style preference ("joystick" | "dpad")
   private touchMoveMode: TouchMoveMode = getSavedTouchMoveMode();
@@ -157,6 +210,24 @@ export class AvivShowdownApp {
 
     this.renderCurrentScreen();
     void this.preloadAllSprites();
+
+    if (!hasSeenTutorialPrompt()) {
+      this.closeFirstTimeTutorialPrompt = openFirstTimeTutorialModal(
+        () => {
+          this.closeFirstTimeTutorialPrompt = null;
+          markTutorialPromptSeen();
+          this.sound.unlock();
+          this.sound.playMenuConfirm();
+          this.openTutorialMode();
+        },
+        () => {
+          this.closeFirstTimeTutorialPrompt = null;
+          markTutorialPromptSeen();
+          this.sound.unlock();
+          this.sound.playMenuBlip();
+        }
+      );
+    }
   }
 
   private get isOnlineConnected(): boolean {
@@ -179,6 +250,8 @@ export class AvivShowdownApp {
       this.renderStageSelectScreen();
     } else if (this.screen === 'CPU_DIFFICULTY') {
       this.renderCpuDifficultyScreen();
+    } else if (this.screen === 'CAMPAIGN') {
+      this.renderCampaignScreen();
     }
   }
 
@@ -622,16 +695,236 @@ export class AvivShowdownApp {
       this.renderOnlineLobbyScreen();
     } else if (this.screen === 'SELECT') {
       this.stopMatch();
+      this.activeCampaignChapter = null;
+      this.isTutorialMatch = false;
       this.renderSelectScreen();
     } else if (this.screen === 'STAGE_SELECT') {
       this.stopMatch();
+      this.activeCampaignChapter = null;
+      this.isTutorialMatch = false;
       this.renderStageSelectScreen();
     } else if (this.screen === 'CPU_DIFFICULTY') {
       this.stopMatch();
       this.renderCpuDifficultyScreen();
+    } else if (this.screen === 'CAMPAIGN') {
+      this.stopMatch();
+      this.isTutorialMatch = false;
+      this.renderCampaignScreen();
+    } else if (this.screen === 'CAMPAIGN_PERK') {
+      this.stopMatch();
+      this.renderCampaignPerk();
+    } else if (this.screen === 'TUTORIAL_EXPLAINER') {
+      this.stopMatch();
+      this.activeCampaignChapter = null;
+      this.renderTutorialExplainerScreen();
     } else {
       void this.launchMatchScreen();
     }
+  }
+
+  private getDefaultTutorialHintMode(): TutorialInputHintMode {
+    const [p1Pad] = this.input.gamepads.getConnectedSlots();
+    if (p1Pad) return 'pad';
+    if (isTouchOrNarrowDevice()) return 'touch';
+    return 'kb';
+  }
+
+  private openTutorialMode(): void {
+    this.closeFirstTimeTutorialPrompt?.();
+    this.closeFirstTimeTutorialPrompt = null;
+    this.activeCampaignChapter = null;
+    this.isTutorialMatch = false;
+    this.screen = 'TUTORIAL_EXPLAINER';
+    this.renderCurrentScreen();
+  }
+
+  private launchTutorialDummyMatch(): void {
+    this.activeCampaignChapter = null;
+    this.isTutorialMatch = true;
+    this.mode = 'CPU';
+    this.stageId = 'nachson_class';
+    this.p1Id = this.roster.find((f) => f.id === this.p1Id)?.id ?? this.roster[0].id;
+    this.p2Id = this.roster.find((f) => f.id !== this.p1Id)?.id ?? this.roster[0].id;
+    this.screen = 'MATCH';
+    this.portraitDismissed = false;
+    this.renderCurrentScreen();
+  }
+
+  private renderTutorialExplainerScreen(): void {
+    this.input.setMatchActive(false);
+    renderTutorialExplainer(
+      this.root,
+      this.getDefaultTutorialHintMode(),
+      () => {
+        this.sound.unlock();
+        this.sound.playMenuConfirm();
+        this.launchTutorialDummyMatch();
+      },
+      () => {
+        this.sound.unlock();
+        this.sound.playMenuBlip();
+        this.isTutorialMatch = false;
+        this.screen = 'SELECT';
+        this.renderCurrentScreen();
+      }
+    );
+  }
+
+  private startCampaignChapter(chapterNumber: number, fighterId: string, useExistingRun: boolean): void {
+    const chapter = getCampaignChapter(chapterNumber);
+    this.campaignSelectedChapter = chapter.chapterNumber;
+    this.campaignSelectedFighterId = fighterId;
+
+    if (!useExistingRun || !this.campaignSave.activeRun || this.campaignSave.activeRun.fighterId !== fighterId) {
+      this.campaignSave.activeRun = {
+        fighterId,
+        currentChapter: chapter.chapterNumber,
+        hpRatio: 1,
+        nextStartMeter: 0,
+        speedBonus: 0,
+        pickedPerks: [],
+      };
+      saveCampaignSave(this.campaignSave);
+    } else {
+      this.campaignSave.activeRun.currentChapter = chapter.chapterNumber;
+      saveCampaignSave(this.campaignSave);
+    }
+
+    this.activeCampaignChapter = chapter;
+    this.isTutorialMatch = false;
+    this.mode = 'CPU';
+    this.p1Id = fighterId;
+    this.p2Id = chapter.opponentId;
+    this.stageId = chapter.stageId;
+    this.cpuDifficulty = chapter.difficulty;
+    this.screen = 'MATCH';
+    this.portraitDismissed = false;
+    this.renderCurrentScreen();
+  }
+
+  private renderCampaignScreen(): void {
+    this.input.setMatchActive(false);
+    this.campaignSave = loadCampaignSave();
+    if (this.campaignSelectedChapter > this.campaignSave.unlockedChapter) {
+      this.campaignSelectedChapter = this.campaignSave.unlockedChapter;
+    }
+    renderCampaignHub(
+      this.root,
+      {
+        roster: this.roster,
+        sprites: this.sprites,
+        save: this.campaignSave,
+        selectedChapter: this.campaignSelectedChapter,
+        selectedFighterId: this.campaignSelectedFighterId,
+        muted: this.sound.isMuted(),
+      },
+      {
+        onBack: () => {
+          this.sound.unlock();
+          this.sound.playMenuBlip();
+          this.activeCampaignChapter = null;
+          this.screen = 'SELECT';
+          this.renderCurrentScreen();
+        },
+        onSelectChapter: (chapterNumber) => {
+          this.sound.unlock();
+          this.sound.playMenuBlip();
+          this.campaignSelectedChapter = chapterNumber;
+          this.renderCampaignScreen();
+        },
+        onSelectFighter: (fighterId) => {
+          this.sound.unlock();
+          this.sound.playMenuBlip();
+          this.campaignSelectedFighterId = fighterId;
+          this.renderCampaignScreen();
+        },
+        onEquipTitle: (titleId) => {
+          this.sound.unlock();
+          this.sound.playMenuBlip();
+          this.campaignSave.activeTitle = titleId;
+          saveCampaignSave(this.campaignSave);
+          this.renderCampaignScreen();
+        },
+        onStartChapter: (chapterNumber, fighterId) => {
+          this.sound.unlock();
+          this.sound.playMenuConfirm();
+          this.startCampaignChapter(chapterNumber, fighterId, false);
+        },
+        onResumeRun: () => {
+          const run = this.campaignSave.activeRun;
+          if (!run) return;
+          this.sound.unlock();
+          this.sound.playMenuConfirm();
+          this.startCampaignChapter(run.currentChapter, run.fighterId, true);
+        },
+        onResetRun: () => {
+          this.sound.unlock();
+          this.sound.playMenuBlip();
+          this.campaignSave.activeRun = null;
+          saveCampaignSave(this.campaignSave);
+          this.renderCampaignScreen();
+        },
+        onToggleMute: () => {
+          this.sound.unlock();
+          this.sound.toggleMute();
+          this.renderCampaignScreen();
+        },
+        onOpenControls: () => this.openControlsPage(),
+      }
+    );
+  }
+
+  private renderCampaignPerk(): void {
+    this.input.setMatchActive(false);
+    const pending = this.pendingPerkState;
+    if (!pending) {
+      this.screen = 'CAMPAIGN';
+      this.renderCurrentScreen();
+      return;
+    }
+    const unlockedOpp = pending.outcome.unlockedOpponentId
+      ? this.roster.find((f) => f.id === pending.outcome.unlockedOpponentId)?.name ?? null
+      : null;
+    const p1 = this.roster.find((f) => f.id === this.p1Id) ?? this.roster[0];
+
+    renderCampaignPerkScreen(
+      this.root,
+      {
+        chapter: pending.chapter,
+        outcome: pending.outcome,
+        unlockedOpponentName: unlockedOpp,
+        playerName: p1.name,
+        remainingHpRatio: this.campaignSave.activeRun?.hpRatio ?? pending.remainingHpRatio,
+        speedBonus: this.campaignSave.activeRun?.speedBonus ?? 0,
+      },
+      {
+        onPickPerk: (perkId) => {
+          this.sound.unlock();
+          this.sound.playMenuConfirm();
+          applyRunPerk(this.campaignSave, perkId);
+          const nextNum = Math.min(CAMPAIGN_CHAPTERS.length, pending.chapter.chapterNumber + 1);
+          const fid = this.campaignSave.activeRun?.fighterId ?? this.campaignSelectedFighterId;
+          this.pendingPerkState = null;
+          this.startCampaignChapter(nextNum, fid, true);
+        },
+        onFinishCampaign: () => {
+          this.sound.unlock();
+          this.sound.playMenuBlip();
+          this.pendingPerkState = null;
+          this.activeCampaignChapter = null;
+          this.screen = 'SELECT';
+          this.renderCurrentScreen();
+        },
+        onReturnHub: () => {
+          this.sound.unlock();
+          this.sound.playMenuBlip();
+          this.pendingPerkState = null;
+          this.activeCampaignChapter = null;
+          this.screen = 'CAMPAIGN';
+          this.renderCurrentScreen();
+        },
+      }
+    );
   }
 
   private renderOnlineLobbyScreen(): void {
@@ -716,6 +1009,7 @@ export class AvivShowdownApp {
         houseRules: { ...this.houseRules },
         muted: this.sound.isMuted(),
         touchMoveMode: this.touchMoveMode,
+        activeTitle: getActiveCampaignTitleText(this.campaignSave),
         online: onlineMeta,
       },
       {
@@ -764,6 +1058,17 @@ export class AvivShowdownApp {
           }
           this.mode = mode;
           this.renderSelectScreen();
+        },
+        onOpenCampaign: () => {
+          this.sound.unlock();
+          this.sound.playMenuConfirm();
+          this.screen = 'CAMPAIGN';
+          this.renderCurrentScreen();
+        },
+        onOpenTutorial: () => {
+          this.sound.unlock();
+          this.sound.playMenuConfirm();
+          this.openTutorialMode();
         },
         onToggleHouseRule: (rule) => {
           if (this.isOnlineGuest) return;
@@ -909,6 +1214,27 @@ export class AvivShowdownApp {
           }
           this.renderStageSelectScreen();
         },
+        onRandomStage: () => {
+          if (this.isOnlineGuest) return;
+          this.sound.unlock();
+          this.sound.playMenuConfirm();
+          const randomStage = STAGES[Math.floor(Math.random() * STAGES.length)] ?? STAGES[0];
+          this.stageId = randomStage.id;
+          if (!this.isOnlineConnected && this.mode === 'CPU') {
+            this.screen = 'CPU_DIFFICULTY';
+            this.renderCurrentScreen();
+            return;
+          }
+          this.screen = 'MATCH';
+          this.portraitDismissed = false;
+          if (this.isOnlineHost) {
+            this.onlineMatchSeq++;
+            this.activeOnlineMatchSeq = this.onlineMatchSeq;
+            this.guestRequestedRematch = false;
+            this.broadcastLobbyState();
+          }
+          this.renderCurrentScreen();
+        },
         onConfirmStage: () => {
           if (this.isOnlineGuest) return;
           this.sound.unlock();
@@ -1042,11 +1368,48 @@ export class AvivShowdownApp {
 
     this.isPaused = false;
 
+    const campChapter = this.activeCampaignChapter;
+    const activeRun = campChapter ? this.campaignSave.activeRun : null;
+    const effectiveHouseRules: HouseRules = this.isTutorialMatch
+      ? {
+          lowGravity: false,
+          hyperSpeed: false,
+          infiniteMeter: false,
+          oneHpSuddenDeath: false,
+          stageHazardsOff: true,
+        }
+      : campChapter
+        ? {
+            lowGravity: Boolean(campChapter.houseRules.lowGravity),
+            hyperSpeed: Boolean(campChapter.houseRules.hyperSpeed),
+            infiniteMeter: Boolean(campChapter.houseRules.infiniteMeter),
+            oneHpSuddenDeath: Boolean(campChapter.houseRules.oneHpSuddenDeath),
+            stageHazardsOff: Boolean(campChapter.houseRules.stageHazardsOff),
+          }
+        : { ...this.houseRules };
+
+    const p1Title = getActiveCampaignTitleText(this.campaignSave);
     const matchConfig: MatchConfig = {
       mode: isOnline ? 'ONLINE_1V1' : this.mode,
       stageId: this.stageId,
-      houseRules: { ...this.houseRules },
-      cpuDifficulty: this.cpuDifficulty,
+      houseRules: effectiveHouseRules,
+      cpuDifficulty: campChapter ? campChapter.difficulty : this.cpuDifficulty,
+      tutorialMode: this.isTutorialMatch || undefined,
+      campaignModifiers: campChapter
+        ? {
+            chapterNumber: campChapter.chapterNumber,
+            p1StartHpRatio: activeRun?.hpRatio ?? 1,
+            p1StartMeter: activeRun?.nextStartMeter ?? 0,
+            p1SpeedBonus: activeRun?.speedBonus ?? 0,
+            p2HpMult: campChapter.bossHpMult,
+            p2StartMeter: campChapter.bossStartMeter,
+            p2MeterRateMult: campChapter.bossMeterRateMult,
+            p1Title,
+            customIntro: campChapter.preFightBanter,
+          }
+        : p1Title
+          ? { p1Title }
+          : undefined,
     };
 
     const modePillText = isOnline
@@ -1500,12 +1863,64 @@ export class AvivShowdownApp {
         if (isHost) {
           pendingSummaryForNet = summary;
         }
+        if (campChapter && this.match && summary.winnerIndex === 0) {
+          const p1f = this.match.fighters[0];
+          const hpRatio = p1f.health / Math.max(1, p1f.maxHealth);
+          const stars = computeChapterStars(
+            summary.roundWins[0],
+            summary.roundWins[1],
+            hpRatio
+          );
+          const outcome = recordChapterVictory(
+            this.campaignSave,
+            campChapter.chapterNumber,
+            campChapter.opponentId,
+            stars,
+            hpRatio
+          );
+          this.pendingPerkState = {
+            chapter: campChapter,
+            outcome,
+            remainingHpRatio: hpRatio,
+          };
+          window.setTimeout(() => {
+            if (this.screen === 'MATCH' && this.activeCampaignChapter === campChapter) {
+              this.screen = 'CAMPAIGN_PERK';
+              this.renderCurrentScreen();
+            }
+          }, 1100);
+          return;
+        }
         showVictoryOverlay(summary);
       },
     });
 
+    if (this.isTutorialMatch) {
+      this.tutorialController = new TutorialController(
+        () => {
+          this.sound.playPickup();
+          this.tutorialHud?.render();
+        },
+        () => {
+          this.sound.playVictory();
+          this.tutorialHud?.render();
+        }
+      );
+      this.tutorialHud = new TutorialChecklistHud(
+        viewport,
+        this.tutorialController,
+        this.getDefaultTutorialHintMode(),
+        () => {
+          this.sound.playMenuBlip();
+          this.isTutorialMatch = false;
+          this.screen = 'SELECT';
+          this.renderCurrentScreen();
+        }
+      );
+    }
+
     this.input.setMatchActive(true);
-    const speedMultiplier = this.houseRules.hyperSpeed ? 1.5 : 1.0;
+    const speedMultiplier = effectiveHouseRules.hyperSpeed ? 1.5 : 1.0;
 
     let netTick = 0;
     let guestInputSeq = 0;
@@ -1582,6 +1997,12 @@ export class AvivShowdownApp {
             pendingSummaryForNet = undefined;
             this.peer?.send({ type: 'STATE_SNAP', snap });
           }
+        } else if (this.isTutorialMatch && this.tutorialController) {
+          // === INTERACTIVE TUTORIAL MODE ===
+          const [p1In] = this.input.pollInputs();
+          const dummyIn = this.tutorialController.computeDummyInput(this.match);
+          this.match.step(p1In, dummyIn);
+          this.tutorialController.observeTick(this.match);
         } else {
           // === LOCAL 1P VS CPU / LOCAL 2P ===
           const [p1In, p2In] = this.input.pollInputs();
@@ -1649,6 +2070,11 @@ export class AvivShowdownApp {
     this.pauseToggleFn = null;
     this.guestMatchOverCallback = null;
     this.hostSoundRecorder = null;
+    if (this.tutorialHud) {
+      this.tutorialHud.destroy();
+      this.tutorialHud = null;
+    }
+    this.tutorialController = null;
     if (this.cleanupMatchKeys) {
       this.cleanupMatchKeys();
       this.cleanupMatchKeys = null;

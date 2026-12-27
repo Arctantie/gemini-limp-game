@@ -1620,19 +1620,52 @@ export function updateSpecialMove(fighter: Fighter, ctx: SpecialMoveContext): bo
       }
 
       if (fighter.motoBurnoutActive) {
-        // Multi-hit tire burnout friction damage (f=28..58), heavy knockback on final hit (f=56)
-        if (f % 3 === 0) {
+        const opp = ctx.getOpponent(fighter);
+        if (opp.state === 'KO') {
+          fighter.motoBurnoutActive = false;
+          opp.motoPinnedFrames = 0;
+          return true;
+        }
+        // Pin enemy horizontally flat directly beneath Sagi's rear motorcycle tire (x - facing*16)
+        const rearTireX = Math.max(STAGE_LEFT + 18, Math.min(STAGE_RIGHT - 18, fighter.x - fighter.facing * 16));
+        if (f < 120) {
+          opp.x = rearTireX;
+          opp.y = GROUND_Y;
+          opp.vx = 0;
+          opp.vy = 0;
+          opp.facing = fighter.facing;
+          opp.motoPinnedFrames = 3;
+          opp.hitstunFrames = Math.max(opp.hitstunFrames, 6);
+          if (opp.state !== 'HITSTUN') opp.setState('HITSTUN');
+        }
+        // Heavy pixel tire smoke & sparks pouring from rear tire on top of enemy's head!
+        if (f % 2 === 0) {
           ctx.spawnParticles(
-            createBurstParticles(fighter.x + fighter.facing * 12, fighter.y - 7, '#cbd5e1', 7, 1.4, 3.8, -0.06, 'dust', '#f59e0b')
+            createBurstParticles(rearTireX, GROUND_Y - 12, '#cbd5e1', 6, 1.4, 4.2, -0.07, 'dust', '#f59e0b')
           );
         }
-        if (f === 30 || f === 37 || f === 44 || f === 51 || f === 56) {
-          const isFinal = f === 56;
+        if (f % 5 === 0) {
+          ctx.spawnParticles(
+            createBurstParticles(rearTireX, GROUND_Y - 10, '#fde047', 4, 1.6, 4.8, 0.08, 'spark', '#ef4444')
+          );
+        }
+        // 2.5x longer burnout (~95 active frames: f=28..123), 8 friction ticks + 1 final launch at f=120
+        const tickFrames = [32, 43, 54, 65, 76, 87, 98, 109, 120];
+        if (tickFrames.includes(f)) {
+          const isFinal = f === 120;
+          if (isFinal) {
+            opp.motoPinnedFrames = 0;
+          }
           ctx.applyMotoBurnoutTick(fighter, isFinal);
           ctx.playSound(isFinal ? 'uppercut' : 'slam');
-          ctx.triggerScreenShake(isFinal ? 8 : 3.5);
+          ctx.triggerScreenShake(isFinal ? 9 : 3.2);
         }
-        return f >= 66;
+        if (f >= 128) {
+          opp.motoPinnedFrames = 0;
+          fighter.motoBurnoutActive = false;
+          return true;
+        }
+        return false;
       }
       return f >= 38;
     }

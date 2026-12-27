@@ -133,6 +133,10 @@ export class Fighter {
   public pintoDrillFrames = 0;
   /** True while Sagi is actively executing the motorcycle burnout against a close enemy */
   public motoBurnoutActive = false;
+  /** Opponent pinned horizontally flat beneath Sagi's rear motorcycle tire during burnout */
+  public motoPinnedFrames = 0;
+  /** Run-only movement speed bonus from Campaign Fast Sneakers perk (+0.10 per stack) */
+  public campaignSpeedBonus = 0;
 
   /** Prevents the same attack swing from landing more than once */
   public attackHasConnected = false;
@@ -216,6 +220,7 @@ export class Fighter {
     this.specialInvulnActive = false;
     this.pintoDrillFrames = 0;
     this.motoBurnoutActive = false;
+    this.motoPinnedFrames = 0;
     this.glitchAnchorX = this.x;
     this.attackHasConnected = false;
     this.specialActionTriggered = false;
@@ -310,6 +315,7 @@ export class Fighter {
     if (this.gorillaModeFrames > 0) speed *= 1.12;
     if (this.glitchFrames > 0) speed *= 0.58;
     if (this.smokeHazeFrames > 0) speed *= 0.74;
+    if (this.campaignSpeedBonus > 0) speed *= 1 + this.campaignSpeedBonus;
     return speed;
   }
 
@@ -617,6 +623,7 @@ export class Fighter {
     if (this.glassesMissFrames > 0) this.glassesMissFrames--;
     if (this.trapStunCooldownFrames > 0) this.trapStunCooldownFrames--;
     if (this.pintoDrillFrames > 0) this.pintoDrillFrames--;
+    if (this.motoPinnedFrames > 0) this.motoPinnedFrames--;
 
     if (this.state === 'BLOCK') {
       this.blockHoldFrames++;
