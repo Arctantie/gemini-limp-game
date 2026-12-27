@@ -6,6 +6,7 @@ import {
   GRAVITY,
   GROUND_FRICTION,
   GROUND_Y,
+  GUARD_MAX,
   JUMP_VELOCITY,
   SPECIAL_METER_MAX,
   SPECIAL_METER_START,
@@ -47,6 +48,11 @@ export class Fighter {
 
   public specialMeter: number = SPECIAL_METER_START;
   public specialCooldownMs = 0;
+
+  // === BLOCK FATIGUE / GUARD METER ===
+  public guardMeter: number = GUARD_MAX;
+  public guardRegenDelay = 0;
+  public guardBrokenFrames = 0;
 
   public hitstunFrames = 0;
   public hitFlashFrames = 0;
@@ -96,6 +102,9 @@ export class Fighter {
     this.displayHealth = this.maxHealth;
     this.specialMeter = SPECIAL_METER_START;
     this.specialCooldownMs = 0;
+    this.guardMeter = GUARD_MAX;
+    this.guardRegenDelay = 0;
+    this.guardBrokenFrames = 0;
     this.hitstunFrames = 0;
     this.hitFlashFrames = 0;
     this.invulnerableFrames = 0;
@@ -112,6 +121,18 @@ export class Fighter {
 
   public get isGrounded(): boolean {
     return this.y >= GROUND_Y - 0.5;
+  }
+
+  public get canBlock(): boolean {
+    return this.guardBrokenFrames <= 0 && this.guardMeter > 0;
+  }
+
+  public get canStartBlock(): boolean {
+    return this.guardBrokenFrames <= 0 && this.guardMeter >= 10;
+  }
+
+  public get isGuardBroken(): boolean {
+    return this.guardBrokenFrames > 0;
   }
 
   public get isSilenced(): boolean {

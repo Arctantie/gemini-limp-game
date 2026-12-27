@@ -23,14 +23,32 @@ export type EffectStyle =
 export interface FighterPalette {
   /** Primary torso / shirt hex color */
   shirt: string;
-  /** Pants / shorts / boots hex color */
+  /** Pants / shorts hex color */
   outfit: string;
-  /** Gloves, headband, belt, and highlight hex color */
+  /** Shoes / sneakers hex color */
+  shoes?: string;
+  /** Gloves, aura, belt, and highlight hex color */
   accent: string;
   /** Optional skin tone hex color for arms & procedural fallback face */
   skin?: string;
   /** Optional hair hex color for procedural fallback face */
   hair?: string;
+}
+
+export interface FaceCrop {
+  /** Normalized horizontal center of the face (0 = left, 0.5 = center, 1 = right) */
+  x: number;
+  /** Normalized vertical center of the face (0 = top, 0.42 = upper-center, 1 = bottom) */
+  y: number;
+  /** Zoom multiplier into the face region (1.0 = full square, >1.0 = tighter crop) */
+  zoom: number;
+}
+
+export interface FighterBuild {
+  /** Body height multiplier (e.g. 0.94 to 1.10) */
+  heightScale: number;
+  /** Body width multiplier (e.g. 0.90 to 1.14) */
+  widthScale: number;
 }
 
 export interface FighterStats {
@@ -63,8 +81,12 @@ export interface FighterConfig {
   id: string;
   name: string;
   tagline: string;
-  /** Path to image under public/characters/ or a base64 data URL (fallback renders if missing) */
+  /** Path to image under public/characters/ or a base64 data URL (fallback logs warning if missing) */
   photoUrl: string;
+  /** Optional face framing crop for centering and zooming onto the friend's face */
+  faceCrop?: FaceCrop;
+  /** Optional body proportions so each friend has a distinct silhouette */
+  build?: FighterBuild;
   palette: FighterPalette;
   stats: FighterStats;
   specialMove: SpecialMoveConfig;

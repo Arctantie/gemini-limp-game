@@ -82,7 +82,7 @@ export function renderCharacterSelect(
           </div>
           <div class="panel-hero">
             <div class="hero-portrait-frame hero-frame-p1">
-              <canvas id="p1-portrait-canvas" width="72" height="72" class="pixel-canvas hero-portrait"></canvas>
+              <canvas id="p1-portrait-canvas" width="64" height="64" class="pixel-canvas hero-portrait"></canvas>
             </div>
             <div class="hero-identity">
               <h2 class="fighter-name">${p1.name}</h2>
@@ -142,7 +142,7 @@ export function renderCharacterSelect(
                       id="roster-card-${fighter.id}"
                     >
                       <div class="card-badges">${badges}</div>
-                      <canvas class="pixel-canvas card-portrait" width="72" height="72" data-portrait-id="${fighter.id}"></canvas>
+                      <canvas class="pixel-canvas card-portrait" width="64" height="64" data-portrait-id="${fighter.id}"></canvas>
                       <div class="card-name">${fighter.name}</div>
                       <div class="card-special-type">${fighter.specialMove.name}</div>
                     </button>
@@ -169,7 +169,7 @@ export function renderCharacterSelect(
           </div>
           <div class="panel-hero">
             <div class="hero-portrait-frame hero-frame-p2">
-              <canvas id="p2-portrait-canvas" width="72" height="72" class="pixel-canvas hero-portrait"></canvas>
+              <canvas id="p2-portrait-canvas" width="64" height="64" class="pixel-canvas hero-portrait"></canvas>
             </div>
             <div class="hero-identity">
               <h2 class="fighter-name">${p2.name}</h2>

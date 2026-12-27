@@ -208,7 +208,7 @@ export class AvivShowdownApp {
               <div class="victory-card">
                 <div class="victory-kicker">MATCH COMPLETE</div>
                 <div class="victory-winner-row">
-                  <canvas id="victory-portrait" width="72" height="72" class="pixel-canvas victory-portrait"></canvas>
+                  <canvas id="victory-portrait" width="64" height="64" class="pixel-canvas victory-portrait"></canvas>
                   <div>
                     <h2 id="victory-headline" class="victory-headline">WINNER!</h2>
                     <p id="victory-sub" class="victory-sub">2 - 0</p>
@@ -329,8 +329,8 @@ export class AvivShowdownApp {
         const vctx = victoryPortrait.getContext('2d');
         if (vctx) {
           vctx.imageSmoothingEnabled = false;
-          vctx.clearRect(0, 0, 72, 72);
-          vctx.drawImage(winAvatar.portraitCanvas, 0, 0, 72, 72);
+          vctx.clearRect(0, 0, 64, 64);
+          vctx.drawImage(winAvatar.portraitCanvas, 0, 0, 64, 64);
         }
         victoryOverlay.classList.remove('is-hidden');
       },

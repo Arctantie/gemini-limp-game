@@ -21,6 +21,14 @@ export const SPECIAL_METER_MAX = 100;
 export const SPECIAL_METER_COST = 100;
 export const SPECIAL_METER_START = 15;
 
+// Block Fatigue & Guard Break mechanic (prevents infinite blocking)
+export const GUARD_MAX = 100;
+export const GUARD_HOLD_DRAIN = 0.48;
+export const GUARD_REGEN_RATE = 0.55;
+export const GUARD_REGEN_DELAY_FRAMES = 24;
+export const GUARD_BREAK_STUN_FRAMES = 105;
+export const GUARD_BREAK_RECOVER_VALUE = 45;
+
 export const ROUNDS_TO_WIN = 2;
 export const ROUND_TIME_SECONDS = 99;
 export const ROUND_INTRO_FRAMES = 96;

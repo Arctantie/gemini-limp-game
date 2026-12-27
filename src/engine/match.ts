@@ -3,6 +3,12 @@ import { rectsOverlap, resolveFighterPushbox } from './combat';
 import {
   FIXED_FPS,
   GROUND_Y,
+  GUARD_BREAK_RECOVER_VALUE,
+  GUARD_BREAK_STUN_FRAMES,
+  GUARD_HOLD_DRAIN,
+  GUARD_MAX,
+  GUARD_REGEN_DELAY_FRAMES,
+  GUARD_REGEN_RATE,
   ROUND_INTRO_FRAMES,
   ROUND_OVER_FRAMES,
   ROUND_TIME_SECONDS,
@@ -268,6 +274,26 @@ export class MatchEngine {
   private tickFighterStatuses(fighter: Fighter): void {
     if (fighter.state === 'KO') return;
 
+    // 0. Block Fatigue & Guard Break recovery
+    if (fighter.guardBrokenFrames > 0) {
+      fighter.guardBrokenFrames--;
+      if (fighter.guardBrokenFrames === 0) {
+        fighter.guardMeter = GUARD_BREAK_RECOVER_VALUE;
+      }
+    } else if (fighter.state === 'BLOCK') {
+      fighter.guardMeter = Math.max(0, fighter.guardMeter - GUARD_HOLD_DRAIN);
+      fighter.guardRegenDelay = GUARD_REGEN_DELAY_FRAMES;
+      if (fighter.guardMeter <= 0) {
+        this.triggerGuardBreak(fighter, -fighter.facing * 2.4);
+      }
+    } else {
+      if (fighter.guardRegenDelay > 0) {
+        fighter.guardRegenDelay--;
+      } else if (fighter.guardMeter < GUARD_MAX) {
+        fighter.guardMeter = Math.min(GUARD_MAX, fighter.guardMeter + GUARD_REGEN_RATE);
+      }
+    }
+
     // 1. Haitin's Brown Banana Power-Up (5s health regen + extra damage + fiery golden aura)
     if (fighter.bananaBuffFrames > 0) {
       fighter.bananaBuffFrames--;
@@ -475,6 +501,51 @@ export class MatchEngine {
     );
   }
 
+  private triggerGuardBreak(defender: Fighter, knockbackX: number): void {
+    defender.guardMeter = 0;
+    defender.guardBrokenFrames = GUARD_BREAK_STUN_FRAMES;
+    defender.hitstunFrames = 54;
+    defender.hitFlashFrames = 10;
+    defender.vx = knockbackX;
+    defender.vy = -2.2;
+    defender.setState('HITSTUN');
+    this.hitStopFrames = Math.max(this.hitStopFrames, 8);
+    this.screenShake = Math.max(this.screenShake, 8);
+    this.sound.playHit(true);
+    this.rings.push({
+      x: defender.x,
+      y: defender.y - 34,
+      radius: 6,
+      maxRadius: 68,
+      color: '#ff4d5a',
+      lineWidth: 4,
+      life: 18,
+      maxLife: 18,
+    });
+    this.rings.push({
+      x: defender.x,
+      y: defender.y - 34,
+      radius: 4,
+      maxRadius: 46,
+      color: '#80edff',
+      lineWidth: 2.5,
+      life: 14,
+      maxLife: 14,
+    });
+    this.particles.push(
+      ...createBurstParticles(defender.x, defender.y - 34, '#80edff', 18, 2.0, 5.8, 0.14, 'spark', '#ff4d5a')
+    );
+    this.floatingTexts.push({
+      x: defender.x,
+      y: defender.y - 70,
+      vy: -0.75,
+      text: 'GUARD BREAK!',
+      color: '#ff4d5a',
+      life: 44,
+      maxLife: 44,
+    });
+  }
+
   private updateFighterFsm(fighter: Fighter, opponent: Fighter, input: InputState): void {
     if (fighter.state === 'KO') return;
 
@@ -562,7 +633,7 @@ export class MatchEngine {
     }
 
     if (fighter.state === 'BLOCK') {
-      if (!input.block || !fighter.isGrounded) {
+      if (!input.block || !fighter.isGrounded || !fighter.canBlock) {
         fighter.setState(fighter.isGrounded ? 'IDLE' : 'JUMP');
       } else {
         fighter.vx *= 0.6;
@@ -607,7 +678,7 @@ export class MatchEngine {
       }
     }
 
-    if (input.block && fighter.isGrounded) {
+    if (input.block && fighter.isGrounded && fighter.canStartBlock) {
       fighter.setState('BLOCK');
       fighter.vx = 0;
       return;
@@ -693,7 +764,10 @@ export class MatchEngine {
 
     if (blocked) {
       const chip = Math.max(1, Math.round(hit.damage * (hit.isSpecial ? 0.35 : 0.25)));
+      const guardDrain = hit.isSpecial ? 36 : hit.isHeavy ? 26 : 14;
       defender.health = Math.max(0, defender.health - chip);
+      defender.guardMeter = Math.max(0, defender.guardMeter - guardDrain);
+      defender.guardRegenDelay = GUARD_REGEN_DELAY_FRAMES;
       defender.vx = hit.knockbackX * 0.45;
       defender.gainMeter(7);
       if (!hit.isSpecial) attacker.gainMeter(4);
@@ -705,21 +779,36 @@ export class MatchEngine {
         y: hit.hitY,
         radius: 4,
         maxRadius: 28,
-        color: '#80edff',
+        color: defender.guardMeter < 30 ? '#ff4d5a' : '#80edff',
         lineWidth: 2.5,
         life: 10,
         maxLife: 10,
       });
-      this.particles.push(...createBurstParticles(hit.hitX, hit.hitY, '#80edff', 12, 1.4, 4.0, 0.05, 'spark'));
-      this.floatingTexts.push({
-        x: hit.hitX,
-        y: hit.hitY - 8,
-        vy: -0.7,
-        text: 'BLOCK',
-        color: '#90e0ef',
-        life: 24,
-        maxLife: 24,
-      });
+      this.particles.push(
+        ...createBurstParticles(
+          hit.hitX,
+          hit.hitY,
+          defender.guardMeter < 30 ? '#ffb703' : '#80edff',
+          12,
+          1.4,
+          4.0,
+          0.05,
+          'spark'
+        )
+      );
+      if (defender.guardMeter <= 0 && defender.health > 0) {
+        this.triggerGuardBreak(defender, hit.knockbackX * 0.8);
+      } else {
+        this.floatingTexts.push({
+          x: hit.hitX,
+          y: hit.hitY - 8,
+          vy: -0.7,
+          text: 'BLOCK',
+          color: '#90e0ef',
+          life: 24,
+          maxLife: 24,
+        });
+      }
     } else {
       defender.health = Math.max(0, defender.health - hit.damage);
       defender.vx = hit.knockbackX;

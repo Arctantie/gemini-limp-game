@@ -1,13 +1,20 @@
-import { FIXED_FPS, ROUNDS_TO_WIN, SPECIAL_METER_COST, SPECIAL_METER_MAX, STAGE_WIDTH } from '../engine/constants';
+import {
+  FIXED_FPS,
+  GUARD_MAX,
+  ROUNDS_TO_WIN,
+  SPECIAL_METER_COST,
+  SPECIAL_METER_MAX,
+  STAGE_WIDTH,
+} from '../engine/constants';
 import type { Fighter } from '../engine/fighter';
 import type { MatchEngine } from '../engine/match';
 import type { PixelatedAvatar } from '../engine/types';
 
 /**
- * Renders the crisp 8-bit arcade HUD directly on the 480x270 canvas:
- * portraits, health bars with trailing damage, full-bar super meters,
- * active status/buff timers, round pips, 99s timer, combo counters,
- * special callout banner, and round announcements.
+ * Renders the crisp arcade HUD directly on the canvas:
+ * digitized portraits, health bars with trailing damage, full-bar super meters,
+ * Block Fatigue guard bars, active status/buff pills, round pips, 99s timer,
+ * combo counters, special callout banner, and round announcements.
  */
 export function renderHud(
   ctx: CanvasRenderingContext2D,
@@ -17,10 +24,10 @@ export function renderHud(
 ): void {
   const [p1, p2] = match.fighters;
 
-  ctx.fillStyle = 'rgba(10, 14, 28, 0.76)';
-  ctx.fillRect(0, 0, STAGE_WIDTH, 49);
+  ctx.fillStyle = 'rgba(10, 14, 28, 0.78)';
+  ctx.fillRect(0, 0, STAGE_WIDTH, 52);
   ctx.fillStyle = '#253252';
-  ctx.fillRect(0, 49, STAGE_WIDTH, 1);
+  ctx.fillRect(0, 52, STAGE_WIDTH, 1);
 
   drawPlayerHud(ctx, p1, avatars[0], match.roundWins[0], false, frameTick);
   drawPlayerHud(ctx, p2, avatars[1], match.roundWins[1], true, frameTick);
@@ -45,18 +52,18 @@ export function renderHud(
 
   ctx.font = '6px "Press Start 2P", monospace';
   ctx.fillStyle = '#cbd5e1';
-  ctx.fillText(`RND ${match.roundNumber}`, STAGE_WIDTH / 2, 42);
+  ctx.fillText(`RND ${match.roundNumber}`, STAGE_WIDTH / 2, 44);
 
   // Active status/buff chips beneath top bar
-  drawStatusPills(ctx, p1, 10, 54, false);
-  drawStatusPills(ctx, p2, STAGE_WIDTH - 10, 54, true);
+  drawStatusPills(ctx, p1, 10, 56, false);
+  drawStatusPills(ctx, p2, STAGE_WIDTH - 10, 56, true);
 
   // Combo counters
   if (p1.comboCount >= 2) {
-    drawComboBadge(ctx, 14, 70, p1.comboCount, '#ffb703', 'left');
+    drawComboBadge(ctx, 14, 72, p1.comboCount, '#ffb703', 'left');
   }
   if (p2.comboCount >= 2) {
-    drawComboBadge(ctx, STAGE_WIDTH - 14, 70, p2.comboCount, '#00e5ff', 'right');
+    drawComboBadge(ctx, STAGE_WIDTH - 14, 72, p2.comboCount, '#00e5ff', 'right');
   }
 
   // Special Move Arcade Callout Banner
@@ -64,7 +71,7 @@ export function renderHud(
     const c = match.callout;
     const progress = 1 - c.framesRemaining / c.totalFrames;
     const slideOffset = progress < 0.14 ? (1 - progress / 0.14) * 60 : 0;
-    const bannerY = 64;
+    const bannerY = 66;
     const bannerW = 264;
     const bannerX = Math.floor(STAGE_WIDTH / 2 - bannerW / 2 + (c.playerIndex === 0 ? -slideOffset : slideOffset));
 
@@ -118,6 +125,13 @@ function drawStatusPills(
   isRight: boolean
 ): void {
   const pills: Array<{ label: string; bg: string; fg: string }> = [];
+  if (fighter.guardBrokenFrames > 0) {
+    pills.push({
+      label: `GUARD BREAK ${(fighter.guardBrokenFrames / FIXED_FPS).toFixed(1)}s`,
+      bg: '#991b1b',
+      fg: '#fecaca',
+    });
+  }
   if (fighter.bananaBuffFrames > 0) {
     pills.push({
       label: `BANANA ${(fighter.bananaBuffFrames / FIXED_FPS).toFixed(1)}s`,
@@ -177,21 +191,23 @@ function drawPlayerHud(
   isRight: boolean,
   frameTick: number
 ): void {
-  const portraitSize = 34;
-  const barW = 160;
-  const barH = 11;
-  const meterH = 6;
+  const portraitSize = 36;
+  const barW = 158;
+  const barH = 10;
+  const meterH = 5;
+  const guardH = 4;
 
   const portraitX = isRight ? STAGE_WIDTH - 6 - portraitSize : 6;
-  const portraitY = 6;
+  const portraitY = 7;
   const barX = isRight ? portraitX - 6 - barW : portraitX + portraitSize + 6;
-  const barY = 17;
+  const barY = 16;
 
-  // Portrait frame
+  // Portrait frame (exact 64x64 digitized portrait scaled cleanly to 36x36 world = 72x72 native px)
   ctx.fillStyle = '#0c1020';
   ctx.fillRect(portraitX - 2, portraitY - 2, portraitSize + 4, portraitSize + 4);
   ctx.fillStyle = isRight ? '#00d9ff' : '#ff4d5a';
   ctx.fillRect(portraitX - 1, portraitY - 1, portraitSize + 2, portraitSize + 2);
+  ctx.imageSmoothingEnabled = false;
   ctx.drawImage(avatar.portraitCanvas, portraitX, portraitY, portraitSize, portraitSize);
 
   // Fighter name
@@ -200,21 +216,21 @@ function drawPlayerHud(
   ctx.textBaseline = 'top';
   ctx.fillStyle = '#0c1020';
   const nameX = isRight ? barX + barW : barX;
-  ctx.fillText(fighter.config.name, nameX + 1, 7);
+  ctx.fillText(fighter.config.name, nameX + 1, 6);
   ctx.fillStyle = '#f8fafc';
-  ctx.fillText(fighter.config.name, nameX, 6);
+  ctx.fillText(fighter.config.name, nameX, 5);
 
   // Round win pips
   for (let i = 0; i < ROUNDS_TO_WIN; i++) {
     const won = i < roundWins;
     const pipX = isRight ? barX + i * 11 : barX + barW - 8 - i * 11;
     ctx.fillStyle = '#0c1020';
-    ctx.fillRect(pipX - 1, 6, 9, 8);
+    ctx.fillRect(pipX - 1, 5, 9, 8);
     ctx.fillStyle = won ? '#ffb703' : '#2c3a57';
-    ctx.fillRect(pipX, 7, 7, 6);
+    ctx.fillRect(pipX, 6, 7, 6);
     if (won) {
       ctx.fillStyle = '#fff3b0';
-      ctx.fillRect(pipX + 1, 8, 2, 2);
+      ctx.fillRect(pipX + 1, 7, 2, 2);
     }
   }
 
@@ -251,15 +267,51 @@ function drawPlayerHud(
     ctx.fillRect(barX + barW - hpFillW, barY, hpFillW, 2);
   }
 
-  // Super / Special Meter (rare 100% bar)
-  const meterY = barY + barH + 4;
+  // Block Fatigue / Guard Shield Meter right below Health
+  const guardY = barY + barH + 2.5;
+  const guardBarW = Math.round(barW * 0.44);
+  const guardX = isRight ? barX + barW - guardBarW : barX;
+  const guardPct = Math.max(0, Math.min(1, fighter.guardMeter / GUARD_MAX));
+  const guardFillW = Math.round(guardBarW * guardPct);
+
   ctx.fillStyle = '#0c1020';
-  ctx.fillRect(barX - 1, meterY - 1, barW + 2, meterH + 2);
+  ctx.fillRect(guardX - 1, guardY - 1, guardBarW + 2, guardH + 2);
   ctx.fillStyle = '#1b2438';
-  ctx.fillRect(barX, meterY, barW, meterH);
+  ctx.fillRect(guardX, guardY, guardBarW, guardH);
+
+  const guardColor = fighter.isGuardBroken
+    ? frameTick % 8 < 4
+      ? '#ff4d5a'
+      : '#7f1d1d'
+    : guardPct > 0.55
+      ? '#67e8f9'
+      : guardPct > 0.25
+        ? '#fbbf24'
+        : '#ff4d5a';
+  ctx.fillStyle = guardColor;
+  if (isRight) {
+    ctx.fillRect(guardX, guardY, fighter.isGuardBroken ? guardBarW : guardFillW, guardH);
+  } else {
+    ctx.fillRect(
+      guardX + guardBarW - (fighter.isGuardBroken ? guardBarW : guardFillW),
+      guardY,
+      fighter.isGuardBroken ? guardBarW : guardFillW,
+      guardH
+    );
+  }
+
+  // Super / Special Meter alongside Guard Bar
+  const superBarW = barW - guardBarW - 4;
+  const superX = isRight ? barX : guardX + guardBarW + 4;
+  const meterY = guardY;
+
+  ctx.fillStyle = '#0c1020';
+  ctx.fillRect(superX - 1, meterY - 1, superBarW + 2, meterH + 1);
+  ctx.fillStyle = '#1b2438';
+  ctx.fillRect(superX, meterY, superBarW, meterH - 1);
 
   const meterPct = Math.max(0, Math.min(1, fighter.specialMeter / SPECIAL_METER_MAX));
-  const meterW = Math.round(barW * meterPct);
+  const meterW = Math.round(superBarW * meterPct);
   const ready = fighter.specialMeter >= SPECIAL_METER_COST && fighter.specialCooldownMs <= 0 && !fighter.isSilenced;
 
   ctx.fillStyle = ready
@@ -268,23 +320,27 @@ function drawPlayerHud(
       : '#fff3b0'
     : '#577399';
   if (isRight) {
-    ctx.fillRect(barX, meterY, meterW, meterH);
+    ctx.fillRect(superX, meterY, meterW, meterH - 1);
   } else {
-    ctx.fillRect(barX + barW - meterW, meterY, meterW, meterH);
+    ctx.fillRect(superX + superBarW - meterW, meterY, meterW, meterH - 1);
   }
 
+  // Micro labels under Guard & Super bars
   ctx.font = '5px "Press Start 2P", monospace';
-  ctx.textAlign = isRight ? 'right' : 'left';
   ctx.textBaseline = 'top';
-  if (ready) {
+  ctx.textAlign = isRight ? 'right' : 'left';
+  if (fighter.isGuardBroken) {
+    ctx.fillStyle = '#ff4d5a';
+    ctx.fillText('SHIELD BROKEN!', nameX, guardY + 7);
+  } else if (ready) {
     ctx.fillStyle = '#ffe680';
-    ctx.fillText(`★ SUPER READY: ${fighter.config.specialMove.name}`, nameX, meterY + 8);
+    ctx.fillText(`★ SUPER: ${fighter.config.specialMove.name}`, nameX, guardY + 7);
   } else if (fighter.specialCooldownMs > 0) {
     ctx.fillStyle = '#94a3b8';
-    ctx.fillText(`RECHARGE ${(fighter.specialCooldownMs / 1000).toFixed(1)}s`, nameX, meterY + 8);
+    ctx.fillText(`GRD ${Math.round(fighter.guardMeter)}% • CD ${(fighter.specialCooldownMs / 1000).toFixed(0)}s`, nameX, guardY + 7);
   } else {
     ctx.fillStyle = '#7c8ea8';
-    ctx.fillText(`SUPER ${Math.floor(fighter.specialMeter)}%`, nameX, meterY + 8);
+    ctx.fillText(`GRD ${Math.round(fighter.guardMeter)}% • SP ${Math.floor(fighter.specialMeter)}%`, nameX, guardY + 7);
   }
 }
 

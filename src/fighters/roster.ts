@@ -4,8 +4,9 @@ import type { FighterConfig, SpecialMoveType } from '../engine/types';
  * ============================================================================
  * AVIV SHOWDOWN — FRIEND ROSTER CONFIGURATION
  * ============================================================================
- * All playable friends and their custom rare special abilities live here!
- * Drop photos into `public/characters/` and reference them via `photoUrl`.
+ * Customize every friend's photo, faceCrop framing, distinct body build,
+ * unique outfit palette (shirt/pants/shoes/accent), stats, and special move
+ * strictly in this file — zero hardcoded fighter logic in the engine.
  * ============================================================================
  */
 
@@ -75,10 +76,13 @@ export const ROSTER: FighterConfig[] = [
     name: 'HAITIN',
     tagline: 'The Captain',
     photoUrl: './characters/haitin.png',
+    faceCrop: { x: 0.51, y: 0.50, zoom: 1.08 },
+    build: { heightScale: 1.08, widthScale: 1.14 },
     palette: {
-      shirt: '#ebe5d8', // Off-white Carhartt pocket tee from photo
-      outfit: '#243a5e',
-      accent: '#d99b26', // Golden captain accent
+      shirt: '#f2ece1', // Cream Carhartt pocket tee
+      outfit: '#1d3557', // Deep navy denim jeans
+      shoes: '#c98a2c', // Tan/gold Captain boots
+      accent: '#ffb703', // Bright golden captain gloves & aura
       skin: '#e8baa0',
       hair: '#3f2c20',
     },
@@ -102,10 +106,13 @@ export const ROSTER: FighterConfig[] = [
     name: 'NADAV',
     tagline: 'The Leftist',
     photoUrl: './characters/nadav.png',
+    faceCrop: { x: 0.50, y: 0.49, zoom: 1.10 },
+    build: { heightScale: 0.95, widthScale: 0.93 },
     palette: {
-      shirt: '#1d2028', // Black tee from photo
-      outfit: '#2f3545',
-      accent: '#e63946', // Bold crimson accent
+      shirt: '#171a22', // Jet black tee from photo
+      outfit: '#374151', // Charcoal joggers
+      shoes: '#e63946', // Bold crimson high-tops
+      accent: '#ff3b4e', // Crimson gloves & viral aura
       skin: '#f0c0ac',
       hair: '#32221a',
     },
@@ -129,10 +136,13 @@ export const ROSTER: FighterConfig[] = [
     name: 'DR. MILSTEIN',
     tagline: 'The Doctor',
     photoUrl: './characters/milstein.png',
+    faceCrop: { x: 0.49, y: 0.48, zoom: 1.08 },
+    build: { heightScale: 1.02, widthScale: 1.01 },
     palette: {
-      shirt: '#635c4b', // Olive-brown polo from photo
-      outfit: '#222a36',
-      accent: '#2ec4b6', // Crisp medical teal accent
+      shirt: '#6b624f', // Olive-brown polo from photo
+      outfit: '#157a77', // Surgical teal doctor scrubs
+      shoes: '#f1f5f9', // Clean white doctor sneakers
+      accent: '#2ec4b6', // Medical teal gloves & Rx aura
       skin: '#e8b39c',
       hair: '#2f2018',
     },
@@ -156,10 +166,13 @@ export const ROSTER: FighterConfig[] = [
     name: 'FILUS',
     tagline: 'The Rizz Master',
     photoUrl: './characters/filus.png',
+    faceCrop: { x: 0.50, y: 0.50, zoom: 1.06 },
+    build: { heightScale: 1.05, widthScale: 0.90 },
     palette: {
-      shirt: '#181b22', // Black tee from photo
-      outfit: '#344768',
-      accent: '#f5b700', // Gold card/watch rizz accent
+      shirt: '#141720', // Fitted black tee from photo
+      outfit: '#294885', // Royal blue tailored jeans
+      shoes: '#f5b700', // Gold rizz sneakers
+      accent: '#ffd166', // Gold card gloves & sparkle aura
       skin: '#e8b698',
       hair: '#241b16',
     },
@@ -183,10 +196,13 @@ export const ROSTER: FighterConfig[] = [
     name: 'EITAN',
     tagline: 'The Creator',
     photoUrl: './characters/eitan.png',
+    faceCrop: { x: 0.50, y: 0.50, zoom: 1.12 },
+    build: { heightScale: 0.98, widthScale: 1.04 },
     palette: {
-      shirt: '#454b56', // Charcoal slate tee from photo
-      outfit: '#232836',
-      accent: '#38bdf8', // Electric Gemini sky-cyan
+      shirt: '#485266', // Charcoal slate tee from photo
+      outfit: '#1e2436', // Dark tech-cargo pants
+      shoes: '#38bdf8', // Electric Gemini cyan sneakers
+      accent: '#38bdf8', // Gemini cyan gloves & code aura
       skin: '#f0cdb8',
       hair: '#3a291f',
     },

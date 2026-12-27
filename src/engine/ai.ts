@@ -46,7 +46,7 @@ export class FighterAI {
 
     // If silenced by Card 21, focus on defense and spacing until it expires
     if (self.isSilenced) {
-      if (dist < 76) {
+      if (dist < 76 && self.canBlock && self.guardMeter >= 26) {
         input.block = true;
       } else {
         if (towardLeft) input.right = true;
@@ -63,7 +63,11 @@ export class FighterAI {
         Math.sign(p.vx) === Math.sign(self.x - p.x)
     );
     if (incomingProjectile && self.isGrounded) {
-      if (Math.abs(incomingProjectile.x - self.x) < 68 && Math.random() < 0.25) {
+      if (
+        (Math.abs(incomingProjectile.x - self.x) < 68 && Math.random() < 0.28) ||
+        !self.canBlock ||
+        self.guardMeter < 26
+      ) {
         input.jump = true;
         input.jumpPressed = true;
         if (towardLeft) input.left = true;
@@ -78,7 +82,7 @@ export class FighterAI {
       opponent.state === 'LIGHT_ATTACK' ||
       opponent.state === 'HEAVY_ATTACK' ||
       opponent.state === 'SPECIAL';
-    if (opponentAttacking && dist < 74 && this.intent === 'DEFEND') {
+    if (opponentAttacking && dist < 74 && this.intent === 'DEFEND' && self.canBlock && self.guardMeter >= 26) {
       input.block = true;
       return input;
     }
@@ -87,7 +91,7 @@ export class FighterAI {
       this.decisionCooldown = 14 + Math.floor(Math.random() * 16);
       const roll = Math.random();
 
-      if (opponentAttacking && dist < 76 && roll < 0.42) {
+      if (opponentAttacking && dist < 76 && roll < 0.42 && self.canBlock && self.guardMeter >= 30) {
         this.intent = 'DEFEND';
       } else if (dist > 110) {
         this.intent = roll < 0.72 ? 'APPROACH' : roll < 0.88 ? 'JUMP_IN' : 'RETREAT';
@@ -116,11 +120,11 @@ export class FighterAI {
         input.jumpPressed = true;
       }
     } else if (this.intent === 'DEFEND') {
-      if (dist < 78) {
+      if (dist < 78 && self.canBlock && self.guardMeter >= 26) {
         input.block = true;
       } else {
-        if (towardLeft) input.left = true;
-        else input.right = true;
+        if (towardLeft) input.right = true;
+        else input.left = true;
       }
     }
 
