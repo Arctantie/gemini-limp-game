@@ -124,6 +124,10 @@ export class MatchEngine {
   public floatingTexts: FloatingText[] = [];
   public callout: CalloutBanner | null = null;
   public superFlash: SuperFlash | null = null;
+  /** Map-wide rainstorm timer for Evyatar's Stinky Rain */
+  public rainFrames = 0;
+  /** Blinding whiteout timer for Wajchberg's Canadian Flashbang */
+  public flashbangFrames = 0;
 
   public readonly stats: [PlayerMatchStats, PlayerMatchStats] = [
     createEmptyPlayerStats(),
@@ -221,6 +225,8 @@ export class MatchEngine {
     this.floatingTexts = [];
     this.callout = null;
     this.superFlash = null;
+    this.rainFrames = 0;
+    this.flashbangFrames = 0;
     this.fighters[0].resetForRound(
       this.config.houseRules.oneHpSuddenDeath,
       this.config.houseRules.infiniteMeter
@@ -740,7 +746,88 @@ export class MatchEngine {
         this.callout = banner;
       },
       playSound: (kind) => this.sound.playSpecial(kind),
+      triggerStinkyRain: (caster) => this.executeStinkyRain(caster),
+      triggerFlashbang: (caster) => this.executeCanadianFlashbang(caster),
     };
+  }
+
+  private executeStinkyRain(caster: Fighter): void {
+    const target = this.fighters[caster.playerIndex === 0 ? 1 : 0];
+    this.rainFrames = 240; // 4.0s map-wide rain!
+    caster.stinkFrames = 240;
+    this.sound.playSpecial('slam');
+    this.screenShake = Math.max(this.screenShake, 7);
+
+    if (target.state === 'KO' || target.invulnerableFrames > 0) return;
+
+    const outcome = this.applyDamage(caster, target, {
+      damage: caster.config.specialMove.damage || 8,
+      knockbackX: caster.facing * 2.4,
+      knockbackY: -1.4,
+      hitstunFrames: 12,
+      hitstopFrames: 5,
+      screenShake: 6,
+      isHeavy: false,
+      isSpecial: true,
+      isMelee: false,
+      color: '#84cc16',
+      hitX: target.x,
+      hitY: target.y - 34,
+    });
+
+    // Unless parried, Evyatar's rain stink hypnotizes the enemy to turn around and run away!
+    if (outcome === 'HIT' && target.health > 0) {
+      target.fleeFrames = 210; // 3.5 seconds forced flee!
+      this.particles.push(...createBurstParticles(target.x, target.y - 40, '#84cc16', 18, 1.4, 4.4, -0.02, 'dust', '#38bdf8'));
+      this.floatingTexts.push({
+        x: target.x,
+        y: target.y - 68,
+        vy: -0.75,
+        text: 'STINKY! RUN AWAY!',
+        color: '#bef264',
+        life: 46,
+        maxLife: 46,
+      });
+    }
+  }
+
+  private executeCanadianFlashbang(caster: Fighter): void {
+    const target = this.fighters[caster.playerIndex === 0 ? 1 : 0];
+    this.flashbangFrames = 210; // 3.5s blinding Canadian whiteout!
+    caster.whiteGlowFrames = 210;
+    this.sound.playParry();
+    this.sound.playSpecial('uppercut');
+    this.screenShake = Math.max(this.screenShake, 9);
+
+    if (target.state === 'KO' || target.invulnerableFrames > 0) return;
+
+    const outcome = this.applyDamage(caster, target, {
+      damage: caster.config.specialMove.damage || 10,
+      knockbackX: caster.facing * 3.5,
+      knockbackY: -2.0,
+      hitstunFrames: 16,
+      hitstopFrames: 6,
+      screenShake: 8,
+      isHeavy: true,
+      isSpecial: true,
+      isMelee: false,
+      color: '#ffffff',
+      hitX: target.x,
+      hitY: target.y - 34,
+    });
+
+    if (outcome === 'HIT' && target.health > 0) {
+      target.blindFrames = 210; // 3.5s blinded!
+      this.floatingTexts.push({
+        x: target.x,
+        y: target.y - 68,
+        vy: -0.75,
+        text: 'FLASHBANGED!',
+        color: '#ffffff',
+        life: 46,
+        maxLife: 46,
+      });
+    }
   }
 
   private tickFighterStatuses(fighter: Fighter): void {
@@ -1005,6 +1092,36 @@ export class MatchEngine {
         fighter.setState('IDLE');
       }
     }
+
+    // 7. Evyatar's Stinky Rain smell & enemy hypnosis flee
+    if (fighter.stinkFrames > 0) {
+      fighter.stinkFrames--;
+      if (fighter.stinkFrames % 8 === 0) {
+        this.particles.push({
+          x: fighter.x + (Math.random() - 0.5) * 24,
+          y: fighter.y - 24 - Math.random() * 28,
+          vx: (Math.random() - 0.5) * 0.5,
+          vy: -0.9 - Math.random() * 0.5,
+          size: 3.5,
+          color: '#84cc16',
+          life: 18,
+          maxLife: 18,
+          gravity: -0.02,
+          shape: 'dust',
+        });
+      }
+    }
+    if (fighter.fleeFrames > 0) {
+      fighter.fleeFrames--;
+    }
+
+    // 8. Wajchberg's Canadian Flashbang blindness & pure-white glow
+    if (fighter.blindFrames > 0) {
+      fighter.blindFrames--;
+    }
+    if (fighter.whiteGlowFrames > 0) {
+      fighter.whiteGlowFrames--;
+    }
   }
 
   private triggerKo(defender: Fighter, knockbackX: number, attackerIndex?: 0 | 1): void {
@@ -1203,6 +1320,20 @@ export class MatchEngine {
       fighter.vx *= 0.65;
       if (fighter.state !== 'HITSTUN') {
         fighter.setState('HITSTUN');
+      }
+      return;
+    }
+
+    // Hypnotized to turn around and sprint AWAY from Evyatar during Stinky Rain!
+    if (fighter.isFleeing && fighter.state !== 'HITSTUN' && fighter.state !== 'THROWN') {
+      const awayDir: 1 | -1 = fighter.x >= opponent.x ? 1 : -1;
+      fighter.facing = awayDir;
+      fighter.vx = awayDir * fighter.moveSpeed * 1.12;
+      if (fighter.isGrounded) {
+        if (fighter.state !== 'WALK') fighter.setState('WALK');
+        if (fighter.animTick % 10 === 0) {
+          this.spawnDust(fighter.x - awayDir * 6, GROUND_Y, 2);
+        }
       }
       return;
     }
@@ -1764,11 +1895,133 @@ export class MatchEngine {
   }
 
   private updateProjectiles(): void {
+    const newlySpawned: Projectile[] = [];
+
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const p = this.projectiles[i];
+
+      // === SPECIALIZED BEHAVIORS ===
+      if (p.hitCooldown && p.hitCooldown > 0) {
+        p.hitCooldown--;
+      }
+
+      if (p.behavior === 'plane') {
+        // Lian's Russian plane flies across the top of the battlefield dropping 5 bombs across the map!
+        p.x += p.vx;
+        p.lifeFrames--;
+        if (p.dropCooldown !== undefined) {
+          p.dropCooldown--;
+          if (p.dropCooldown <= 0 && p.x >= STAGE_LEFT + 22 && p.x <= STAGE_RIGHT - 22) {
+            p.dropCooldown = 14;
+            newlySpawned.push({
+              id: this.projectileCounter++,
+              ownerIndex: p.ownerIndex,
+              x: p.x,
+              y: p.y + 12,
+              vx: p.facing * 0.45,
+              vy: 1.4,
+              width: 18,
+              height: 18,
+              damage: p.damage,
+              knockbackX: 4.4,
+              knockbackY: -3.2,
+              color: '#ef4444',
+              effectStyle: 'bomb',
+              behavior: 'bomb',
+              lifeFrames: 80,
+              maxLifeFrames: 80,
+              facing: p.facing,
+              isSpecial: true,
+            });
+            this.sound.playLightAttack();
+          }
+        }
+        if (p.lifeFrames <= 0 || p.x < STAGE_LEFT - 70 || p.x > STAGE_RIGHT + 70) {
+          this.projectiles.splice(i, 1);
+        }
+        continue;
+      }
+
+      if (p.behavior === 'bomb') {
+        p.vy += 0.28;
+      } else if (p.behavior === 'boomerang') {
+        // Eyal's Giant Oreo decelerates, reverses, and boomerangs back toward Eyal!
+        p.vx -= p.facing * 0.145;
+        if (!p.turnaroundDone && Math.sign(p.vx) !== p.facing && Math.abs(p.vx) > 0.3) {
+          p.turnaroundDone = true;
+          p.hitCooldown = 0; // Allow hitting a second time on the return trip!
+          this.floatingTexts.push({
+            x: p.x,
+            y: p.y - 22,
+            vy: -0.7,
+            text: 'OREO RETURN!',
+            color: '#ffffff',
+            life: 28,
+            maxLife: 28,
+          });
+        }
+      } else if (p.behavior === 'frc_bot') {
+        // Amir's FRC Autonomous swerve bot zips back and forth across the arena floor!
+        if (
+          (p.vx > 0 && p.x >= STAGE_RIGHT - 16) ||
+          (p.vx < 0 && p.x <= STAGE_LEFT + 16)
+        ) {
+          if ((p.bouncesRemaining ?? 0) > 0) {
+            p.bouncesRemaining = (p.bouncesRemaining ?? 0) - 1;
+            p.vx = -p.vx;
+            p.facing = p.vx >= 0 ? 1 : -1;
+            p.hitCooldown = 0; // Fresh sweep!
+            this.sound.playDash();
+            this.particles.push(
+              ...createBurstParticles(p.x, GROUND_Y - 12, '#38bdf8', 12, 1.4, 4.2, 0.08, 'spark', '#f59e0b')
+            );
+          }
+        }
+      }
+
       p.x += p.vx;
       p.y += p.vy;
       p.lifeFrames--;
+
+      // Floor bomb detonation across the battlefield!
+      if (p.behavior === 'bomb' && p.y >= GROUND_Y - 6) {
+        const target = this.fighters[p.ownerIndex === 0 ? 1 : 0];
+        const owner = this.fighters[p.ownerIndex];
+        const blastRect = { x: p.x - 24, y: GROUND_Y - 34, w: 48, h: 34 };
+        this.sound.playSpecial('slam');
+        this.screenShake = Math.max(this.screenShake, 5);
+        this.rings.push({
+          x: p.x,
+          y: GROUND_Y - 6,
+          radius: 6,
+          maxRadius: 46,
+          color: '#f97316',
+          lineWidth: 3.5,
+          life: 14,
+          maxLife: 14,
+        });
+        this.particles.push(
+          ...createBurstParticles(p.x, GROUND_Y - 8, '#ef4444', 18, 1.6, 5.2, 0.14, 'spark', '#fde047')
+        );
+        if (target.state !== 'KO' && target.invulnerableFrames <= 0 && rectsOverlap(blastRect, target.getHurtbox())) {
+          this.applyDamage(owner, target, {
+            damage: p.damage,
+            knockbackX: (target.x >= p.x ? 1 : -1) * p.knockbackX,
+            knockbackY: p.knockbackY,
+            hitstunFrames: 18,
+            hitstopFrames: 5,
+            screenShake: 7,
+            isHeavy: true,
+            isSpecial: true,
+            isMelee: false,
+            color: '#ef4444',
+            hitX: p.x,
+            hitY: GROUND_Y - 18,
+          });
+        }
+        this.projectiles.splice(i, 1);
+        continue;
+      }
 
       if (p.lifeFrames % 2 === 0) {
         if (p.effectStyle === 'medicine') {
@@ -1839,7 +2092,6 @@ export class MatchEngine {
             text: p.lifeFrames % 8 === 0 ? '♪' : '♫',
           });
         } else if (p.effectStyle === 'bilbo') {
-          // Fat Bilbo kicks up dust puffs as he stampedes across the floor!
           this.particles.push({
             x: p.x - p.facing * 18,
             y: GROUND_Y - 3,
@@ -1850,6 +2102,45 @@ export class MatchEngine {
             life: 16,
             maxLife: 16,
             gravity: 0.06,
+            shape: 'dust',
+          });
+        } else if (p.effectStyle === 'oreo') {
+          this.particles.push({
+            x: p.x,
+            y: p.y + (Math.random() - 0.5) * 14,
+            vx: -p.vx * 0.12,
+            vy: (Math.random() - 0.5) * 0.8,
+            size: 3,
+            color: p.lifeFrames % 4 === 0 ? '#ffffff' : '#1e293b',
+            life: 14,
+            maxLife: 14,
+            gravity: 0.02,
+            shape: 'star',
+          });
+        } else if (p.effectStyle === 'frc_bot') {
+          this.particles.push({
+            x: p.x - p.facing * 16,
+            y: GROUND_Y - 4,
+            vx: -p.vx * 0.25,
+            vy: -0.8 - Math.random() * 0.6,
+            size: 3,
+            color: p.lifeFrames % 4 === 0 ? '#38bdf8' : '#f97316',
+            life: 12,
+            maxLife: 12,
+            gravity: 0.05,
+            shape: 'spark',
+          });
+        } else if (p.effectStyle === 'bomb') {
+          this.particles.push({
+            x: p.x,
+            y: p.y - 8,
+            vx: (Math.random() - 0.5) * 0.6,
+            vy: -0.8,
+            size: 3,
+            color: p.lifeFrames % 4 === 0 ? '#ef4444' : '#94a3b8',
+            life: 14,
+            maxLife: 14,
+            gravity: -0.02,
             shape: 'dust',
           });
         } else {
@@ -1872,11 +2163,28 @@ export class MatchEngine {
       const owner = this.fighters[p.ownerIndex];
       const projRect = { x: p.x - p.width / 2, y: p.y - p.height / 2, w: p.width, h: p.height };
 
+      // Boomerang caught cleanly by Eyal on its return trip!
+      if (
+        p.behavior === 'boomerang' &&
+        p.turnaroundDone &&
+        Math.abs(p.x - owner.x) < 18 &&
+        Math.abs(p.y - (owner.y - 32)) < 36
+      ) {
+        this.projectiles.splice(i, 1);
+        continue;
+      }
+
       // Dash i-frames (invulnerableFrames > 0) allow passing cleanly straight through projectiles!
-      if (target.state !== 'KO' && target.invulnerableFrames <= 0 && rectsOverlap(projRect, target.getHurtbox())) {
+      if (
+        (!p.hitCooldown || p.hitCooldown <= 0) &&
+        target.state !== 'KO' &&
+        target.invulnerableFrames <= 0 &&
+        rectsOverlap(projRect, target.getHurtbox())
+      ) {
+        const hitDir = Math.sign(p.vx) || p.facing;
         const outcome = this.applyDamage(owner, target, {
           damage: p.damage,
-          knockbackX: p.facing * p.knockbackX,
+          knockbackX: hitDir * p.knockbackX,
           knockbackY: p.knockbackY,
           hitstunFrames: 20,
           hitstopFrames: 7,
@@ -1971,13 +2279,22 @@ export class MatchEngine {
           }
         }
 
-        this.projectiles.splice(i, 1);
-        continue;
+        // Boomerang Oreo and FRC Autonomous robot persist across passes unless parried!
+        if ((p.behavior === 'boomerang' || p.behavior === 'frc_bot') && outcome !== 'PARRY') {
+          p.hitCooldown = 22;
+        } else {
+          this.projectiles.splice(i, 1);
+          continue;
+        }
       }
 
-      if (p.lifeFrames <= 0 || p.x < STAGE_LEFT - 55 || p.x > STAGE_RIGHT + 55) {
+      if (p.lifeFrames <= 0 || p.x < STAGE_LEFT - 60 || p.x > STAGE_RIGHT + 60) {
         this.projectiles.splice(i, 1);
       }
+    }
+
+    if (newlySpawned.length > 0) {
+      this.projectiles.push(...newlySpawned);
     }
   }
 
@@ -2021,6 +2338,9 @@ export class MatchEngine {
   }
 
   private updateEffects(): void {
+    if (this.rainFrames > 0) this.rainFrames--;
+    if (this.flashbangFrames > 0) this.flashbangFrames--;
+
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const pt = this.particles[i];
       pt.x += pt.vx;

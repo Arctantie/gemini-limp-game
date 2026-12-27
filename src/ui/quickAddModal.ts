@@ -32,6 +32,11 @@ const ARCHETYPE_EFFECT_STYLE: Record<SpecialMoveType, EffectStyle> = {
   GORILLA_MODE: 'gorilla',
   GUITAR_NOTES: 'guitar',
   BILBO_CHARGE: 'bilbo',
+  LIAN_AIRSTRIKE: 'airstrike',
+  OREO_BOOMERANG: 'oreo',
+  STINKY_RAIN: 'rain',
+  CANADIAN_FLASHBANG: 'flashbang',
+  FRC_AUTONOMOUS: 'frc_bot',
 };
 
 /**

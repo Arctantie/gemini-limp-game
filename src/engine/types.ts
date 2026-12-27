@@ -11,7 +11,12 @@ export type SpecialMoveType =
   | 'EPILEPSY_FREEZE'
   | 'GORILLA_MODE'
   | 'GUITAR_NOTES'
-  | 'BILBO_CHARGE';
+  | 'BILBO_CHARGE'
+  | 'LIAN_AIRSTRIKE'
+  | 'OREO_BOOMERANG'
+  | 'STINKY_RAIN'
+  | 'CANADIAN_FLASHBANG'
+  | 'FRC_AUTONOMOUS';
 
 export type EffectStyle =
   | 'fire'
@@ -26,7 +31,13 @@ export type EffectStyle =
   | 'epilepsy'
   | 'gorilla'
   | 'guitar'
-  | 'bilbo';
+  | 'bilbo'
+  | 'airstrike'
+  | 'bomb'
+  | 'oreo'
+  | 'rain'
+  | 'flashbang'
+  | 'frc_bot';
 
 export interface FighterPalette {
   /** Primary torso / shirt hex color */
@@ -238,6 +249,16 @@ export interface Projectile {
   maxLifeFrames: number;
   facing: 1 | -1;
   isSpecial?: boolean;
+  /** Optional specialized motion behavior for multi-pass/falling/flying special entities */
+  behavior?: 'plane' | 'bomb' | 'boomerang' | 'frc_bot';
+  /** Remaining wall bounces for FRC autonomous robot sweeps */
+  bouncesRemaining?: number;
+  /** Temporary immunity frames between hits on multi-pass projectiles (Oreo / FRC robot) */
+  hitCooldown?: number;
+  /** Bomb drop interval timer for Lian's Russian plane */
+  dropCooldown?: number;
+  /** Tracks whether Oreo boomerang has already reversed direction */
+  turnaroundDone?: boolean;
   statusEffect?: {
     kind: StatusEffectKind;
     durationFrames: number;

@@ -405,6 +405,27 @@ function drawStatusPills(
       fg: '#f5d0fe',
     });
   }
+  if (fighter.fleeFrames > 0) {
+    pills.push({
+      label: `RUN AWAY ${(fighter.fleeFrames / FIXED_FPS).toFixed(1)}s`,
+      bg: '#3f6212',
+      fg: '#d9f99d',
+    });
+  }
+  if (fighter.blindFrames > 0) {
+    pills.push({
+      label: `BLINDED ${(fighter.blindFrames / FIXED_FPS).toFixed(1)}s`,
+      bg: '#e2e8f0',
+      fg: '#0f172a',
+    });
+  }
+  if (fighter.stinkFrames > 0) {
+    pills.push({
+      label: `STINKY ${(fighter.stinkFrames / FIXED_FPS).toFixed(1)}s`,
+      bg: '#365314',
+      fg: '#bef264',
+    });
+  }
   if (fighter.poisonFrames > 0) {
     pills.push({
       label: `RX DOT ${(fighter.poisonFrames / FIXED_FPS).toFixed(1)}s`,

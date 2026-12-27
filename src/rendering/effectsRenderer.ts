@@ -352,6 +352,181 @@ export function renderProjectiles(
       continue;
     }
 
+    if (p.effectStyle === 'airstrike') {
+      // LIAN'S RUSSIAN PLANE sweeping across the top of the battlefield!
+      ctx.save();
+      const bob = Math.sin(frameTick * 0.25) * 2;
+      ctx.translate(px, py + bob);
+      ctx.scale(p.facing, 1);
+
+      // Exhaust contrail
+      ctx.fillStyle = 'rgba(226, 232, 240, 0.55)';
+      ctx.fillRect(-46, -2, 22, 4);
+      ctx.fillRect(-58, -1, 14, 2);
+
+      // Tail fin with Russian white-blue-red tricolor stripe
+      ctx.fillStyle = '#0e111b';
+      ctx.fillRect(-25, -14, 12, 13);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(-24, -13, 10, 3.5);
+      ctx.fillStyle = '#2563eb';
+      ctx.fillRect(-24, -9.5, 10, 3.5);
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(-24, -6, 10, 3.5);
+
+      // Olive-slate bomber fuselage
+      ctx.fillStyle = '#0e111b';
+      ctx.fillRect(-24, -6, 48, 13);
+      ctx.fillStyle = '#4b5563';
+      ctx.fillRect(-23, -5, 46, 11);
+      ctx.fillStyle = '#6b7280';
+      ctx.fillRect(-21, -4, 42, 4);
+
+      // Canopy cockpit with Lian waving inside!
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(2, -10, 12, 6);
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(4, -9, 4, 2);
+      ctx.fillStyle = '#f5d0be';
+      ctx.fillRect(7, -8, 4, 4);
+
+      // Red Star emblem on side of fuselage
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(-8, -3, 6, 6);
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(-6, -1, 2, 2);
+
+      // Wing & bomb bay
+      ctx.fillStyle = '#374151';
+      ctx.fillRect(-10, 5, 22, 4);
+
+      // Red nose cone + spinning propeller blur
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(21, -4, 5, 9);
+      ctx.fillStyle = frameTick % 2 === 0 ? '#e2e8f0' : '#94a3b8';
+      ctx.fillRect(26, -11, 2.5, 22);
+
+      ctx.restore();
+      continue;
+    }
+
+    if (p.effectStyle === 'bomb') {
+      // Falling pixel bomb dropped from Lian's plane!
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.fillStyle = '#0e111b';
+      ctx.fillRect(-6, -8, 12, 16);
+      ctx.fillStyle = '#1f2937';
+      ctx.fillRect(-5, -6, 10, 12);
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(-4, 4, 8, 4);
+      ctx.fillRect(-6, -9, 12, 3);
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(-2, -3, 4, 4);
+      ctx.restore();
+      continue;
+    }
+
+    if (p.effectStyle === 'oreo') {
+      // EYAL'S GIANT SPINNING OREO BOOMERANG!
+      ctx.save();
+      const glow = ctx.createRadialGradient(px, py, 3, px, py, 24);
+      glow.addColorStop(0, 'rgba(255, 255, 255, 0.72)');
+      glow.addColorStop(1, 'rgba(56, 189, 248, 0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(px - 24, py - 24, 48, 48);
+
+      ctx.translate(px, py);
+      ctx.rotate(frameTick * 0.34 * p.facing);
+
+      // Outer dark chocolate wafer cookie
+      ctx.fillStyle = '#090b10';
+      ctx.beginPath();
+      ctx.arc(0, 0, 14, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Bright white Oreo cream ring peeking around edge
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, 11.5, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Inner dark chocolate wafer face + embossed pixel dots
+      ctx.fillStyle = '#1e1b24';
+      ctx.beginPath();
+      ctx.arc(0, 0, 9.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#475569';
+      for (let i = 0; i < 8; i++) {
+        const a = (Math.PI * 2 * i) / 8;
+        ctx.fillRect(Math.cos(a) * 6.5 - 1, Math.sin(a) * 6.5 - 1, 2, 2);
+      }
+      // White Oreo center badge
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(-5, -2, 10, 4);
+      ctx.fillStyle = '#090b10';
+      ctx.fillRect(-3.5, -1, 7, 2);
+
+      ctx.restore();
+      continue;
+    }
+
+    if (p.effectStyle === 'frc_bot') {
+      // AMIR'S FRC AUTONOMOUS SWERVE-DRIVE ROBOT!
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.scale(p.facing, 1);
+
+      // Floor shadow
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.44)';
+      ctx.fillRect(-20, 11, 40, 3.5);
+
+      // Aluminum superstructure mast & green Limelight vision camera
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillRect(-8, -16, 4, 16);
+      ctx.fillRect(4, -14, 4, 14);
+      ctx.fillRect(-9, -17, 18, 4);
+      ctx.fillStyle = '#22c55e';
+      ctx.fillRect(4, -16, 6, 3);
+      // Flashing orange FRC Robot Signal Light (RSL!)
+      ctx.fillStyle = frameTick % 8 < 4 ? '#f97316' : '#fde047';
+      ctx.fillRect(-10, -21, 5, 5);
+
+      // Spinning front intake roller
+      ctx.fillStyle = '#0e111b';
+      ctx.fillRect(14, -6, 8, 12);
+      ctx.fillStyle = frameTick % 4 < 2 ? '#38bdf8' : '#facc15';
+      ctx.fillRect(15, -5, 6, 10);
+
+      // Red/Blue FRC Bumpers wrapping chassis + team text
+      const bumperColor = p.ownerIndex === 0 ? '#dc2626' : '#2563eb';
+      ctx.fillStyle = '#0e111b';
+      ctx.fillRect(-20, -2, 38, 13);
+      ctx.fillStyle = bumperColor;
+      ctx.fillRect(-19, -1, 36, 11);
+      ctx.save();
+      ctx.scale(p.facing, 1);
+      ctx.font = 'bold 5.5px "Press Start 2P", monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText('FRC', p.facing === 1 ? -1 : 1, 5);
+      ctx.restore();
+
+      // Swerve drive wheels spinning beneath bumpers
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(-15, 10, 8, 4);
+      ctx.fillRect(5, 10, 8, 4);
+      ctx.fillStyle = frameTick % 4 < 2 ? '#94a3b8' : '#38bdf8';
+      ctx.fillRect(-13, 11, 4, 2);
+      ctx.fillRect(7, 11, 4, 2);
+
+      ctx.restore();
+      continue;
+    }
+
     // Classic glowing energy fireball comet
     ctx.save();
     const glow = ctx.createRadialGradient(px, py, 2, px, py, 20);
@@ -470,6 +645,91 @@ export function renderFloatingTexts(ctx: CanvasRenderingContext2D, texts: Floati
     ctx.fillText(ft.text, ft.x + 1, ft.y + 1);
     ctx.fillStyle = ft.color;
     ctx.fillText(ft.text, ft.x, ft.y);
+  }
+  ctx.restore();
+}
+
+/**
+ * Renders Evyatar's map-wide rainstorm with gloomy sky clouds, diagonal pixel raindrops,
+ * and ground splashes across the entire battlefield.
+ */
+export function renderRainOverlay(
+  ctx: CanvasRenderingContext2D,
+  rainFrames: number,
+  frameTick: number
+): void {
+  if (rainFrames <= 0) return;
+  const alpha = Math.min(1, rainFrames / 30);
+  ctx.save();
+  ctx.globalAlpha = alpha;
+
+  // Subtle cool stormy tint
+  ctx.fillStyle = 'rgba(15, 34, 62, 0.24)';
+  ctx.fillRect(0, 52, STAGE_WIDTH, STAGE_HEIGHT - 52);
+
+  // Dark stormy clouds along upper arena
+  ctx.fillStyle = 'rgba(30, 41, 59, 0.72)';
+  for (let cx = -10; cx < STAGE_WIDTH + 40; cx += 56) {
+    const shift = ((frameTick * 0.45 + cx) % (STAGE_WIDTH + 60)) - 30;
+    ctx.fillRect(shift, 52, 48, 12);
+    ctx.fillRect(shift + 8, 62, 34, 6);
+  }
+
+  // Diagonal falling 8-bit raindrops across the entire arena
+  ctx.strokeStyle = 'rgba(125, 211, 252, 0.78)';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  for (let i = 0; i < 42; i++) {
+    const rx = (i * 37 + frameTick * 5) % (STAGE_WIDTH + 40) - 20;
+    const ry = 54 + ((i * 53 + frameTick * 11) % 182);
+    ctx.moveTo(rx, ry);
+    ctx.lineTo(rx - 4, ry + 11);
+  }
+  ctx.stroke();
+
+  // Floor splash pips
+  ctx.fillStyle = 'rgba(186, 230, 253, 0.75)';
+  for (let i = 0; i < 12; i++) {
+    const sx = (i * 43 + frameTick * 7) % STAGE_WIDTH;
+    ctx.fillRect(sx, 230, 3, 2);
+  }
+  ctx.restore();
+}
+
+/**
+ * Renders Wajchberg's Canadian Flashbang blinding pure-whiteout over the arena
+ * (peaking bright white for ~1.5s then smoothly fading out over ~2.0s, zero strobing).
+ */
+export function renderFlashbangOverlay(
+  ctx: CanvasRenderingContext2D,
+  flashbangFrames: number
+): void {
+  if (flashbangFrames <= 0) return;
+  // Total duration = 210 frames (3.5s): solid blinding white for first 95 frames, smooth fade over last 115 frames
+  const alpha = flashbangFrames > 115 ? 0.97 : Math.max(0, (flashbangFrames / 115) * 0.97);
+  ctx.save();
+  ctx.fillStyle = `rgba(255, 255, 255, ${alpha.toFixed(3)})`;
+  ctx.fillRect(0, 52, STAGE_WIDTH, STAGE_HEIGHT - 52);
+
+  // Subtle translucent Canadian Maple Leaf silhouette + playful label
+  if (alpha > 0.25) {
+    ctx.globalAlpha = Math.min(0.65, alpha * 0.55);
+    const cx = STAGE_WIDTH / 2;
+    const cy = 148;
+    ctx.fillStyle = '#dc2626';
+    // Stylized pixel Canadian maple leaf
+    ctx.fillRect(cx - 3, cy + 12, 6, 14);
+    ctx.fillRect(cx - 16, cy - 2, 32, 14);
+    ctx.fillRect(cx - 22, cy - 6, 12, 10);
+    ctx.fillRect(cx + 10, cy - 6, 12, 10);
+    ctx.fillRect(cx - 8, cy - 18, 16, 18);
+    ctx.fillRect(cx - 3, cy - 24, 6, 8);
+
+    ctx.font = 'bold 10px "Press Start 2P", monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#991b1b';
+    ctx.fillText('CANADIAN FLASHBANG!', cx, cy + 40);
   }
   ctx.restore();
 }

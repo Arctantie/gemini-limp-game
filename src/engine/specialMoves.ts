@@ -26,6 +26,8 @@ export interface SpecialMoveContext {
   triggerScreenShake: (amount: number) => void;
   showCallout: (banner: CalloutBanner) => void;
   playSound: (sound: 'special' | 'slam' | 'dash' | 'projectile' | 'uppercut') => void;
+  triggerStinkyRain: (caster: Fighter) => void;
+  triggerFlashbang: (caster: Fighter) => void;
 }
 
 export function createBurstParticles(
@@ -78,6 +80,11 @@ function createThemedSuperBurst(fighter: Fighter, ctx: SpecialMoveContext): void
     gorilla: '#facc15',
     guitar: '#fde047',
     bilbo: '#fb923c',
+    airstrike: '#fbbf24',
+    oreo: '#38bdf8',
+    rain: '#38bdf8',
+    flashbang: '#ef4444',
+    frc_bot: '#f59e0b',
   };
   ctx.triggerSuperFlash({
     x: cx,
@@ -121,7 +128,7 @@ function createThemedSuperBurst(fighter: Fighter, ctx: SpecialMoveContext): void
   } else if (sp.type === 'CARD_21_SILENCE') {
     ctx.spawnParticles(createBurstParticles(cx, cy, '#ffd166', 18, 1.8, 5.4, 0.04, 'star', '#ff85b3'));
     ctx.spawnParticles(createBurstParticles(cx, cy, '#fffdf0', 10, 2.0, 4.6, 0.06, 'card', '#f5b700'));
-  } else if (sp.type === 'VIBECODE_GLITCH') {
+  } else if (sp.type === 'VIBECODE_GLITCH' || sp.type === 'FRC_AUTONOMOUS') {
     const codeBurst: Particle[] = [];
     for (let i = 0; i < 20; i++) {
       const a = (Math.PI * 2 * i) / 20;
@@ -132,7 +139,7 @@ function createThemedSuperBurst(fighter: Fighter, ctx: SpecialMoveContext): void
         vx: Math.cos(a) * spd,
         vy: Math.sin(a) * spd - 0.6,
         size: 3,
-        color: i % 3 === 0 ? '#4ade80' : i % 3 === 1 ? '#38bdf8' : '#c084fc',
+        color: i % 3 === 0 ? '#4ade80' : i % 3 === 1 ? '#38bdf8' : '#f59e0b',
         life: 24 + Math.floor(Math.random() * 14),
         maxLife: 38,
         gravity: 0.02,
@@ -151,6 +158,14 @@ function createThemedSuperBurst(fighter: Fighter, ctx: SpecialMoveContext): void
     ctx.spawnParticles(createBurstParticles(cx, cy, '#fb923c', 18, 1.5, 4.8, -0.02, 'note', '#fde047'));
   } else if (sp.type === 'BILBO_CHARGE') {
     ctx.spawnParticles(createBurstParticles(cx, cy, '#fbbf24', 20, 1.6, 5.0, 0.08, 'star', '#ffffff'));
+  } else if (sp.type === 'LIAN_AIRSTRIKE') {
+    ctx.spawnParticles(createBurstParticles(cx, cy, '#ef4444', 22, 1.8, 5.6, 0.04, 'star', '#fbbf24'));
+  } else if (sp.type === 'OREO_BOOMERANG') {
+    ctx.spawnParticles(createBurstParticles(cx, cy, '#ffffff', 20, 1.6, 5.2, 0.05, 'star', '#1e293b'));
+  } else if (sp.type === 'STINKY_RAIN') {
+    ctx.spawnParticles(createBurstParticles(cx, cy, '#84cc16', 22, 1.4, 4.6, -0.04, 'dust', '#38bdf8'));
+  } else if (sp.type === 'CANADIAN_FLASHBANG') {
+    ctx.spawnParticles(createBurstParticles(cx, cy, '#ffffff', 30, 2.4, 6.8, 0.01, 'star', '#ef4444'));
   } else {
     ctx.spawnParticles(createBurstParticles(cx, cy, sp.projectileColor, 20, 1.8, 5.2, 0.04, 'spark'));
   }
@@ -187,19 +202,24 @@ export function activateSpecialMove(
   switch (sp.type) {
     case 'BANANA_BUFF':
     case 'GORILLA_MODE':
+    case 'CANADIAN_FLASHBANG':
+    case 'STINKY_RAIN':
       fighter.vx = 0;
       fighter.invulnerableFrames = 26;
       break;
     case 'PHONE_VIDEO':
     case 'GUITAR_NOTES':
     case 'BILBO_CHARGE':
+    case 'LIAN_AIRSTRIKE':
+    case 'FRC_AUTONOMOUS':
       fighter.vx = 0;
-      fighter.invulnerableFrames = 12;
+      fighter.invulnerableFrames = 14;
       break;
     case 'MEDICINE_DOT':
     case 'CARD_21_SILENCE':
     case 'VIBECODE_GLITCH':
     case 'EPILEPSY_FREEZE':
+    case 'OREO_BOOMERANG':
       fighter.vx = -fighter.facing * 0.5;
       break;
     case 'PROJECTILE':
@@ -766,6 +786,194 @@ export function updateSpecialMove(fighter: Fighter, ctx: SpecialMoveContext): bo
         ctx.spawnParticles(createBurstParticles(spawnX, GROUND_Y - 10, '#e2e8f0', 18, 1.5, 4.6, 0.14, 'dust', '#fbbf24'));
       }
       return f >= 28;
+    }
+
+    case 'LIAN_AIRSTRIKE': {
+      // Tamir calls his girlfriend Lian — a Russian plane sweeps across the sky dropping bombs across the entire map!
+      if (f === 6) {
+        ctx.spawnFloatingText({
+          x: fighter.x,
+          y: fighter.y - 68,
+          vy: -0.7,
+          text: 'CALLING LIAN! ♥',
+          color: '#ff6b9d',
+          life: 40,
+          maxLife: 40,
+        });
+      }
+      if (f === 14 && !fighter.specialActionTriggered) {
+        fighter.specialActionTriggered = true;
+        const startX = fighter.facing === 1 ? STAGE_LEFT - 32 : STAGE_RIGHT + 32;
+        ctx.spawnProjectile({
+          id: ctx.nextProjectileId(),
+          ownerIndex: fighter.playerIndex,
+          x: startX,
+          y: 78,
+          vx: fighter.facing * 5.4,
+          vy: 0,
+          width: 48,
+          height: 22,
+          damage: sp.damage,
+          knockbackX: 4.5,
+          knockbackY: -3.2,
+          color: '#ef4444',
+          effectStyle: 'airstrike',
+          behavior: 'plane',
+          dropCooldown: 10,
+          lifeFrames: 110,
+          maxLifeFrames: 110,
+          facing: fighter.facing,
+          isSpecial: true,
+        });
+        ctx.playSound('dash');
+        ctx.triggerScreenShake(6);
+      }
+      return f >= 30;
+    }
+
+    case 'OREO_BOOMERANG': {
+      // Eyal hurls a giant spinning Oreo that flies forward, slows down, and boomerangs straight back!
+      if (f === 10 && !fighter.specialActionTriggered) {
+        fighter.specialActionTriggered = true;
+        ctx.spawnProjectile({
+          id: ctx.nextProjectileId(),
+          ownerIndex: fighter.playerIndex,
+          x: fighter.x + fighter.facing * 22,
+          y: fighter.y - 34,
+          vx: fighter.facing * 8.4,
+          vy: 0,
+          width: 28,
+          height: 28,
+          damage: sp.damage,
+          knockbackX: 4.5,
+          knockbackY: -2.0,
+          color: '#f8fafc',
+          effectStyle: 'oreo',
+          behavior: 'boomerang',
+          hitCooldown: 0,
+          turnaroundDone: false,
+          lifeFrames: 136,
+          maxLifeFrames: 136,
+          facing: fighter.facing,
+          isSpecial: true,
+        });
+        ctx.playSound('projectile');
+        ctx.triggerScreenShake(5);
+        ctx.spawnRing({
+          x: fighter.x + fighter.facing * 22,
+          y: fighter.y - 34,
+          radius: 5,
+          maxRadius: 48,
+          color: '#ffffff',
+          lineWidth: 3,
+          life: 14,
+          maxLife: 14,
+        });
+        ctx.spawnParticles(createBurstParticles(fighter.x + fighter.facing * 22, fighter.y - 34, '#ffffff', 16, 1.4, 4.6, 0.04, 'star', '#1e293b'));
+      }
+      return f >= 26;
+    }
+
+    case 'STINKY_RAIN': {
+      // Evyatar summons rain across the entire map, smells awful, and hypnotizes the enemy to turn around and flee!
+      if (f === 8) {
+        ctx.spawnRing({
+          x: fighter.x,
+          y: fighter.y - 34,
+          radius: 6,
+          maxRadius: 68,
+          color: '#84cc16',
+          lineWidth: 3,
+          life: 18,
+          maxLife: 18,
+        });
+      }
+      if (f === 16 && !fighter.specialActionTriggered) {
+        fighter.specialActionTriggered = true;
+        ctx.triggerStinkyRain(fighter);
+      }
+      return f >= 32;
+    }
+
+    case 'CANADIAN_FLASHBANG': {
+      // Wajchberg becomes blindingly pure white and flashbangs the opponent's vision for 3.5 seconds!
+      if (f === 6 || f === 12) {
+        ctx.spawnRing({
+          x: fighter.x,
+          y: fighter.y - 36,
+          radius: 8,
+          maxRadius: 92,
+          color: '#ffffff',
+          lineWidth: 4,
+          life: 14,
+          maxLife: 14,
+        });
+      }
+      if (f === 16 && !fighter.specialActionTriggered) {
+        fighter.specialActionTriggered = true;
+        ctx.triggerFlashbang(fighter);
+      }
+      return f >= 32;
+    }
+
+    case 'FRC_AUTONOMOUS': {
+      // Amir quickly programs an FRC autonomous routine and deploys a swerve bot that zips across the floor 3 times!
+      if (f % 3 === 0 && f < 16) {
+        const glyphs: Particle[] = [];
+        for (let i = 0; i < 3; i++) {
+          glyphs.push({
+            x: fighter.x + fighter.facing * 12 + (Math.random() - 0.5) * 14,
+            y: fighter.y - 36 + (Math.random() - 0.5) * 14,
+            vx: fighter.facing * (0.8 + Math.random() * 1.4),
+            vy: -1.1 - Math.random() * 1.2,
+            size: 3,
+            color: i % 2 === 0 ? '#38bdf8' : '#f59e0b',
+            life: 18,
+            maxLife: 18,
+            gravity: -0.02,
+            shape: 'code',
+            text: CODE_TOKENS[(f + i) % CODE_TOKENS.length],
+          });
+        }
+        ctx.spawnParticles(glyphs);
+      }
+      if (f === 16 && !fighter.specialActionTriggered) {
+        fighter.specialActionTriggered = true;
+        ctx.spawnProjectile({
+          id: ctx.nextProjectileId(),
+          ownerIndex: fighter.playerIndex,
+          x: fighter.x + fighter.facing * 24,
+          y: GROUND_Y - 14,
+          vx: fighter.facing * 6.4,
+          vy: 0,
+          width: 38,
+          height: 26,
+          damage: sp.damage,
+          knockbackX: 5.4,
+          knockbackY: -3.6,
+          color: '#38bdf8',
+          effectStyle: 'frc_bot',
+          behavior: 'frc_bot',
+          bouncesRemaining: 2, // Zips across the field 3 times!
+          hitCooldown: 0,
+          lifeFrames: 215,
+          maxLifeFrames: 215,
+          facing: fighter.facing,
+          isSpecial: true,
+        });
+        ctx.playSound('dash');
+        ctx.triggerScreenShake(7);
+        ctx.spawnFloatingText({
+          x: fighter.x,
+          y: fighter.y - 68,
+          vy: -0.75,
+          text: 'AUTO DEPLOYED!',
+          color: '#38bdf8',
+          life: 40,
+          maxLife: 40,
+        });
+      }
+      return f >= 32;
     }
 
     case 'PROJECTILE': {

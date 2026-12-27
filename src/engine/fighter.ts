@@ -87,6 +87,14 @@ export class Fighter {
   public freezeFrames = 0;
   /** Shaked's Gorilla Mode remaining frames (5.5s = 330 frames: 1.5x dmg + pierces shields!) */
   public gorillaModeFrames = 0;
+  /** Evyatar's Stinky Rain hypnosis: enemy involuntarily turns around and runs away! */
+  public fleeFrames = 0;
+  /** Evyatar's own smelly aura timer during rain */
+  public stinkFrames = 0;
+  /** Wajchberg's Flashbang blind timer on opponent */
+  public blindFrames = 0;
+  /** Wajchberg's blinding pure-white glow timer */
+  public whiteGlowFrames = 0;
 
   /** Prevents the same attack swing from landing more than once */
   public attackHasConnected = false;
@@ -139,6 +147,10 @@ export class Fighter {
     this.speedBoostFrames = 0;
     this.freezeFrames = 0;
     this.gorillaModeFrames = 0;
+    this.fleeFrames = 0;
+    this.stinkFrames = 0;
+    this.blindFrames = 0;
+    this.whiteGlowFrames = 0;
     this.glitchAnchorX = this.x;
     this.attackHasConnected = false;
     this.specialActionTriggered = false;
@@ -178,6 +190,22 @@ export class Fighter {
     return this.freezeFrames > 0;
   }
 
+  public get isFleeing(): boolean {
+    return this.fleeFrames > 0;
+  }
+
+  public get isStinky(): boolean {
+    return this.stinkFrames > 0;
+  }
+
+  public get isBlinded(): boolean {
+    return this.blindFrames > 0;
+  }
+
+  public get hasWhiteGlow(): boolean {
+    return this.whiteGlowFrames > 0;
+  }
+
   public get hasBananaBuff(): boolean {
     return this.bananaBuffFrames > 0;
   }
@@ -209,6 +237,7 @@ export class Fighter {
     return (
       !this.isSilenced &&
       !this.isFrozen &&
+      !this.isFleeing &&
       this.specialMeter >= meterCost &&
       this.specialCooldownMs <= 0 &&
       (this.state === 'IDLE' || this.state === 'WALK' || this.state === 'JUMP')
@@ -218,6 +247,7 @@ export class Fighter {
   public canDash(): boolean {
     return (
       !this.isFrozen &&
+      !this.isFleeing &&
       this.dashCooldownFrames <= 0 &&
       (this.state === 'IDLE' || this.state === 'WALK' || this.state === 'JUMP' || this.state === 'BLOCK')
     );

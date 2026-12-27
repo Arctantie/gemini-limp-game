@@ -444,8 +444,8 @@ select {
 
 .roster-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+  gap: 8px;
 }
 
 .roster-card-wrap {
@@ -457,11 +457,11 @@ select {
   cursor: pointer;
   background: #0e172a;
   border: 2px solid var(--border-pixel);
-  padding: 8px 6px 10px;
+  padding: 6px 4px 7px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   color: #ffffff;
   transition: transform 0.08s ease, border-color 0.12s ease;
 }
@@ -486,7 +486,7 @@ select {
 }
 
 .card-badges {
-  min-height: 14px;
+  min-height: 12px;
   display: flex;
   gap: 4px;
 }
@@ -506,21 +506,21 @@ select {
 }
 
 .card-portrait {
-  width: 76px;
-  height: 76px;
+  width: 62px;
+  height: 62px;
   border: 2px solid #2b3f66;
   background: #09101f;
 }
 
 .card-name {
-  font-size: 9px;
+  font-size: 8px;
   color: #ffffff;
   text-align: center;
 }
 
 .card-special-type {
   font-family: var(--font-body);
-  font-size: 14px;
+  font-size: 13px;
   color: var(--gold-light);
   text-align: center;
   line-height: 1;

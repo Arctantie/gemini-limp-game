@@ -178,6 +178,37 @@ export function renderFighter(
     ctx.restore();
   }
 
+  // === WAJCHBERG'S BLINDING PURE-WHITE CANADIAN GLOW ===
+  if (fighter.hasWhiteGlow) {
+    ctx.save();
+    const glow = ctx.createRadialGradient(0, -38, 6, 0, -38, 54);
+    glow.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
+    glow.addColorStop(0.55, 'rgba(255, 255, 255, 0.55)');
+    glow.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(-56, -94, 112, 108);
+    ctx.restore();
+  }
+
+  // === EVYATAR'S STINKY RAIN GREEN SMELL WAVES ===
+  if (fighter.isStinky) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(132, 204, 22, 0.85)';
+    ctx.lineWidth = 2;
+    for (let i = -1; i <= 1; i++) {
+      const bx = i * 11;
+      ctx.beginPath();
+      for (let sy = 0; sy < 34; sy += 6) {
+        const wx = bx + Math.sin(animTick * 0.22 + sy * 0.35 + i) * 3.5;
+        const wy = -26 - sy - ((animTick * 0.6) % 10);
+        if (sy === 0) ctx.moveTo(wx, wy);
+        else ctx.lineTo(wx, wy);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   // === BEHIND-BODY SPECIAL HOLOGRAMS ===
   if (state === 'SPECIAL') {
     renderBehindSpecialAura(ctx, config.specialMove.type, config.specialMove.projectileColor, stateFrame, animTick);
@@ -203,8 +234,8 @@ export function renderFighter(
   // Branch cleanly between "fullbody" PNG mode and "head" PNG + 8-bit body mode
   const topOfHeadLocalY =
     config.spriteMode === 'fullbody'
-      ? renderFullBodyMode(ctx, fighter, sprites, isFlashing, hScale, accent)
-      : renderHeadBodyMode(ctx, fighter, sprites, isFlashing, hScale, wScale);
+      ? renderFullBodyMode(ctx, fighter, sprites, isFlashing || fighter.hasWhiteGlow, hScale, accent)
+      : renderHeadBodyMode(ctx, fighter, sprites, isFlashing || fighter.hasWhiteGlow, hScale, wScale);
 
   // === EXTRAVAGANT SPECIAL MOVE PROPS ===
   if (state === 'SPECIAL') {
@@ -214,6 +245,32 @@ export function renderFighter(
   ctx.restore();
 
   const topOfHeadY = ry + topOfHeadLocalY;
+
+  // === HYPNOTIZED FLEE (EVYATAR'S STINKY RAIN) ===
+  if (fighter.isFleeing) {
+    ctx.save();
+    ctx.strokeStyle = '#a3e635';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(rx, topOfHeadY - 6, 7 + Math.sin(animTick * 0.25) * 1.5, animTick * 0.2, animTick * 0.2 + Math.PI * 1.5);
+    ctx.stroke();
+    ctx.font = 'bold 5.5px "Press Start 2P", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#0e111b';
+    ctx.fillText('EW! RUN!', rx + 1, topOfHeadY - 15);
+    ctx.fillStyle = '#bef264';
+    ctx.fillText('EW! RUN!', rx, topOfHeadY - 16);
+    ctx.restore();
+  } else if (fighter.isBlinded) {
+    ctx.save();
+    ctx.font = 'bold 5.5px "Press Start 2P", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#0e111b';
+    ctx.fillText('BLINDED!', rx + 1, topOfHeadY - 11);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText('BLINDED!', rx, topOfHeadY - 12);
+    ctx.restore();
+  }
 
   // === FROZEN (EPILEPSY ATTACK) ELECTRIC STATIC RING & OVERHEAD BADGE ===
   if (fighter.isFrozen) {
@@ -1173,6 +1230,74 @@ function renderSpecialProp(
     ctx.arc(19, -44, wR, -0.7, 0.7);
     ctx.stroke();
     ctx.restore();
+  } else if (type === 'LIAN_AIRSTRIKE' && stateFrame < 24) {
+    // Tamir holding phone to ear calling Lian with floating pink heart!
+    ctx.save();
+    ctx.fillStyle = '#0e111b';
+    ctx.fillRect(10, -54, 8, 13);
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillRect(11, -53, 6, 11);
+    const heartY = -66 - (stateFrame % 10) * 0.6;
+    ctx.fillStyle = '#ff4d8d';
+    ctx.fillRect(15, heartY, 5, 5);
+    ctx.fillRect(20, heartY, 5, 5);
+    ctx.fillRect(16, heartY + 4, 8, 4);
+    ctx.fillRect(18, heartY + 7, 4, 3);
+    ctx.restore();
+  } else if (type === 'OREO_BOOMERANG' && stateFrame < 12) {
+    // Eyal holding the oversized Oreo right before hurling it
+    ctx.save();
+    ctx.fillStyle = '#090b10';
+    ctx.beginPath();
+    ctx.arc(16, -38, 10, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(16, -38, 8, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  } else if (type === 'STINKY_RAIN') {
+    // Evyatar conjuring a dark raincloud & wavy green stink fumes
+    ctx.save();
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(-18, -88, 36, 10);
+    ctx.fillRect(-12, -94, 24, 7);
+    ctx.fillStyle = '#38bdf8';
+    for (let i = -12; i <= 12; i += 6) {
+      ctx.fillRect(i, -76 + ((animTick * 2 + Math.abs(i)) % 12), 2, 5);
+    }
+    ctx.restore();
+  } else if (type === 'CANADIAN_FLASHBANG') {
+    // Wajchberg radiating blinding pure white Canadian radiance!
+    ctx.save();
+    const pillarW = stateFrame >= 16 ? 70 : 28 + stateFrame * 2.4;
+    const grad = ctx.createLinearGradient(0, 0, 0, -165);
+    grad.addColorStop(0, 'rgba(255, 255, 255, 0.92)');
+    grad.addColorStop(0.65, 'rgba(255, 255, 255, 0.45)');
+    grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(-pillarW / 2, -165, pillarW, 165);
+    ctx.restore();
+  } else if (type === 'FRC_AUTONOMOUS') {
+    // Amir typing rapidly on his FRC Driver Station laptop!
+    const lx = 9;
+    const ly = -41;
+    ctx.fillStyle = '#0e111b';
+    ctx.fillRect(lx - 1, ly + 8, 19, 5);
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(lx, ly + 9, 17, 3);
+    ctx.fillStyle = '#0e111b';
+    ctx.fillRect(lx + 9, ly - 7, 13, 17);
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(lx + 10, ly - 6, 11, 15);
+    // FRC telemetry bars on screen
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillRect(lx + 11, ly - 4, 8, 2);
+    ctx.fillStyle = '#22c55e';
+    ctx.fillRect(lx + 11, ly, 6, 2);
+    ctx.fillStyle = '#f97316';
+    ctx.fillRect(lx + 11, ly + 4, 9, 2);
   }
 }
 
