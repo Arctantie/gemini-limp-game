@@ -149,7 +149,6 @@ export class TouchControls {
     const grabRow = document.createElement('div');
     grabRow.className = 'touch-grab-row';
     this.grabButton = this.createButton('grab', '⚡', 'GRAB', 'touch-btn touch-btn-grab');
-    this.grabButton.classList.add('is-hidden');
     grabRow.appendChild(this.grabButton);
 
     const arcGrid = document.createElement('div');
@@ -197,8 +196,9 @@ export class TouchControls {
     this.applyMoveModeVisibility();
   }
 
-  public setGrabAvailable(available: boolean): void {
-    this.grabButton.classList.toggle('is-hidden', !available);
+  /** Highlights the always-visible Grab button subtly when the opponent is within close throw range. */
+  public setGrabAvailable(inRange: boolean): void {
+    this.grabButton.classList.toggle('is-in-range', inRange);
   }
 
   public reset(): void {

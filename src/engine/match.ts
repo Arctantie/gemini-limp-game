@@ -1099,7 +1099,7 @@ export class MatchEngine {
       }
     }
 
-    // 6. Shahar Mizrahi's Epilepsy Attack Freeze (4.0s complete immobilization!)
+    // 6. Shahar Mizrahi's Epilepsy Attack Freeze (capped at 2.0s complete immobilization!)
     if (fighter.freezeFrames > 0) {
       fighter.freezeFrames--;
       if (fighter.freezeFrames % 6 === 0) {
@@ -1116,8 +1116,9 @@ export class MatchEngine {
           shape: fighter.freezeFrames % 18 === 0 ? 'star' : 'spark',
         });
       }
-      if (fighter.freezeFrames === 0 && fighter.state === 'HITSTUN' && fighter.isGrounded) {
-        fighter.setState('IDLE');
+      if (fighter.freezeFrames === 0 && fighter.state === 'HITSTUN') {
+        fighter.hitstunFrames = 0;
+        fighter.setState(fighter.isGrounded ? 'IDLE' : 'JUMP');
       }
     }
 
@@ -1386,8 +1387,9 @@ export class MatchEngine {
 
     // === THROW / THROWN ===
     if (fighter.state === 'THROW') {
-      if (fighter.stateFrame >= THROW_DURATION_FRAMES) {
-        fighter.setState('IDLE');
+      const dur = fighter.attackHasConnected ? THROW_DURATION_FRAMES : 15;
+      if (fighter.stateFrame >= dur) {
+        fighter.setState(fighter.isGrounded ? 'IDLE' : 'JUMP');
       }
       return;
     }
@@ -1623,18 +1625,24 @@ export class MatchEngine {
         });
       }
     } else {
-      // Close-range Guard-Break Throw (beats BLOCK!)
-      if (
-        input.throwPressed &&
-        fighter.isGrounded &&
-        opponent.isGrounded &&
-        Math.abs(opponent.y - fighter.y) <= 28 &&
-        opponent.state !== 'KO' &&
-        opponent.state !== 'THROWN' &&
-        opponent.invulnerableFrames <= 0 &&
-        Math.abs(opponent.x - fighter.x) <= THROW_RANGE
-      ) {
-        this.executeThrow(fighter, opponent);
+      // Guard-Break Throw (lands in close range whether opponent blocks or not; whiffs cleanly if out of range)
+      if (input.throwPressed && fighter.isGrounded) {
+        const canLandThrow =
+          opponent.isGrounded &&
+          Math.abs(opponent.y - fighter.y) <= 28 &&
+          opponent.state !== 'KO' &&
+          opponent.state !== 'THROWN' &&
+          opponent.invulnerableFrames <= 0 &&
+          Math.abs(opponent.x - fighter.x) <= THROW_RANGE;
+        if (canLandThrow) {
+          this.executeThrow(fighter, opponent);
+          fighter.attackHasConnected = true;
+        } else {
+          fighter.setState('THROW');
+          fighter.attackHasConnected = false;
+          fighter.vx = fighter.facing * 2.0;
+          this.sound.playLightAttack();
+        }
         return;
       }
 
@@ -2305,7 +2313,7 @@ export class MatchEngine {
               maxLife: 40,
             });
           } else if (p.statusEffect.kind === 'FREEZE') {
-            target.freezeFrames = dur;
+            target.freezeFrames = Math.min(dur, 120);
             target.vx = 0;
             target.setState('HITSTUN');
             this.particles.push(...createBurstParticles(p.x, p.y, '#e879f9', 26, 1.8, 5.8, 0.02, 'spark', '#38bdf8'));
@@ -2313,10 +2321,10 @@ export class MatchEngine {
               x: target.x,
               y: target.y - 68,
               vy: -0.75,
-              text: 'FROZEN 4s!',
+              text: 'FROZEN 2s!',
               color: '#f5d0fe',
-              life: 46,
-              maxLife: 46,
+              life: 40,
+              maxLife: 40,
             });
           }
         }

@@ -65,8 +65,8 @@ export const SPECIAL_MOVE_ARCHETYPES: Record<
     defaultCooldownMs: 12000,
   },
   EPILEPSY_FREEZE: {
-    label: '4s Freeze Pulse',
-    defaultDescription: 'Triggers an epilepsy episode that freezes the enemy completely for 4 seconds (Parry only!).',
+    label: '2s Freeze Pulse',
+    defaultDescription: 'Triggers an epilepsy episode that freezes the enemy completely for 2 seconds (Parry only!).',
     defaultDamage: 6,
     defaultCooldownMs: 13000,
   },
@@ -387,7 +387,7 @@ export const ROSTER: FighterConfig[] = [
     specialMove: {
       name: 'EPILEPSY ATTACK',
       type: 'EPILEPSY_FREEZE',
-      description: 'Triggers an epilepsy episode that freezes the enemy completely for 4 seconds (Parry only!).',
+      description: 'Triggers an epilepsy episode that freezes the enemy completely for 2 seconds (Parry only!).',
       damage: 6,
       cooldownMs: 13000,
       projectileColor: '#e879f9',
@@ -396,7 +396,7 @@ export const ROSTER: FighterConfig[] = [
     introLine: 'First rule of Fight Club: nobody moves when I drop the freeze.',
     introLines: [
       'First rule of Fight Club: nobody moves when I drop the freeze.',
-      'Step into my ring and watch your whole screen lock up for four seconds!',
+      'Step into my ring and watch your whole screen lock up for two seconds!',
     ],
     rivalIntros: {
       shaked: ['Even an Ape cannot smash when he is frozen solid!', 'Gorilla Mode laughs at your Fight Club rules!'],
@@ -443,7 +443,7 @@ export const ROSTER: FighterConfig[] = [
     ],
     rivalIntros: {
       haitin: ['Hand over that brown banana, Captain—apes eat first!', 'Touch my banana and feel the Captain combo!'],
-      shahar: ['Your Fight Club is about to become a jungle!', 'Try going Gorilla when you are frozen for 4 seconds!'],
+      shahar: ['Your Fight Club is about to become a jungle!', 'Try going Gorilla when you are frozen for 2 seconds!'],
       mantsour: ['Gorilla versus Bilbo—heavyweight championship!', 'My money is on Bilbo every single time!'],
     },
   },
@@ -696,7 +696,7 @@ export const ROSTER: FighterConfig[] = [
       'Put on sunglasses, eh? Pure blinding whiteout incoming!',
     ],
     rivalIntros: {
-      shahar: ['Epilepsy freeze versus Canadian flashbang—nobody sees anything!', 'Bold talk for someone about to be frozen for 4 seconds!'],
+      shahar: ['Epilepsy freeze versus Canadian flashbang—nobody sees anything!', 'Bold talk for someone about to be frozen for 2 seconds!'],
       amir: ['Can your FRC vision camera handle THIS much white?', 'My limelight sensor is going to overheat!'],
     },
   },

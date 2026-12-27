@@ -82,7 +82,7 @@ function formatSpecialBadge(fighter: FighterConfig): string {
   const sp = fighter.specialMove;
   if (sp.type === 'BANANA_BUFF') return '5s BUFF';
   if (sp.type === 'GORILLA_MODE') return '5.5s HULK';
-  if (sp.type === 'EPILEPSY_FREEZE') return '4s FREEZE';
+  if (sp.type === 'EPILEPSY_FREEZE') return '2s FREEZE';
   if (sp.type === 'GUITAR_NOTES') return `3x ${sp.damage} DMG`;
   if (sp.type === 'LIAN_AIRSTRIKE') return `5x ${sp.damage} BOMBS`;
   if (sp.type === 'OREO_BOOMERANG') return `2x ${sp.damage} DMG`;

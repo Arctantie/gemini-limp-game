@@ -566,7 +566,7 @@ export function updateSpecialMove(fighter: Fighter, ctx: SpecialMoveContext): bo
     }
 
     case 'EPILEPSY_FREEZE': {
-      // Shahar Mizrahi fires a chaotic neon-static freeze pulse that immobilizes the enemy for 4.0s!
+      // Shahar Mizrahi fires a chaotic neon-static freeze pulse that immobilizes the enemy for 2.0s!
       if (f === 6 || f === 10) {
         ctx.spawnRing({
           x: fighter.x + fighter.facing * 16,
@@ -601,7 +601,7 @@ export function updateSpecialMove(fighter: Fighter, ctx: SpecialMoveContext): bo
           isSpecial: true,
           statusEffect: {
             kind: 'FREEZE',
-            durationFrames: 240, // 4.0 seconds completely frozen!
+            durationFrames: 120, // Capped at 2.0 seconds (2000ms) for fair balance
           },
         });
         ctx.playSound('projectile');
