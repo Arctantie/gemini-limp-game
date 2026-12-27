@@ -61,6 +61,8 @@ export class Fighter {
   public guardBrokenFrames = 0;
   /** Frames continuously holding BLOCK since press (<= PARRY_WINDOW_FRAMES triggers Perfect Parry!) */
   public blockHoldFrames = 0;
+  /** True only for a fresh Block button press; consumed on parry or release so holding Block never auto-parries repeat hits. */
+  public parryReadyFromFreshPress = false;
   public parryFlashFrames = 0;
   public dashCooldownFrames = 0;
   public dashDir: 1 | -1 = 1;
@@ -168,6 +170,7 @@ export class Fighter {
     this.guardRegenDelay = 0;
     this.guardBrokenFrames = 0;
     this.blockHoldFrames = 0;
+    this.parryReadyFromFreshPress = false;
     this.parryFlashFrames = 0;
     this.dashCooldownFrames = 0;
     this.comboBuffered = false;
@@ -227,7 +230,11 @@ export class Fighter {
   }
 
   public get isInParryWindow(): boolean {
-    return this.state === 'BLOCK' && this.blockHoldFrames <= PARRY_WINDOW_FRAMES;
+    return (
+      this.state === 'BLOCK' &&
+      this.parryReadyFromFreshPress &&
+      this.blockHoldFrames <= PARRY_WINDOW_FRAMES
+    );
   }
 
   public get isGuardBroken(): boolean {
@@ -293,7 +300,7 @@ export class Fighter {
 
   public get powerMultiplier(): number {
     let mult = 0.72 + this.config.stats.power * 0.052;
-    if (this.bananaBuffFrames > 0) mult *= 1.38;
+    if (this.bananaBuffFrames > 0) mult *= 1.6;
     if (this.gorillaModeFrames > 0) mult *= 1.5;
     if (this.universityBuff) mult *= 1.4;
     return mult;

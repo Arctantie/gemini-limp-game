@@ -119,8 +119,8 @@ export const SPECIAL_MOVE_ARCHETYPES: Record<
     defaultCooldownMs: 12500,
   },
   M16_BARRAGE: {
-    label: '3s M16 Spray',
-    defaultDescription: 'Assembles an M16 rifle and fires nonstop bullets for 3s—each shot kicks him backward with recoil!',
+    label: '2s M16 Spray',
+    defaultDescription: 'Assembles an M16 rifle and fires rapid bullets for ~2s (hold Block to block, tap to Parry)—each shot kicks him back!',
     defaultDamage: 5,
     defaultCooldownMs: 13000,
   },
@@ -213,8 +213,8 @@ export const ROSTER: FighterConfig[] = [
     specialMove: {
       name: 'PEARL BUFF',
       type: 'BANANA_BUFF',
-      description: 'Eats a peeled brown, cracked banana for 5s of health regen + extra damage.',
-      damage: 24,
+      description: 'Eats a peeled brown, cracked banana for 5s of strong health regen + 1.6x damage.',
+      damage: 34,
       cooldownMs: 12000,
       projectileColor: '#c98a2c',
       effectStyle: 'banana',

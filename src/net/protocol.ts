@@ -137,6 +137,7 @@ export interface MatchStateSnapshot {
   rf: number;
   fb: number;
   fbs: 'canadian' | 'kipa';
+  fbo?: 0 | 1 | null;
   lw: 0 | 1 | null;
   mw: 0 | 1 | null;
   rer: 'KO' | 'TIME' | 'DRAW';

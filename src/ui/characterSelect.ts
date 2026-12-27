@@ -86,12 +86,12 @@ function formatSpecialBadge(fighter: FighterConfig): string {
   if (sp.type === 'GORILLA_MODE') return '5.5s HULK';
   if (sp.type === 'EPILEPSY_FREEZE') return '2s FREEZE';
   if (sp.type === 'GUITAR_NOTES') return `3x ${sp.damage} DMG`;
-  if (sp.type === 'LIAN_AIRSTRIKE') return `5x ${sp.damage} BOMBS`;
+  if (sp.type === 'LIAN_AIRSTRIKE') return `8x ${sp.damage} + AoE`;
   if (sp.type === 'OREO_BOOMERANG') return `2x ${sp.damage} DMG`;
   if (sp.type === 'STINKY_RAIN') return '3.5s FLEE';
   if (sp.type === 'CANADIAN_FLASHBANG') return '3.5s BLIND';
   if (sp.type === 'FRC_AUTONOMOUS') return `3x ${sp.damage} AUTO`;
-  if (sp.type === 'M16_BARRAGE') return '3s M16 SPRAY';
+  if (sp.type === 'M16_BARRAGE') return '2s M16 SPRAY';
   if (sp.type === 'BEER_SCREWDRIVER') return 'BEER + DRILL';
   if (sp.type === 'ROLLER_COASTER') return 'WALL CRASH';
   if (sp.type === 'KIPA_BASH') return '1s + 2s FLASH';

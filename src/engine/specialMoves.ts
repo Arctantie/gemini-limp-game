@@ -1058,8 +1058,8 @@ export function updateSpecialMove(fighter: Fighter, ctx: SpecialMoveContext): bo
           maxLife: 36,
         });
       }
-      // 3.0 seconds = 180 frames (frames 18..197), firing every 10 frames (18 bullets total)
-      if (f >= 18 && f <= 198 && (f - 18) % 10 === 0) {
+      // 35% shorter firing time: 180f * 0.65 = 117f (~1.95s, frames 18..135, firing every 10 frames = 12 bullets total)
+      if (f >= 18 && f <= 135 && (f - 18) % 10 === 0) {
         const muzzleX = fighter.x + fighter.facing * 26;
         const muzzleY = fighter.y - 35 + ((f % 20 === 0) ? -2 : 2);
         const bulletDmg = Math.max(4, Math.round(sp.damage * fighter.specialDamageMultiplier));
@@ -1105,7 +1105,7 @@ export function updateSpecialMove(fighter: Fighter, ctx: SpecialMoveContext): bo
       } else if (f >= 18) {
         fighter.vx *= 0.84;
       }
-      return f >= 204;
+      return f >= 141;
     }
 
     case 'BEER_SCREWDRIVER': {

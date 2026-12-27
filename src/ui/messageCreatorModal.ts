@@ -6,7 +6,8 @@
  *   - Settings -> Responses -> Collect email addresses: Do not collect
  *   - Settings -> Responses -> Limit to 1 response: OFF
  */
-export const MESSAGE_CREATOR_FORM_URL = '';
+export const MESSAGE_CREATOR_FORM_URL =
+  'https://docs.google.com/forms/d/e/1FAIpQLSei5UR9ViYKl9FLZSLNaGFr8Eqv4Gaz9lwHpyby_K1BsRWvPA/viewform?usp=publish-editor';
 
 export interface MessageCreatorModalOptions {
   onClose?: () => void;

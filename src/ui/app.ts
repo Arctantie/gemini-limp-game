@@ -1613,7 +1613,14 @@ export class AvivShowdownApp {
       },
       () => {
         if (!this.match) return;
-        renderer.render(this.match, [p1Sprites, p2Sprites]);
+        const localViewerIndex: 0 | 1 | null = isGuest
+          ? 1
+          : isHost
+            ? 0
+            : this.mode === 'CPU'
+              ? 0
+              : null;
+        renderer.render(this.match, [p1Sprites, p2Sprites], localViewerIndex);
       },
       speedMultiplier
     );

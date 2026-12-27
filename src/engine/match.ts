@@ -131,6 +131,8 @@ export class MatchEngine {
   /** Blinding whiteout timer for Wajchberg's Canadian Flashbang & Micha's Kipa Flashbang */
   public flashbangFrames = 0;
   public flashbangSource: 'canadian' | 'kipa' = 'canadian';
+  /** Player index of whoever triggered the active flashbang (immune to whiteout/blind) */
+  public flashbangOwnerIndex: 0 | 1 | null = null;
 
   public readonly stats: [PlayerMatchStats, PlayerMatchStats] = [
     createEmptyPlayerStats(),
@@ -233,6 +235,7 @@ export class MatchEngine {
     this.rainFrames = 0;
     this.flashbangFrames = 0;
     this.flashbangSource = 'canadian';
+    this.flashbangOwnerIndex = null;
     this.fighters[0].resetForRound(
       this.config.houseRules.oneHpSuddenDeath,
       this.config.houseRules.infiniteMeter
@@ -851,6 +854,8 @@ export class MatchEngine {
     const target = this.fighters[caster.playerIndex === 0 ? 1 : 0];
     this.flashbangFrames = 210; // 3.5s blinding Canadian whiteout!
     this.flashbangSource = 'canadian';
+    this.flashbangOwnerIndex = caster.playerIndex;
+    caster.blindFrames = 0; // Caster is always immune to own flashbang
     caster.whiteGlowFrames = 210;
     this.sound.playParry();
     this.sound.playSpecial('uppercut');
@@ -890,8 +895,11 @@ export class MatchEngine {
   private triggerKipaFlashbang(victim: Fighter): void {
     if (victim.state === 'KO') return;
     // Exact same blinding pure-whiteout flashbang as Wajchberg, lasting 2.0 seconds (120 frames)!
+    const casterIdx: 0 | 1 = victim.playerIndex === 0 ? 1 : 0;
     this.flashbangFrames = Math.max(this.flashbangFrames, 120);
     this.flashbangSource = 'kipa';
+    this.flashbangOwnerIndex = casterIdx;
+    this.fighters[casterIdx].blindFrames = 0; // Caster is always immune
     victim.blindFrames = Math.max(victim.blindFrames, 120);
     this.sound.playParry();
     this.sound.playSpecial('uppercut');
@@ -1418,15 +1426,15 @@ export class MatchEngine {
       });
     }
 
-    // 1. Haitin's Brown Banana Power-Up (5s health regen + extra damage)
+    // 1. Haitin's Pearl Buff Power-Up (5s strong health regen + 1.6x damage)
     if (fighter.bananaBuffFrames > 0) {
       fighter.bananaBuffFrames--;
       if (
         !this.config.houseRules.oneHpSuddenDeath &&
-        fighter.bananaBuffFrames % 25 === 0 &&
+        fighter.bananaBuffFrames % 20 === 0 &&
         fighter.health < fighter.maxHealth
       ) {
-        const healAmt = Math.min(3, fighter.maxHealth - fighter.health);
+        const healAmt = Math.min(5, fighter.maxHealth - fighter.health);
         fighter.health += healAmt;
         this.floatingTexts.push({
           x: fighter.x + (Math.random() - 0.5) * 14,
@@ -1807,6 +1815,7 @@ export class MatchEngine {
   }
 
   private triggerParry(defender: Fighter, attacker: Fighter | null, hitX: number, hitY: number): void {
+    defender.parryReadyFromFreshPress = false;
     defender.setState('PARRY_FLASH');
     defender.parryFlashFrames = PARRY_FLASH_FRAMES;
     defender.invulnerableFrames = PARRY_FLASH_FRAMES + 2;
@@ -2191,6 +2200,7 @@ export class MatchEngine {
         return;
       }
       if (this.suddenDeathActive || !input.block || !fighter.isGrounded || !fighter.canBlock) {
+        if (!input.block) fighter.parryReadyFromFreshPress = false;
         fighter.setState(fighter.isGrounded ? 'IDLE' : 'JUMP');
       } else {
         // Allow dodging out of block with Dash
@@ -2290,6 +2300,7 @@ export class MatchEngine {
 
     // Enter BLOCK (disabled during Sudden Death!)
     if (!this.suddenDeathActive && input.block && fighter.isGrounded && fighter.canStartBlock) {
+      fighter.parryReadyFromFreshPress = input.blockPressed;
       fighter.setState('BLOCK');
       fighter.vx = 0;
       return;
@@ -2409,6 +2420,7 @@ export class MatchEngine {
       screenShake: number;
       isHeavy: boolean;
       isSpecial?: boolean;
+      allowNormalBlock?: boolean;
       pierceBlock?: boolean;
       isMelee?: boolean;
       color: string;
@@ -2422,9 +2434,9 @@ export class MatchEngine {
       return 'PARRY';
     }
 
-    // 2. SPECIAL ATTACKS & GORILLA MODE PIERCE REGULAR SHIELDS (Parry only!)
+    // 2. SPECIAL ATTACKS & GORILLA MODE PIERCE REGULAR SHIELDS (Parry only!) — except rapid bullet volleys which can be normally blocked when held
     const regularBlockAttempt = !this.suddenDeathActive && defender.state === 'BLOCK';
-    if (regularBlockAttempt && !hit.isSpecial && !hit.pierceBlock) {
+    if (regularBlockAttempt && (!hit.isSpecial || hit.allowNormalBlock) && !hit.pierceBlock) {
       const chip = Math.max(1, Math.round(hit.damage * 0.22));
       const guardDrain = hit.isHeavy ? 26 : 14;
       defender.health = Math.max(0, defender.health - chip);
@@ -2582,20 +2594,22 @@ export class MatchEngine {
       }
 
       if (p.behavior === 'plane') {
-        // Lian's Russian plane flies across the top of the battlefield dropping 5 bombs across the map!
+        // Lian's Russian plane flies across the top of the battlefield dropping ~8-9 bombs with AoE splash!
         p.x += p.vx;
         p.lifeFrames--;
         if (p.dropCooldown !== undefined) {
           p.dropCooldown--;
-          if (p.dropCooldown <= 0 && p.x >= STAGE_LEFT + 22 && p.x <= STAGE_RIGHT - 22) {
-            p.dropCooldown = 17;
+          if (p.dropCooldown <= 0 && p.x >= STAGE_LEFT + 18 && p.x <= STAGE_RIGHT - 18) {
+            p.dropCooldown = 10;
+            const spreadIdx = Math.floor(p.lifeFrames / 10) % 3;
+            const spreadVx = (spreadIdx - 1) * 0.75;
             newlySpawned.push({
               id: this.projectileCounter++,
               ownerIndex: p.ownerIndex,
               x: p.x,
               y: p.y + 12,
-              vx: p.facing * 0.45,
-              vy: 1.4,
+              vx: p.facing * 0.55 + spreadVx,
+              vy: 1.5,
               width: 18,
               height: 18,
               damage: p.damage,
@@ -2604,8 +2618,8 @@ export class MatchEngine {
               color: '#ef4444',
               effectStyle: 'bomb',
               behavior: 'bomb',
-              lifeFrames: 80,
-              maxLifeFrames: 80,
+              lifeFrames: 85,
+              maxLifeFrames: 85,
               facing: p.facing,
               isSpecial: true,
             });
@@ -2723,42 +2737,9 @@ export class MatchEngine {
       p.y += p.vy;
       p.lifeFrames--;
 
-      // Floor bomb detonation across the battlefield!
-      if (p.behavior === 'bomb' && p.y >= GROUND_Y - 6) {
-        const target = this.fighters[p.ownerIndex === 0 ? 1 : 0];
-        const owner = this.fighters[p.ownerIndex];
-        const blastRect = { x: p.x - 24, y: GROUND_Y - 34, w: 48, h: 34 };
-        this.sound.playSpecial('slam');
-        this.screenShake = Math.max(this.screenShake, 5);
-        this.rings.push({
-          x: p.x,
-          y: GROUND_Y - 6,
-          radius: 6,
-          maxRadius: 46,
-          color: '#f97316',
-          lineWidth: 3.5,
-          life: 14,
-          maxLife: 14,
-        });
-        this.particles.push(
-          ...createBurstParticles(p.x, GROUND_Y - 8, '#ef4444', 18, 1.6, 5.2, 0.14, 'spark', '#fde047')
-        );
-        if (target.state !== 'KO' && target.invulnerableFrames <= 0 && rectsOverlap(blastRect, target.getHurtbox())) {
-          this.applyDamage(owner, target, {
-            damage: p.damage,
-            knockbackX: (target.x >= p.x ? 1 : -1) * p.knockbackX,
-            knockbackY: p.knockbackY,
-            hitstunFrames: 18,
-            hitstopFrames: 5,
-            screenShake: 7,
-            isHeavy: true,
-            isSpecial: true,
-            isMelee: false,
-            color: '#ef4444',
-            hitX: p.x,
-            hitY: GROUND_Y - 18,
-          });
-        }
+      // Floor impact or fuse expiration detonation across the battlefield!
+      if (p.behavior === 'bomb' && (p.y >= GROUND_Y - 6 || p.lifeFrames <= 0)) {
+        this.detonateBomb(p, null);
         this.projectiles.splice(i, 1);
         continue;
       }
@@ -2969,6 +2950,11 @@ export class MatchEngine {
         target.invulnerableFrames <= 0 &&
         rectsOverlap(projRect, target.getHurtbox())
       ) {
+        if (p.behavior === 'bomb') {
+          this.detonateBomb(p, target);
+          this.projectiles.splice(i, 1);
+          continue;
+        }
         const hitDir = Math.sign(p.vx) || p.facing;
         const isRapidVolley = p.effectStyle === 'bullet' || p.effectStyle === 'protest_sign';
         const outcome = this.applyDamage(owner, target, {
@@ -2980,6 +2966,7 @@ export class MatchEngine {
           screenShake: p.effectStyle === 'bilbo' ? 11 : isRapidVolley ? 3 : 7,
           isHeavy: !isRapidVolley,
           isSpecial: p.isSpecial ?? true,
+          allowNormalBlock: p.effectStyle === 'bullet',
           isMelee: false,
           color: p.color,
           hitX: p.x,
@@ -3141,9 +3128,99 @@ export class MatchEngine {
     }
   }
 
+  /**
+   * Detonates one of Tamir's bombs on direct hit, floor impact, or fuse expiration.
+   * Renders a crisp 8-bit blast ring matching the 58px radial splash radius and applies
+   * reduced falloff splash damage without ever double-hitting the same target.
+   * Tamir (owner) is always immune to self-damage.
+   */
+  private detonateBomb(p: Projectile, directHitTarget: Fighter | null): void {
+    const splashRadius = 58;
+    const directRadius = 22;
+    const owner = this.fighters[p.ownerIndex];
+    const target = this.fighters[p.ownerIndex === 0 ? 1 : 0];
+    const cx = p.x;
+    const cy = Math.min(GROUND_Y - 6, p.y);
+
+    this.sound.playSpecial('slam');
+    this.screenShake = Math.max(this.screenShake, 5.5);
+
+    // Outer blast ring matching the exact splash damage radius!
+    this.rings.push({
+      x: cx,
+      y: cy,
+      radius: 8,
+      maxRadius: splashRadius,
+      color: '#f97316',
+      lineWidth: 3.5,
+      life: 16,
+      maxLife: 16,
+    });
+    // Crisp inner core flash ring
+    this.rings.push({
+      x: cx,
+      y: cy,
+      radius: 4,
+      maxRadius: 28,
+      color: '#fef08a',
+      lineWidth: 3,
+      life: 11,
+      maxLife: 11,
+    });
+    this.particles.push(
+      ...createBurstParticles(cx, cy - 2, '#ef4444', 20, 1.8, 5.4, 0.14, 'spark', '#fde047')
+    );
+
+    if (target.state === 'KO' || target.invulnerableFrames > 0) return;
+
+    const targetCenterX = target.x;
+    const targetCenterY = target.y - 26;
+    const dist = Math.hypot(targetCenterX - cx, targetCenterY - cy);
+
+    if (directHitTarget === target || dist <= directRadius) {
+      // Full direct-hit damage (never also applies splash on same detonation!)
+      this.applyDamage(owner, target, {
+        damage: p.damage,
+        knockbackX: (target.x >= cx ? 1 : -1) * p.knockbackX,
+        knockbackY: p.knockbackY,
+        hitstunFrames: 18,
+        hitstopFrames: 5,
+        screenShake: 7,
+        isHeavy: true,
+        isSpecial: true,
+        isMelee: false,
+        color: '#ef4444',
+        hitX: cx,
+        hitY: cy - 10,
+      });
+    } else if (dist <= splashRadius) {
+      // Reduced falloff AoE splash damage + light outward knockback
+      const falloff = 1 - (dist - directRadius) / (splashRadius - directRadius);
+      const splashMult = 0.48 + Math.max(0, Math.min(1, falloff)) * 0.28; // ~48%–76%
+      const splashDmg = Math.max(4, Math.round(p.damage * splashMult));
+      this.applyDamage(owner, target, {
+        damage: splashDmg,
+        knockbackX: (target.x >= cx ? 1 : -1) * (p.knockbackX * 0.58),
+        knockbackY: p.knockbackY * 0.55,
+        hitstunFrames: 11,
+        hitstopFrames: 3,
+        screenShake: 4,
+        isHeavy: false,
+        isSpecial: true,
+        isMelee: false,
+        color: '#fb923c',
+        hitX: cx,
+        hitY: cy - 10,
+      });
+    }
+  }
+
   private updateEffects(): void {
     if (this.rainFrames > 0) this.rainFrames--;
-    if (this.flashbangFrames > 0) this.flashbangFrames--;
+    if (this.flashbangFrames > 0) {
+      this.flashbangFrames--;
+      if (this.flashbangFrames === 0) this.flashbangOwnerIndex = null;
+    }
 
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const pt = this.particles[i];

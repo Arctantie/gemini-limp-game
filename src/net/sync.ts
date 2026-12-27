@@ -300,6 +300,7 @@ export class HostSnapshotBuilder {
       rf: match.rainFrames,
       fb: match.flashbangFrames,
       fbs: match.flashbangSource,
+      fbo: match.flashbangOwnerIndex,
       lw: match.lastRoundWinner,
       mw: match.matchWinner,
       rer: match.roundEndReason,
@@ -501,6 +502,7 @@ export class GuestMatchSyncer {
     match.rainFrames = snap.rf;
     match.flashbangFrames = snap.fb;
     match.flashbangSource = snap.fbs ?? 'canadian';
+    match.flashbangOwnerIndex = snap.fbo ?? null;
     match.lastRoundWinner = snap.lw;
     match.matchWinner = snap.mw;
     match.roundEndReason = snap.rer;

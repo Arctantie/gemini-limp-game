@@ -46,7 +46,11 @@ export class ArenaRenderer {
     this.ctx = ctx;
   }
 
-  public render(match: MatchEngine, sprites: [LoadedFighterSprites, LoadedFighterSprites]): void {
+  public render(
+    match: MatchEngine,
+    sprites: [LoadedFighterSprites, LoadedFighterSprites],
+    localViewerIndex: 0 | 1 | null = null
+  ): void {
     this.frameTick++;
     const ctx = this.ctx;
 
@@ -115,7 +119,11 @@ export class ArenaRenderer {
     ctx.restore();
 
     // === SCREEN SPACE (480x270 FIXED VIEWPORT OVERLAYS & HUD) ===
-    renderFlashbangOverlay(ctx, match.flashbangFrames, match.flashbangSource);
+    const hideFlashbangForCaster =
+      localViewerIndex !== null && match.flashbangOwnerIndex === localViewerIndex;
+    if (!hideFlashbangForCaster) {
+      renderFlashbangOverlay(ctx, match.flashbangFrames, match.flashbangSource);
+    }
     renderHud(ctx, match, sprites, this.frameTick);
   }
 }
