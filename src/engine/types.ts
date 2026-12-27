@@ -162,6 +162,8 @@ export type FighterState =
 
 export type MatchMode = 'CPU' | 'LOCAL_2P' | 'ONLINE_1V1';
 
+export type CpuDifficulty = 'easy' | 'medium' | 'hard';
+
 export type StageId = 'orna_classroom' | 'steampunk_lab' | 'nachson_class';
 
 export interface HouseRules {
@@ -176,6 +178,7 @@ export interface MatchConfig {
   mode: MatchMode;
   stageId: StageId;
   houseRules: HouseRules;
+  cpuDifficulty?: CpuDifficulty;
 }
 
 export type MatchPhase =

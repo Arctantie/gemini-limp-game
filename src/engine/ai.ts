@@ -1,32 +1,277 @@
 import { SPECIAL_METER_COST, STAGE_LEFT, STAGE_RIGHT, THROW_RANGE } from './constants';
 import type { Fighter } from './fighter';
 import { getPlatformAt } from './platforms';
-import type { InputState, Projectile, StagePlatform } from './types';
+import type { CpuDifficulty, InputState, Projectile, StagePlatform } from './types';
 
 type AiIntent = 'APPROACH' | 'DISENGAGE' | 'STRIKE' | 'IDLE_PAUSE' | 'JUMP_IN';
 type AttackReaction = 'PENDING' | 'BLOCK' | 'PARRY' | 'IGNORE';
 
 const CORNER_MARGIN = 104;
-const MAX_BLOCK_HOLD_FRAMES = 36; // 0.6s max continuous guard
+
+export interface CpuDifficultyPreset {
+  readonly id: CpuDifficulty;
+  readonly label: string;
+  readonly hudTag: string;
+  readonly description: string;
+
+  // Defense & reaction timing (frames at 60 FPS)
+  readonly guardMinMeter: number;
+  readonly parryChance: number;
+  readonly parryDelayMin: number;
+  readonly parryDelaySpan: number;
+  readonly parryCooldownFrames: number;
+  readonly blockChance: number;
+  readonly blockDelayMin: number;
+  readonly blockDelaySpan: number;
+  readonly blockHoldMin: number;
+  readonly blockHoldSpan: number;
+  readonly maxBlockHoldFrames: number;
+  readonly blockCooldownMin: number;
+  readonly blockCooldownSpan: number;
+
+  // Post-attack breathing & anti-corner-trap behavior
+  readonly postAttackCooldownMin: number;
+  readonly postAttackCooldownSpan: number;
+  readonly cornerDisengageChance: number;
+  readonly midDisengageChance: number;
+  readonly postAttackPauseThreshold: number;
+  readonly pauseMinFrames: number;
+  readonly pauseSpanFrames: number;
+
+  // Neutral decision cadence & aggression
+  readonly decisionMinFrames: number;
+  readonly decisionSpanFrames: number;
+  readonly cornerRetreatThreshold: number;
+  readonly cornerPauseThreshold: number;
+  readonly farApproachThreshold: number;
+  readonly farJumpThreshold: number;
+  readonly midApproachThreshold: number;
+  readonly midStrikeThreshold: number;
+  readonly midPauseThreshold: number;
+  readonly closeStrikeThreshold: number;
+  readonly closeDisengageThreshold: number;
+  readonly jumpInChance: number;
+
+  // Offense, combos, throws, air attacks & specials
+  readonly combo2Chance: number;
+  readonly combo3Chance: number;
+  readonly airAttackChance: number;
+  readonly throwOnBlockChance: number;
+  readonly throwCooldown: number;
+  readonly closeAttackChance: number;
+  readonly lightAttackBias: number;
+  readonly lightCooldownMin: number;
+  readonly lightCooldownSpan: number;
+  readonly heavyCooldownMin: number;
+  readonly heavyCooldownSpan: number;
+  readonly whiffPokeChance: number;
+
+  // Projectile & special move cadence
+  readonly projDashChance: number;
+  readonly projJumpChance: number;
+  readonly projReactCooldown: number;
+  readonly specialDelayMin: number;
+  readonly specialDelaySpan: number;
+  readonly specialRepeatMin: number;
+  readonly specialRepeatSpan: number;
+  readonly specialAttackCooldown: number;
+}
+
+export const DEFAULT_CPU_DIFFICULTY: CpuDifficulty = 'medium';
 
 /**
- * Fair, fun, human-paced arcade CPU AI controller.
- *
- * Design guardrails:
- * - Realistic human reaction delay (~220-350ms = 14-21 frames) before reacting to swings (no input-reading).
- * - Strictly bounded blocking (~28% chance, <=0.6s hold, ~2.0s cooldown) and rare Parries (~7% max, 6s cooldown).
- * - Actively disengages/resets to mid-range after combos, throws, or pushing the player near a corner.
- * - Leaves clear ~400-650ms neutral breathing windows and occasional whiffed swings for fair player punishes.
- * - Reliably activates each character's Special Move when meter/cooldown/spacing are ready (non-spammy cadence).
- * - Platform-aware vertical navigation on stages with one-way platforms.
+ * Centralized 3-tier CPU difficulty profiles:
+ * - `easy`   : Exact forgiving arcade CPU (slow human reaction, low block/parry, generous punish windows).
+ * - `medium` : Skewed ~65-70% toward Hard (130-180ms reaction, ~55% block, ~17% parry, assertive combos/throws, fair openings).
+ * - `hard`   : Restored aggressive CPU (fast reaction, relentless corner pressure, high block/parry, tight combos & specials).
  */
+export const CPU_DIFFICULTY_PRESETS: Record<CpuDifficulty, CpuDifficultyPreset> = {
+  easy: {
+    id: 'easy',
+    label: 'EASY',
+    hudTag: 'CPU: EASY',
+    description: 'Forgiving pace, slow reactions & wide punish windows',
+    guardMinMeter: 28,
+    parryChance: 0.07,
+    parryDelayMin: 4,
+    parryDelaySpan: 4,
+    parryCooldownFrames: 360,
+    blockChance: 0.28,
+    blockDelayMin: 14,
+    blockDelaySpan: 8,
+    blockHoldMin: 20,
+    blockHoldSpan: 16,
+    maxBlockHoldFrames: 36,
+    blockCooldownMin: 115,
+    blockCooldownSpan: 40,
+    postAttackCooldownMin: 23,
+    postAttackCooldownSpan: 15,
+    cornerDisengageChance: 0.65,
+    midDisengageChance: 0.36,
+    postAttackPauseThreshold: 0.6,
+    pauseMinFrames: 20,
+    pauseSpanFrames: 18,
+    decisionMinFrames: 20,
+    decisionSpanFrames: 22,
+    cornerRetreatThreshold: 0.48,
+    cornerPauseThreshold: 0.72,
+    farApproachThreshold: 0.62,
+    farJumpThreshold: 0.78,
+    midApproachThreshold: 0.42,
+    midStrikeThreshold: 0.64,
+    midPauseThreshold: 0.84,
+    closeStrikeThreshold: 0.44,
+    closeDisengageThreshold: 0.76,
+    jumpInChance: 0.09,
+    combo2Chance: 0.48,
+    combo3Chance: 0.34,
+    airAttackChance: 0.16,
+    throwOnBlockChance: 0.14,
+    throwCooldown: 42,
+    closeAttackChance: 0.14,
+    lightAttackBias: 0.66,
+    lightCooldownMin: 24,
+    lightCooldownSpan: 14,
+    heavyCooldownMin: 34,
+    heavyCooldownSpan: 14,
+    whiffPokeChance: 0.045,
+    projDashChance: 0.16,
+    projJumpChance: 0.24,
+    projReactCooldown: 26,
+    specialDelayMin: 38,
+    specialDelaySpan: 34,
+    specialRepeatMin: 84,
+    specialRepeatSpan: 54,
+    specialAttackCooldown: 42,
+  },
+  medium: {
+    id: 'medium',
+    label: 'MEDIUM',
+    hudTag: 'CPU: MED',
+    description: 'Sharp combos, ~55% guard & fair openings',
+    guardMinMeter: 22,
+    parryChance: 0.17,
+    parryDelayMin: 3,
+    parryDelaySpan: 4,
+    parryCooldownFrames: 168,
+    blockChance: 0.55,
+    blockDelayMin: 8,
+    blockDelaySpan: 4, // ~133-183ms human-beatable reaction
+    blockHoldMin: 22,
+    blockHoldSpan: 18,
+    maxBlockHoldFrames: 42,
+    blockCooldownMin: 56,
+    blockCooldownSpan: 24,
+    postAttackCooldownMin: 14,
+    postAttackCooldownSpan: 10,
+    cornerDisengageChance: 0.28,
+    midDisengageChance: 0.16,
+    postAttackPauseThreshold: 0.34,
+    pauseMinFrames: 12,
+    pauseSpanFrames: 10,
+    decisionMinFrames: 15,
+    decisionSpanFrames: 15,
+    cornerRetreatThreshold: 0.22,
+    cornerPauseThreshold: 0.36,
+    farApproachThreshold: 0.72,
+    farJumpThreshold: 0.88,
+    midApproachThreshold: 0.52,
+    midStrikeThreshold: 0.78,
+    midPauseThreshold: 0.88,
+    closeStrikeThreshold: 0.66,
+    closeDisengageThreshold: 0.86,
+    jumpInChance: 0.12,
+    combo2Chance: 0.68,
+    combo3Chance: 0.56,
+    airAttackChance: 0.24,
+    throwOnBlockChance: 0.24,
+    throwCooldown: 34,
+    closeAttackChance: 0.22,
+    lightAttackBias: 0.65,
+    lightCooldownMin: 16,
+    lightCooldownSpan: 8,
+    heavyCooldownMin: 26,
+    heavyCooldownSpan: 10,
+    whiffPokeChance: 0.025,
+    projDashChance: 0.28,
+    projJumpChance: 0.34,
+    projReactCooldown: 18,
+    specialDelayMin: 24,
+    specialDelaySpan: 20,
+    specialRepeatMin: 60,
+    specialRepeatSpan: 38,
+    specialAttackCooldown: 34,
+  },
+  hard: {
+    id: 'hard',
+    label: 'HARD',
+    hudTag: 'CPU: HARD',
+    description: 'Relentless pressure, tight combos & high parry',
+    guardMinMeter: 16,
+    parryChance: 0.26,
+    parryDelayMin: 1,
+    parryDelaySpan: 3,
+    parryCooldownFrames: 72,
+    blockChance: 0.62,
+    blockDelayMin: 2,
+    blockDelaySpan: 3,
+    blockHoldMin: 24,
+    blockHoldSpan: 22,
+    maxBlockHoldFrames: 48,
+    blockCooldownMin: 20,
+    blockCooldownSpan: 14,
+    postAttackCooldownMin: 8,
+    postAttackCooldownSpan: 7,
+    cornerDisengageChance: 0.08,
+    midDisengageChance: 0.06,
+    postAttackPauseThreshold: 0.14,
+    pauseMinFrames: 6,
+    pauseSpanFrames: 6,
+    decisionMinFrames: 11,
+    decisionSpanFrames: 12,
+    cornerRetreatThreshold: 0.08,
+    cornerPauseThreshold: 0.14,
+    farApproachThreshold: 0.76,
+    farJumpThreshold: 0.92,
+    midApproachThreshold: 0.56,
+    midStrikeThreshold: 0.84,
+    midPauseThreshold: 0.9,
+    closeStrikeThreshold: 0.78,
+    closeDisengageThreshold: 0.92,
+    jumpInChance: 0.15,
+    combo2Chance: 0.84,
+    combo3Chance: 0.74,
+    airAttackChance: 0.32,
+    throwOnBlockChance: 0.32,
+    throwCooldown: 28,
+    closeAttackChance: 0.28,
+    lightAttackBias: 0.64,
+    lightCooldownMin: 12,
+    lightCooldownSpan: 6,
+    heavyCooldownMin: 22,
+    heavyCooldownSpan: 6,
+    whiffPokeChance: 0.01,
+    projDashChance: 0.38,
+    projJumpChance: 0.42,
+    projReactCooldown: 12,
+    specialDelayMin: 14,
+    specialDelaySpan: 16,
+    specialRepeatMin: 46,
+    specialRepeatSpan: 32,
+    specialAttackCooldown: 28,
+  },
+};
+
 export class FighterAI {
+  private readonly difficulty: CpuDifficulty;
+  private readonly preset: CpuDifficultyPreset;
+
   private intent: AiIntent = 'APPROACH';
   private decisionCooldown = 18;
   private attackCooldown = 20;
   private platformActionCooldown = 0;
 
-  // Human reaction & anti-spam guard timers
+  // Reaction & guard timers
   private opponentAttackFrames = 0;
   private reactionDelayFrames = 16;
   private attackReaction: AttackReaction = 'PENDING';
@@ -38,17 +283,26 @@ export class FighterAI {
   private wasSelfAttacking = false;
   private pauseFrames = 0;
 
-  // Natural non-spammy special move timer
+  // Natural special move timer
   private specialReactionTimer = 0;
   private wasSpecialReady = false;
 
+  constructor(difficulty: CpuDifficulty = DEFAULT_CPU_DIFFICULTY) {
+    this.difficulty = difficulty;
+    this.preset = CPU_DIFFICULTY_PRESETS[difficulty] ?? CPU_DIFFICULTY_PRESETS[DEFAULT_CPU_DIFFICULTY];
+  }
+
+  public getDifficulty(): CpuDifficulty {
+    return this.difficulty;
+  }
+
   public reset(): void {
     this.intent = 'APPROACH';
-    this.decisionCooldown = 20;
-    this.attackCooldown = 24;
+    this.decisionCooldown = this.preset.decisionMinFrames;
+    this.attackCooldown = this.preset.postAttackCooldownMin;
     this.platformActionCooldown = 0;
     this.opponentAttackFrames = 0;
-    this.reactionDelayFrames = 16;
+    this.reactionDelayFrames = this.preset.blockDelayMin;
     this.attackReaction = 'PENDING';
     this.blockHoldRemaining = 0;
     this.blockCooldownFrames = 0;
@@ -181,13 +435,14 @@ export class FighterAI {
 
     if (self.state === 'KO' || opponent.state === 'KO') return input;
 
+    const cfg = this.preset;
     const dx = opponent.x - self.x;
     const dy = opponent.y - self.y;
     const dist = Math.abs(dx);
     const sameHeight = Math.abs(dy) <= 32;
     const towardDir: 1 | -1 = dx >= 0 ? 1 : -1;
     const towardLeft = dx < 0;
-    const canDefend = !suddenDeathActive && self.canBlock && self.guardMeter >= 28;
+    const canDefend = !suddenDeathActive && self.canBlock && self.guardMeter >= cfg.guardMinMeter;
 
     const opponentNearCorner =
       opponent.x <= STAGE_LEFT + CORNER_MARGIN || opponent.x >= STAGE_RIGHT - CORNER_MARGIN;
@@ -199,7 +454,7 @@ export class FighterAI {
     if (this.parryCooldownFrames > 0) this.parryCooldownFrames--;
     if (this.pauseFrames > 0) this.pauseFrames--;
 
-    // Detect end of CPU's own attack/throw string -> open up a fair neutral breathing / disengage window!
+    // Detect end of CPU's own attack/throw string -> open up breathing / disengage window based on difficulty
     const isSelfAttacking =
       self.state === 'LIGHT_ATTACK' ||
       self.state === 'COMBO_1' ||
@@ -211,24 +466,26 @@ export class FighterAI {
       self.state === 'SPECIAL';
 
     if (this.wasSelfAttacking && !isSelfAttacking) {
-      // ~380-620ms hesitation between offensive strings so players have clear counter windows
-      this.attackCooldown = Math.max(this.attackCooldown, 23 + Math.floor(Math.random() * 15));
+      this.attackCooldown = Math.max(
+        this.attackCooldown,
+        cfg.postAttackCooldownMin + Math.floor(Math.random() * cfg.postAttackCooldownSpan)
+      );
       const disengageRoll = Math.random();
-      if (opponentNearCorner && disengageRoll < 0.65) {
+      if (opponentNearCorner && disengageRoll < cfg.cornerDisengageChance) {
         this.intent = 'DISENGAGE';
-        this.decisionCooldown = 28 + Math.floor(Math.random() * 20);
-      } else if (disengageRoll < 0.36) {
+        this.decisionCooldown = 26 + Math.floor(Math.random() * 18);
+      } else if (disengageRoll < cfg.midDisengageChance) {
         this.intent = 'DISENGAGE';
-        this.decisionCooldown = 22 + Math.floor(Math.random() * 16);
-      } else if (disengageRoll < 0.6) {
+        this.decisionCooldown = 20 + Math.floor(Math.random() * 14);
+      } else if (disengageRoll < cfg.postAttackPauseThreshold) {
         this.intent = 'IDLE_PAUSE';
-        this.pauseFrames = 20 + Math.floor(Math.random() * 18);
+        this.pauseFrames = cfg.pauseMinFrames + Math.floor(Math.random() * cfg.pauseSpanFrames);
         this.decisionCooldown = this.pauseFrames;
       }
     }
     this.wasSelfAttacking = isSelfAttacking;
 
-    // === TRACK OPPONENT ATTACK WITH REALISTIC HUMAN REACTION DELAY (~220-350ms) ===
+    // === TRACK OPPONENT ATTACK WITH DIFFICULTY-SCALED REACTION DELAY ===
     const opponentAttacking =
       opponent.state === 'LIGHT_ATTACK' ||
       opponent.state === 'COMBO_1' ||
@@ -240,17 +497,16 @@ export class FighterAI {
 
     if (opponentAttacking && dist < 86 && sameHeight && opponent.state !== 'SPECIAL') {
       if (this.opponentAttackFrames === 0) {
-        // Fresh swing spotted: decide once with human delay (no frame-1 input-reading!)
         if (canDefend && this.blockCooldownFrames === 0) {
           const roll = Math.random();
-          if (this.parryCooldownFrames === 0 && roll < 0.07) {
-            // Rare ~7% Parry max, never back-to-back (6s cooldown!)
+          if (this.parryCooldownFrames === 0 && roll < cfg.parryChance) {
             this.attackReaction = 'PARRY';
-            this.reactionDelayFrames = 4 + Math.floor(Math.random() * 4);
-          } else if (roll < 0.35) {
-            // ~28% normal block chance after realistic ~230-350ms human delay
+            this.reactionDelayFrames =
+              cfg.parryDelayMin + Math.floor(Math.random() * cfg.parryDelaySpan);
+          } else if (roll < cfg.parryChance + cfg.blockChance) {
             this.attackReaction = 'BLOCK';
-            this.reactionDelayFrames = 14 + Math.floor(Math.random() * 8);
+            this.reactionDelayFrames =
+              cfg.blockDelayMin + Math.floor(Math.random() * cfg.blockDelaySpan);
           } else {
             this.attackReaction = 'IGNORE';
           }
@@ -264,22 +520,23 @@ export class FighterAI {
       this.attackReaction = 'PENDING';
     }
 
-    // Active bounded block hold (strictly capped at <=0.6s, followed by ~2s cooldown)
+    // Active bounded block hold
     if (this.blockHoldRemaining > 0) {
       this.blockHoldRemaining--;
       if (canDefend && self.isGrounded && dist < 96) {
         input.block = true;
         if (this.blockHoldRemaining === 0) {
-          this.blockCooldownFrames = 115 + Math.floor(Math.random() * 40);
+          this.blockCooldownFrames =
+            cfg.blockCooldownMin + Math.floor(Math.random() * cfg.blockCooldownSpan);
         }
         return input;
       } else {
         this.blockHoldRemaining = 0;
-        this.blockCooldownFrames = 95;
+        this.blockCooldownFrames = Math.max(18, Math.round(cfg.blockCooldownMin * 0.8));
       }
     }
 
-    // Trigger delayed human reaction to an opponent's swing (if chosen and delay elapsed)
+    // Trigger delayed reaction to an opponent's swing (if chosen and delay elapsed)
     if (
       canDefend &&
       self.isGrounded &&
@@ -288,15 +545,16 @@ export class FighterAI {
       (this.attackReaction === 'BLOCK' || this.attackReaction === 'PARRY')
     ) {
       if (this.attackReaction === 'PARRY') {
-        this.parryCooldownFrames = 360; // 6.0s before another parry roll is even allowed
+        this.parryCooldownFrames = cfg.parryCooldownFrames;
         this.blockHoldRemaining = 10;
       } else {
         this.blockHoldRemaining = Math.min(
-          MAX_BLOCK_HOLD_FRAMES,
-          20 + Math.floor(Math.random() * 16)
+          cfg.maxBlockHoldFrames,
+          cfg.blockHoldMin + Math.floor(Math.random() * cfg.blockHoldSpan)
         );
       }
-      this.blockCooldownFrames = 115 + Math.floor(Math.random() * 40);
+      this.blockCooldownFrames =
+        cfg.blockCooldownMin + Math.floor(Math.random() * cfg.blockCooldownSpan);
       this.attackReaction = 'IGNORE';
       input.block = true;
       input.blockPressed = true;
@@ -314,8 +572,8 @@ export class FighterAI {
     if (meterAndCooldownReady) {
       if (!this.wasSpecialReady) {
         this.wasSpecialReady = true;
-        // Fair ~0.65s-1.2s natural reaction window before unleashing special
-        this.specialReactionTimer = 38 + Math.floor(Math.random() * 34);
+        this.specialReactionTimer =
+          cfg.specialDelayMin + Math.floor(Math.random() * cfg.specialDelaySpan);
       } else if (this.specialReactionTimer > 0) {
         this.specialReactionTimer--;
       }
@@ -324,14 +582,14 @@ export class FighterAI {
       this.specialReactionTimer = 0;
     }
 
-    // Moderate 3-hit combo continuation (drops combos naturally so player can recover & punish!)
+    // 3-hit combo continuation scaled by difficulty
     if (!self.isSilenced && sameHeight && dist < 56) {
-      if (self.state === 'COMBO_1' && self.stateFrame === 7 && Math.random() < 0.48) {
+      if (self.state === 'COMBO_1' && self.stateFrame === 7 && Math.random() < cfg.combo2Chance) {
         input.light = true;
         input.lightPressed = true;
         return input;
       }
-      if (self.state === 'COMBO_2' && self.stateFrame === 7 && Math.random() < 0.34) {
+      if (self.state === 'COMBO_2' && self.stateFrame === 7 && Math.random() < cfg.combo3Chance) {
         input.light = true;
         input.lightPressed = true;
         return input;
@@ -346,7 +604,7 @@ export class FighterAI {
       dist < 62 &&
       Math.abs(dy) < 48 &&
       self.vy > -2.6 &&
-      Math.random() < 0.16
+      Math.random() < cfg.airAttackChance
     ) {
       input.light = true;
       input.lightPressed = true;
@@ -362,32 +620,32 @@ export class FighterAI {
       return input;
     }
 
-    // Fair projectile response (occasional jump/dash rather than frame-perfect auto-dodge!)
+    // Projectile response scaled by difficulty
     const incomingProjectile = projectiles.find(
       (p) =>
         p.ownerIndex !== self.playerIndex &&
-        Math.abs(p.x - self.x) < 92 &&
-        Math.abs(p.y - (self.y - 28)) < 44 &&
+        Math.abs(p.x - self.x) < 104 &&
+        Math.abs(p.y - (self.y - 28)) < 46 &&
         Math.sign(p.vx) === Math.sign(self.x - p.x)
     );
     if (incomingProjectile && self.isGrounded && this.decisionCooldown <= 4) {
       const pDist = Math.abs(incomingProjectile.x - self.x);
-      if (pDist < 54 && self.canDash() && Math.random() < 0.16) {
+      if (pDist < 58 && self.canDash() && Math.random() < cfg.projDashChance) {
         input.dashDir = towardDir;
-        this.decisionCooldown = 26;
+        this.decisionCooldown = cfg.projReactCooldown;
         return input;
       }
-      if (pDist < 72 && Math.random() < 0.24) {
+      if (pDist < 76 && Math.random() < cfg.projJumpChance) {
         input.jump = true;
         input.jumpPressed = true;
         if (towardLeft) input.left = true;
         else input.right = true;
-        this.decisionCooldown = 26;
+        this.decisionCooldown = cfg.projReactCooldown;
         return input;
       }
     }
 
-    // === PRIORITY SPECIAL MOVE EXECUTION (fair, reliable, non-spammy cadence) ===
+    // === PRIORITY SPECIAL MOVE EXECUTION ===
     if (meterAndCooldownReady && this.specialReactionTimer <= 0) {
       const spRange = this.isSpecialInGoodRange(self, dist, sameHeight, dy);
 
@@ -398,9 +656,9 @@ export class FighterAI {
         if (self.canUseSpecial(SPECIAL_METER_COST)) {
           input.special = true;
           input.specialPressed = true;
-          this.attackCooldown = 42;
-          // Generous spacing between specials even with Infinite Meter house rule
-          this.specialReactionTimer = 84 + Math.floor(Math.random() * 54);
+          this.attackCooldown = cfg.specialAttackCooldown;
+          this.specialReactionTimer =
+            cfg.specialRepeatMin + Math.floor(Math.random() * cfg.specialRepeatSpan);
           return input;
         }
       } else if (spRange.shouldBackOff && self.isGrounded && !opponentAttacking) {
@@ -414,7 +672,7 @@ export class FighterAI {
       }
     }
 
-    // Brief neutral hesitation / breathing pause (gives player clean openings!)
+    // Brief neutral hesitation / breathing pause
     if (this.pauseFrames > 0 && self.isGrounded) {
       return input;
     }
@@ -442,10 +700,10 @@ export class FighterAI {
         if (Math.abs(navDx) > 46) {
           if (navDx < 0) input.left = true;
           else input.right = true;
-          if (Math.abs(navDx) <= 74 && this.platformActionCooldown === 0 && Math.random() < 0.22) {
+          if (Math.abs(navDx) <= 74 && this.platformActionCooldown === 0 && Math.random() < 0.24) {
             input.jump = true;
             input.jumpPressed = true;
-            this.platformActionCooldown = 34;
+            this.platformActionCooldown = 30;
           }
           return input;
         } else {
@@ -456,7 +714,7 @@ export class FighterAI {
           if (this.platformActionCooldown === 0) {
             input.jump = true;
             input.jumpPressed = true;
-            this.platformActionCooldown = 32;
+            this.platformActionCooldown = 28;
           }
           return input;
         }
@@ -470,7 +728,7 @@ export class FighterAI {
             if (towardLeft) input.left = true;
             else input.right = true;
           }
-          this.platformActionCooldown = 28;
+          this.platformActionCooldown = 26;
           return input;
         }
         if (myPlat) {
@@ -485,46 +743,55 @@ export class FighterAI {
       }
     }
 
-    // === NEUTRAL SPACING & ANTI-CORNER-TRAP DECISION LOOP ===
+    // === NEUTRAL SPACING & DECISION LOOP ===
     if (this.decisionCooldown === 0) {
-      this.decisionCooldown = 20 + Math.floor(Math.random() * 22);
+      this.decisionCooldown =
+        cfg.decisionMinFrames + Math.floor(Math.random() * cfg.decisionSpanFrames);
       const roll = Math.random();
 
       if (opponentNearCorner && dist < 115) {
-        // Give trapped players room to breathe & reset neutral instead of corner-pinning!
-        this.intent = roll < 0.48 ? 'DISENGAGE' : roll < 0.72 ? 'IDLE_PAUSE' : 'STRIKE';
+        this.intent =
+          roll < cfg.cornerRetreatThreshold
+            ? 'DISENGAGE'
+            : roll < cfg.cornerPauseThreshold
+              ? 'IDLE_PAUSE'
+              : 'STRIKE';
       } else if (dist > 145) {
-        this.intent = roll < 0.62 ? 'APPROACH' : roll < 0.78 ? 'JUMP_IN' : 'IDLE_PAUSE';
+        this.intent =
+          roll < cfg.farApproachThreshold
+            ? 'APPROACH'
+            : roll < cfg.farJumpThreshold
+              ? 'JUMP_IN'
+              : 'IDLE_PAUSE';
       } else if (dist > 62) {
         this.intent =
-          roll < 0.42
+          roll < cfg.midApproachThreshold
             ? 'APPROACH'
-            : roll < 0.64
+            : roll < cfg.midStrikeThreshold
               ? 'STRIKE'
-              : roll < 0.84
+              : roll < cfg.midPauseThreshold
                 ? 'IDLE_PAUSE'
                 : 'DISENGAGE';
       } else {
         this.intent =
-          roll < 0.44
+          roll < cfg.closeStrikeThreshold
             ? 'STRIKE'
-            : roll < 0.76
+            : roll < cfg.closeDisengageThreshold
               ? 'DISENGAGE'
               : 'IDLE_PAUSE';
       }
 
       if (this.intent === 'IDLE_PAUSE') {
-        this.pauseFrames = 18 + Math.floor(Math.random() * 20);
+        this.pauseFrames = cfg.pauseMinFrames + Math.floor(Math.random() * cfg.pauseSpanFrames);
       }
     }
 
     if (this.intent === 'APPROACH') {
-      if (dist > 46) {
+      if (dist > 44) {
         if (towardLeft) input.left = true;
         else input.right = true;
       }
     } else if (this.intent === 'DISENGAGE') {
-      // Backstep cleanly toward mid-stage so the player isn't corner-trapped
       if (dist < 155) {
         if (towardLeft) input.right = true;
         else input.left = true;
@@ -532,36 +799,43 @@ export class FighterAI {
     } else if (this.intent === 'JUMP_IN') {
       if (towardLeft) input.left = true;
       else input.right = true;
-      if (self.isGrounded && Math.random() < 0.09) {
+      if (self.isGrounded && Math.random() < cfg.jumpInChance) {
         input.jump = true;
         input.jumpPressed = true;
       }
     }
 
-    // === FAIR OFFENSIVE WINDOWS WITH CLEAR PUNISH OPENINGS ===
+    // === OFFENSIVE WINDOWS ===
     if (this.attackCooldown === 0 && this.intent !== 'DISENGAGE' && this.intent !== 'IDLE_PAUSE') {
-      // Occasional grab against a blocking player (not instant every time)
-      if (opponent.state === 'BLOCK' && sameHeight && dist <= THROW_RANGE && self.isGrounded && Math.random() < 0.14) {
+      if (
+        opponent.state === 'BLOCK' &&
+        sameHeight &&
+        dist <= THROW_RANGE &&
+        self.isGrounded &&
+        Math.random() < cfg.throwOnBlockChance
+      ) {
         input.throwPressed = true;
-        this.attackCooldown = 42;
+        this.attackCooldown = cfg.throwCooldown;
         return input;
       }
 
-      if (sameHeight && dist <= 52 && Math.random() < 0.14) {
-        if (Math.random() < 0.66) {
+      if (sameHeight && dist <= 52 && Math.random() < cfg.closeAttackChance) {
+        if (Math.random() < cfg.lightAttackBias) {
           input.light = true;
           input.lightPressed = true;
-          this.attackCooldown = 24 + Math.floor(Math.random() * 14);
+          this.attackCooldown =
+            cfg.lightCooldownMin + Math.floor(Math.random() * cfg.lightCooldownSpan);
         } else {
           input.heavy = true;
           input.heavyPressed = true;
-          this.attackCooldown = 34 + Math.floor(Math.random() * 14);
+          this.attackCooldown =
+            cfg.heavyCooldownMin + Math.floor(Math.random() * cfg.heavyCooldownSpan);
         }
-      } else if (sameHeight && dist > 56 && dist <= 82 && Math.random() < 0.045) {
-        // Occasional mistimed poke slightly out of range -> clear whiff punish window for player!
+      } else if (sameHeight && dist > 56 && dist <= 82 && Math.random() < cfg.whiffPokeChance) {
         input.light = true;
         input.lightPressed = true;
-        this.attackCooldown = 30 + Math.floor(Math.random() * 14);
+        this.attackCooldown =
+          cfg.lightCooldownMin + Math.floor(Math.random() * cfg.lightCooldownSpan);
       }
     }
 

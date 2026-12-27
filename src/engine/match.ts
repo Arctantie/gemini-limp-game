@@ -94,7 +94,7 @@ export class MatchEngine {
   public readonly stageConfig: StageConfig;
   public readonly mode: MatchMode;
   public readonly fighters: [Fighter, Fighter];
-  public readonly ai = new FighterAI();
+  public readonly ai: FighterAI;
   public readonly hazardManager: StageHazardManager;
   public readonly dropManager = new DropManager();
 
@@ -154,6 +154,7 @@ export class MatchEngine {
     this.stageConfig = getStageConfig(matchConfig.stageId);
     this.mode = matchConfig.mode;
     this.fighters = [new Fighter(0, p1Config), new Fighter(1, p2Config)];
+    this.ai = new FighterAI(matchConfig.cpuDifficulty);
     this.hazardManager = new StageHazardManager(
       matchConfig.stageId,
       matchConfig.houseRules.stageHazardsOff

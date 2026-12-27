@@ -1,7 +1,9 @@
 import { SoundEngine } from '../audio/soundEngine';
+import { CPU_DIFFICULTY_PRESETS, DEFAULT_CPU_DIFFICULTY } from '../engine/ai';
 import { FixedTimestepLoop } from '../engine/gameLoop';
 import { MatchEngine } from '../engine/match';
 import type {
+  CpuDifficulty,
   FighterConfig,
   HouseRules,
   LoadedFighterSprites,
@@ -45,6 +47,28 @@ import {
 
 type AppScreen = 'SELECT' | 'ONLINE_LOBBY' | 'STAGE_SELECT' | 'MATCH';
 
+const CPU_DIFFICULTY_STORAGE_KEY = 'aviv_showdown_cpu_difficulty';
+
+function getSavedCpuDifficulty(): CpuDifficulty {
+  try {
+    const raw = window.localStorage.getItem(CPU_DIFFICULTY_STORAGE_KEY);
+    if (raw === 'easy' || raw === 'medium' || raw === 'hard') {
+      return raw;
+    }
+  } catch {
+    // Ignore storage access errors in restricted browsing modes
+  }
+  return DEFAULT_CPU_DIFFICULTY;
+}
+
+function saveCpuDifficulty(difficulty: CpuDifficulty): void {
+  try {
+    window.localStorage.setItem(CPU_DIFFICULTY_STORAGE_KEY, difficulty);
+  } catch {
+    // Ignore storage access errors
+  }
+}
+
 export class AvivShowdownApp {
   private readonly root: HTMLElement;
   private readonly sound = new SoundEngine();
@@ -55,6 +79,7 @@ export class AvivShowdownApp {
   private sprites = new Map<string, LoadedFighterSprites>();
 
   private mode: MatchMode = 'CPU';
+  private cpuDifficulty: CpuDifficulty = getSavedCpuDifficulty();
   private p1Id: string;
   private p2Id: string;
   private activeSlot: 0 | 1 = 0;
@@ -422,6 +447,7 @@ export class AvivShowdownApp {
         roster: this.roster,
         sprites: this.sprites,
         mode: this.mode,
+        cpuDifficulty: this.cpuDifficulty,
         p1Id: this.p1Id,
         p2Id: this.p2Id,
         activeSlot: this.activeSlot,
@@ -475,6 +501,13 @@ export class AvivShowdownApp {
             return;
           }
           this.mode = mode;
+          this.renderSelectScreen();
+        },
+        onChangeCpuDifficulty: (difficulty) => {
+          this.sound.unlock();
+          this.sound.playMenuBlip();
+          this.cpuDifficulty = difficulty;
+          saveCpuDifficulty(difficulty);
           this.renderSelectScreen();
         },
         onToggleHouseRule: (rule) => {
@@ -692,12 +725,13 @@ export class AvivShowdownApp {
       mode: isOnline ? 'ONLINE_1V1' : this.mode,
       stageId: this.stageId,
       houseRules: { ...this.houseRules },
+      cpuDifficulty: this.cpuDifficulty,
     };
 
     const modePillText = isOnline
       ? `ONLINE • ${this.peer?.roomCode ?? ''} (${isHost ? 'P1' : 'P2'})`
       : this.mode === 'CPU'
-        ? '1P VS CPU'
+        ? `1P VS ${CPU_DIFFICULTY_PRESETS[this.cpuDifficulty].hudTag}`
         : 'LOCAL 2P';
 
     this.root.innerHTML = `

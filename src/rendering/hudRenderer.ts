@@ -1,3 +1,4 @@
+import { CPU_DIFFICULTY_PRESETS } from '../engine/ai';
 import {
   FIXED_FPS,
   GUARD_MAX,
@@ -30,8 +31,11 @@ export function renderHud(
   ctx.fillStyle = '#253252';
   ctx.fillRect(0, 52, STAGE_WIDTH, 1);
 
+  const cpuTag =
+    match.mode === 'CPU' ? CPU_DIFFICULTY_PRESETS[match.ai.getDifficulty()].hudTag : undefined;
+
   drawPlayerHud(ctx, p1, sprites[0], match.roundWins[0], false, frameTick);
-  drawPlayerHud(ctx, p2, sprites[1], match.roundWins[1], true, frameTick);
+  drawPlayerHud(ctx, p2, sprites[1], match.roundWins[1], true, frameTick, cpuTag);
 
   // Center timer box
   const timerBoxW = 42;
@@ -518,7 +522,8 @@ function drawPlayerHud(
   sprites: LoadedFighterSprites,
   roundWins: number,
   isRight: boolean,
-  frameTick: number
+  frameTick: number,
+  cpuTag?: string
 ): void {
   const portraitSize = 36;
   const barW = 158;
@@ -549,7 +554,7 @@ function drawPlayerHud(
     portraitSize - 2
   );
 
-  // Fighter name
+  // Fighter name + optional subtle CPU difficulty tag
   ctx.font = 'bold 7px "Press Start 2P", monospace';
   ctx.textAlign = isRight ? 'right' : 'left';
   ctx.textBaseline = 'top';
@@ -558,6 +563,18 @@ function drawPlayerHud(
   ctx.fillText(fighter.config.name, nameX + 1, 6);
   ctx.fillStyle = '#f8fafc';
   ctx.fillText(fighter.config.name, nameX, 5);
+
+  if (cpuTag && isRight) {
+    const nameWidth = ctx.measureText(fighter.config.name).width;
+    ctx.font = 'bold 5px "Press Start 2P", monospace';
+    const tagX = nameX - nameWidth - 5;
+    const tagColor =
+      cpuTag.includes('HARD') ? '#ff6b6b' : cpuTag.includes('EASY') ? '#7bf1a8' : '#ffd166';
+    ctx.fillStyle = '#0c1020';
+    ctx.fillText(cpuTag, tagX + 1, 7);
+    ctx.fillStyle = tagColor;
+    ctx.fillText(cpuTag, tagX, 6);
+  }
 
   // Round win pips
   for (let i = 0; i < ROUNDS_TO_WIN; i++) {
