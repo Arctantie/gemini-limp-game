@@ -97,6 +97,8 @@ export interface FighterConfig {
   palette: FighterPalette;
   stats: FighterStats;
   specialMove: SpecialMoveConfig;
+  /** Optional 2-line rival banter keyed by opponent fighter id: [thisFighterLine, opponentReply] */
+  rivalIntros?: Record<string, [string, string]>;
   /** True for characters added at runtime via Quick Add modal (stored in localStorage) */
   isCustom?: boolean;
 }
@@ -107,14 +109,39 @@ export type FighterState =
   | 'JUMP'
   | 'LIGHT_ATTACK'
   | 'HEAVY_ATTACK'
+  | 'COMBO_1'
+  | 'COMBO_2'
+  | 'COMBO_3'
+  | 'AIR_ATTACK'
   | 'BLOCK'
+  | 'PARRY_FLASH'
+  | 'THROW'
+  | 'THROWN'
+  | 'DASH'
   | 'SPECIAL'
   | 'HITSTUN'
   | 'KO';
 
 export type MatchMode = 'CPU' | 'LOCAL_2P';
 
+export type StageId = 'orna_classroom' | 'steampunk_lab' | 'nachson_class';
+
+export interface HouseRules {
+  lowGravity: boolean;
+  hyperSpeed: boolean;
+  infiniteMeter: boolean;
+  oneHpSuddenDeath: boolean;
+  stageHazardsOff: boolean;
+}
+
+export interface MatchConfig {
+  mode: MatchMode;
+  stageId: StageId;
+  houseRules: HouseRules;
+}
+
 export type MatchPhase =
+  | 'RIVAL_INTRO'
   | 'ROUND_INTRO'
   | 'FIGHTING'
   | 'ROUND_OVER'
@@ -139,7 +166,14 @@ export interface InputState {
   jumpPressed: boolean;
   lightPressed: boolean;
   heavyPressed: boolean;
+  blockPressed: boolean;
   specialPressed: boolean;
+  /** Directional dash trigger (-1 = dash left, 1 = dash right, 0 = none) */
+  dashDir: -1 | 0 | 1;
+  /** Close-range throw trigger (Light+Heavy simultaneously on PC, or Grab / double-Heavy on mobile) */
+  throwPressed: boolean;
+  /** True if any button was pressed this frame (used to skip Rival Intros) */
+  anyPressed: boolean;
 }
 
 export interface LoadedFighterSprites {
@@ -161,6 +195,19 @@ export interface LoadedFighterSprites {
 
 export type StatusEffectKind = 'POISON' | 'SILENCE' | 'GLITCH';
 
+export type DropKind = 'HEAL' | 'FULL_METER' | 'SPEED_BOOST' | 'TRAP';
+
+export interface MidRoundDrop {
+  id: number;
+  x: number;
+  y: number;
+  vy: number;
+  kind: DropKind;
+  phase: 'TELEGRAPH' | 'FALLING' | 'CRATE' | 'TRAP_ACTIVE';
+  timerFrames: number;
+  maxTimerFrames: number;
+}
+
 export interface Projectile {
   id: number;
   ownerIndex: 0 | 1;
@@ -178,6 +225,7 @@ export interface Projectile {
   lifeFrames: number;
   maxLifeFrames: number;
   facing: 1 | -1;
+  isSpecial?: boolean;
   statusEffect?: {
     kind: StatusEffectKind;
     durationFrames: number;
@@ -248,6 +296,7 @@ export interface Shockwave {
   life: number;
   maxLife: number;
   hitApplied: boolean;
+  isSpecial?: boolean;
 }
 
 export interface Afterimage {
@@ -276,4 +325,39 @@ export interface CalloutBanner {
   playerIndex: 0 | 1;
   framesRemaining: number;
   totalFrames: number;
+}
+
+export interface RivalIntroState {
+  lines: [string, string];
+  framesRemaining: number;
+  totalFrames: number;
+}
+
+export interface PlayerMatchStats {
+  damageDealt: number;
+  parries: number;
+  throwsLanded: number;
+  specialsUsed: number;
+  maxCombo: number;
+  blockFrames: number;
+  totalActiveFrames: number;
+  lightAttacks: number;
+  heavyAttacks: number;
+  comebackRoundWon: boolean;
+  flawlessRoundWon: boolean;
+  kos: number;
+}
+
+export interface MatchBadge {
+  label: string;
+  color: string;
+  description: string;
+}
+
+export interface MatchSummary {
+  winnerIndex: 0 | 1 | null;
+  roundWins: [number, number];
+  stats: [PlayerMatchStats, PlayerMatchStats];
+  badges: [MatchBadge[], MatchBadge[]];
+  winStreaks: [number, number];
 }

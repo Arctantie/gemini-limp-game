@@ -19,8 +19,16 @@ import type { FighterConfig, SpecialMoveType } from '../engine/types';
  *   spriteScale  : Optional visual scale multiplier (default 1). Hitboxes and
  *                  hurtboxes stay fixed for fair gameplay.
  *   spriteOffset : Optional `{ x, y }` anchor tweak in logical world units.
+ *   rivalIntros  : Optional map of opponent `id` -> `[fighterLine, opponentReply]`.
  * ============================================================================
  */
+
+export const GENERIC_RIVAL_INTROS: ReadonlyArray<[string, string]> = [
+  ['"Hope you stretched. This round is mine!"', '"Save the talk—let the fists decide."'],
+  ['"Ready to lose in front of the whole squad?"', '"Not a chance. Step up!"'],
+  ['"No mercy—even among friends!"', '"Wouldn\'t have it any other way."'],
+  ['"Watch out for my special meter."', '"I\'ll just parry it. Bring it!"'],
+];
 
 export const SPECIAL_MOVE_ARCHETYPES: Record<
   SpecialMoveType,
@@ -34,50 +42,50 @@ export const SPECIAL_MOVE_ARCHETYPES: Record<
   },
   PHONE_VIDEO: {
     label: 'Viral Phone Blast',
-    defaultDescription: 'Records a quick clip and blasts the enemy with massive viral damage.',
-    defaultDamage: 34,
+    defaultDescription: 'Records a quick clip and blasts the enemy with massive viral damage (Parry only!).',
+    defaultDamage: 30,
     defaultCooldownMs: 12000,
   },
   MEDICINE_DOT: {
     label: 'Rx Poison DoT',
-    defaultDescription: 'Prescribes potent medicine dealing steady damage over 4.5 seconds.',
-    defaultDamage: 32,
+    defaultDescription: 'Prescribes potent medicine dealing steady damage over 4.5 seconds (Parry only!).',
+    defaultDamage: 26,
     defaultCooldownMs: 12000,
   },
   CARD_21_SILENCE: {
     label: 'Card 21 Silence',
-    defaultDescription: 'Flashes the 21 card so the enemy cannot attack for 4.5 seconds.',
+    defaultDescription: 'Flashes the 21 card so the enemy cannot attack for 4.5 seconds (Parry only!).',
     defaultDamage: 8,
     defaultCooldownMs: 12000,
   },
   VIBECODE_GLITCH: {
     label: 'Gemini Glitch',
-    defaultDescription: 'Vibecodes on Gemini, glitching the enemy with lag stutters + damage.',
-    defaultDamage: 30,
+    defaultDescription: 'Vibecodes on Gemini, glitching the enemy with lag stutters + damage (Parry only!).',
+    defaultDamage: 26,
     defaultCooldownMs: 12000,
   },
   PROJECTILE: {
     label: 'Energy Projectile',
-    defaultDescription: 'Fires a high-impact 8-bit energy blast across the arena.',
+    defaultDescription: 'Fires an unblockable high-impact 8-bit energy blast across the arena.',
     defaultDamage: 24,
     defaultCooldownMs: 10000,
   },
   DASH_STRIKE: {
     label: 'Blitz Dash Strike',
-    defaultDescription: 'Rockets forward in a blazing multi-hit rush.',
-    defaultDamage: 26,
+    defaultDescription: 'Rockets forward in a blazing multi-hit rush (Parry only!).',
+    defaultDamage: 25,
     defaultCooldownMs: 10000,
   },
   AREA_SLAM: {
     label: 'Earthquake Slam',
-    defaultDescription: 'Leaps and crashes down, sending dual shockwaves.',
-    defaultDamage: 28,
+    defaultDescription: 'Leaps and crashes down, sending dual shockwaves (Parry only!).',
+    defaultDamage: 26,
     defaultCooldownMs: 11000,
   },
   UPPERCUT_LAUNCH: {
     label: 'Rising Uppercut',
-    defaultDescription: 'Invulnerable rising launcher that blasts foes skyward.',
-    defaultDamage: 27,
+    defaultDescription: 'Invulnerable rising launcher that blasts foes skyward (Parry only!).',
+    defaultDamage: 26,
     defaultCooldownMs: 11000,
   },
 };
@@ -110,10 +118,16 @@ export const ROSTER: FighterConfig[] = [
       name: 'BROWN BANANA',
       type: 'BANANA_BUFF',
       description: 'Pulls out a peeled brown banana and eats it for 5s of health regen + extra damage.',
-      damage: 25,
+      damage: 24,
       cooldownMs: 12000,
       projectileColor: '#c98a2c',
       effectStyle: 'banana',
+    },
+    rivalIntros: {
+      nadav: ['"Put the phone away, Nadav—the Captain is talking."', '"Smile for the clip, Haitin! This is going viral."'],
+      milstein: ['"Doc, tell me—is a brown banana medically approved?"', '"Absolutely not. I\'m writing you a prescription."'],
+      filus: ['"Rizz won\'t save you from Captain power."', '"Just wait till you see Card 21, Cap."'],
+      eitan: ['"Did you buff yourself in the code, Eitan?"', '"Strictly balanced. Now hold still while I vibecode."'],
     },
   },
   {
@@ -142,11 +156,17 @@ export const ROSTER: FighterConfig[] = [
     specialMove: {
       name: 'VIRAL VIDEO',
       type: 'PHONE_VIDEO',
-      description: 'Pulls out his phone, films a quick clip, and shows it to the enemy for massive damage.',
-      damage: 34,
+      description: 'Films a quick clip and blasts the enemy with massive viral damage (Parry only!).',
+      damage: 30,
       cooldownMs: 12000,
       projectileColor: '#ff3b4e',
       effectStyle: 'phone',
+    },
+    rivalIntros: {
+      haitin: ['"Let\'s get this Captain takedown in 4K!"', '"One brown banana and your phone is toast."'],
+      milstein: ['"Any medical cure for getting ratioed, Doc?"', '"Yes—a heavy dose of Rx Overdose."'],
+      filus: ['"Your rizz is about to get exposed on camera!"', '"Flash all the clips you want, Card 21 wins."'],
+      eitan: ['"Hope your server can handle this viral blast."', '"I\'ll patch you out in real time."'],
     },
   },
   {
@@ -175,11 +195,16 @@ export const ROSTER: FighterConfig[] = [
     specialMove: {
       name: 'RX PRESCRIPTION',
       type: 'MEDICINE_DOT',
-      description: 'Prescribes potent medicine to the enemy, dealing steady damage over 4.5 seconds.',
-      damage: 32,
+      description: 'Prescribes potent medicine dealing steady damage over 4.5s (Parry only!).',
+      damage: 26,
       cooldownMs: 12000,
       projectileColor: '#2ec4b6',
       effectStyle: 'medicine',
+    },
+    rivalIntros: {
+      filus: ['"Diagnosis: terminal overconfidence."', '"Only side effect is your attacks getting locked."'],
+      eitan: ['"Too much screen time, Eitan. Take two of these."', '"Can\'t—Gemini is mid-compile right now!"'],
+      haitin: ['"You\'re seriously eating a peel-less brown banana?"', '"Peak nutrition, Doc. Watch and learn!"'],
     },
   },
   {
@@ -208,11 +233,15 @@ export const ROSTER: FighterConfig[] = [
     specialMove: {
       name: 'CARD 21',
       type: 'CARD_21_SILENCE',
-      description: 'Pulls out a glowing 21 card—the enemy cannot attack him for 4.5 seconds.',
+      description: 'Flashes a glowing 21 card—locks enemy attacks for 4.5s (Parry only!).',
       damage: 8,
       cooldownMs: 12000,
       projectileColor: '#ffd166',
       effectStyle: 'card21',
+    },
+    rivalIntros: {
+      eitan: ['"Can Gemini generate rizz like this?"', '"Let\'s see your rizz survive 999ms ping."'],
+      nadav: ['"Careful who you film—Card 21 is loaded."', '"Parry timing ready. Bring it!"'],
     },
   },
   {
@@ -241,11 +270,27 @@ export const ROSTER: FighterConfig[] = [
     specialMove: {
       name: 'GEMINI VIBECODE',
       type: 'VIBECODE_GLITCH',
-      description: 'Pulls out a laptop with Gemini and vibecodes, causing the enemy to glitch & lag for 4s.',
-      damage: 30,
+      description: 'Vibecodes on Gemini, glitching & lagging the enemy for 4s (Parry only!).',
+      damage: 26,
       cooldownMs: 12000,
       projectileColor: '#38bdf8',
       effectStyle: 'gemini',
     },
+    rivalIntros: {
+      haitin: ['"I built this arena, Captain—I know every pixel."', '"Then you should\'ve nerfed the brown banana!"'],
+      filus: ['"Watch what happens when I vibecode your hitbox."', '"Card 21 says you can\'t even type."'],
+    },
   },
 ];
+
+export function resolveRivalIntro(p1: FighterConfig, p2: FighterConfig): [string, string] {
+  if (p1.rivalIntros && p1.rivalIntros[p2.id]) {
+    return p1.rivalIntros[p2.id];
+  }
+  if (p2.rivalIntros && p2.rivalIntros[p1.id]) {
+    const [p2Line, p1Reply] = p2.rivalIntros[p1.id];
+    return [p1Reply, p2Line];
+  }
+  const idx = Math.floor(Math.random() * GENERIC_RIVAL_INTROS.length);
+  return GENERIC_RIVAL_INTROS[idx];
+}

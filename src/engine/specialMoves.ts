@@ -145,10 +145,16 @@ function createThemedSuperBurst(fighter: Fighter, ctx: SpecialMoveContext): void
 /**
  * Initiates a fighter's configured special move cleanly from their roster config.
  */
-export function activateSpecialMove(fighter: Fighter, ctx: SpecialMoveContext): void {
+export function activateSpecialMove(
+  fighter: Fighter,
+  ctx: SpecialMoveContext,
+  infiniteMeter = false
+): void {
   const sp = fighter.config.specialMove;
-  fighter.specialMeter = Math.max(0, fighter.specialMeter - SPECIAL_METER_COST);
-  fighter.specialCooldownMs = sp.cooldownMs;
+  fighter.specialMeter = infiniteMeter
+    ? 100
+    : Math.max(0, fighter.specialMeter - SPECIAL_METER_COST);
+  fighter.specialCooldownMs = infiniteMeter ? 1800 : sp.cooldownMs;
   fighter.setState('SPECIAL');
 
   ctx.showCallout({
@@ -374,10 +380,11 @@ export function updateSpecialMove(fighter: Fighter, ctx: SpecialMoveContext): bo
           lifeFrames: 86,
           maxLifeFrames: 86,
           facing: fighter.facing,
+          isSpecial: true,
           statusEffect: {
             kind: 'POISON',
             durationFrames: 270,
-            tickDamage: 4,
+            tickDamage: 3,
           },
         });
         ctx.playSound('projectile');
@@ -422,6 +429,7 @@ export function updateSpecialMove(fighter: Fighter, ctx: SpecialMoveContext): bo
           lifeFrames: 82,
           maxLifeFrames: 82,
           facing: fighter.facing,
+          isSpecial: true,
           statusEffect: {
             kind: 'SILENCE',
             durationFrames: 270,
@@ -485,10 +493,11 @@ export function updateSpecialMove(fighter: Fighter, ctx: SpecialMoveContext): bo
           lifeFrames: 78,
           maxLifeFrames: 78,
           facing: fighter.facing,
+          isSpecial: true,
           statusEffect: {
             kind: 'GLITCH',
             durationFrames: 240,
-            tickDamage: 4,
+            tickDamage: 3,
           },
         });
         ctx.playSound('projectile');
@@ -521,7 +530,7 @@ export function updateSpecialMove(fighter: Fighter, ctx: SpecialMoveContext): bo
     case 'PROJECTILE': {
       if (f === 8 && !fighter.specialActionTriggered) {
         fighter.specialActionTriggered = true;
-        const scaledDmg = Math.max(12, Math.round(sp.damage * (0.75 + fighter.config.stats.power * 0.04)));
+        const scaledDmg = Math.max(12, Math.round(sp.damage * (0.75 + fighter.config.stats.power * 0.035)));
         ctx.spawnProjectile({
           id: ctx.nextProjectileId(),
           ownerIndex: fighter.playerIndex,
@@ -539,6 +548,7 @@ export function updateSpecialMove(fighter: Fighter, ctx: SpecialMoveContext): bo
           lifeFrames: 82,
           maxLifeFrames: 82,
           facing: fighter.facing,
+          isSpecial: true,
         });
         ctx.playSound('projectile');
         ctx.triggerScreenShake(4);
@@ -630,6 +640,7 @@ export function updateSpecialMove(fighter: Fighter, ctx: SpecialMoveContext): bo
           life: 28,
           maxLife: 28,
           hitApplied: false,
+          isSpecial: true,
         });
         ctx.spawnShockwave({
           ownerIndex: fighter.playerIndex,
@@ -643,6 +654,7 @@ export function updateSpecialMove(fighter: Fighter, ctx: SpecialMoveContext): bo
           life: 28,
           maxLife: 28,
           hitApplied: false,
+          isSpecial: true,
         });
       }
       return f >= 34 && fighter.isGrounded;

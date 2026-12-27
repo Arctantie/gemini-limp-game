@@ -1,6 +1,14 @@
-import type { FighterConfig, LoadedFighterSprites, MatchMode } from '../engine/types';
+import type {
+  FighterConfig,
+  HouseRules,
+  LoadedFighterSprites,
+  MatchMode,
+  StageId,
+} from '../engine/types';
 import { SPECIAL_MOVE_ARCHETYPES } from '../fighters/roster';
 import { drawSpriteContain, getCachedFighterSprites } from '../rendering/spriteLoader';
+import { renderStageThumbnail } from '../rendering/stageRenderer';
+import { STAGES } from '../stages/stages';
 
 export interface CharacterSelectState {
   roster: FighterConfig[];
@@ -9,6 +17,8 @@ export interface CharacterSelectState {
   p1Id: string;
   p2Id: string;
   activeSlot: 0 | 1;
+  stageId: StageId;
+  houseRules: HouseRules;
   muted: boolean;
 }
 
@@ -16,12 +26,26 @@ export interface CharacterSelectCallbacks {
   onSelectFighter: (slot: 0 | 1, fighterId: string) => void;
   onSwitchActiveSlot: (slot: 0 | 1) => void;
   onChangeMode: (mode: MatchMode) => void;
+  onSelectStage: (stageId: StageId) => void;
+  onToggleHouseRule: (rule: keyof HouseRules) => void;
   onToggleMute: () => void;
   onOpenQuickAdd: () => void;
   onDeleteCustom: (fighterId: string) => void;
   onRandomize: () => void;
   onStartMatch: () => void;
 }
+
+const HOUSE_RULE_ITEMS: ReadonlyArray<{
+  key: keyof HouseRules;
+  label: string;
+  desc: string;
+}> = [
+  { key: 'lowGravity', label: 'LOW GRAVITY', desc: 'Floaty jumps & air combos' },
+  { key: 'hyperSpeed', label: 'HYPER 1.5X', desc: '1.5x simulation speed' },
+  { key: 'infiniteMeter', label: 'INF METER', desc: 'Special bar stays full' },
+  { key: 'oneHpSuddenDeath', label: '1-HP DEATH', desc: 'Both spawn at 1 HP' },
+  { key: 'stageHazardsOff', label: 'HAZARDS OFF', desc: 'Pure 1v1 competitive' },
+];
 
 function renderPortraitIntoCanvas(
   canvas: HTMLCanvasElement,
@@ -65,6 +89,7 @@ export function renderCharacterSelect(
 ): void {
   const p1 = state.roster.find((f) => f.id === state.p1Id) ?? state.roster[0];
   const p2 = state.roster.find((f) => f.id === state.p2Id) ?? state.roster[1] ?? state.roster[0];
+  const activeRuleCount = Object.values(state.houseRules).filter(Boolean).length;
 
   container.innerHTML = `
     <section class="select-screen" id="character-select-screen">
@@ -212,10 +237,67 @@ export function renderCharacterSelect(
         </article>
       </div>
 
+      <!-- STAGE PICKER & HOUSE RULES BAR -->
+      <section class="setup-bar" aria-label="Stage Picker and House Rules">
+        <div class="stage-picker-block">
+          <div class="setup-heading-row">
+            <span class="setup-label">SELECT STAGE</span>
+            <span class="setup-hint">${state.houseRules.stageHazardsOff ? 'HAZARDS DISABLED' : 'HAZARDS ACTIVE'}</span>
+          </div>
+          <div class="stage-picker-grid" id="stage-picker-grid">
+            ${STAGES.map((stage) => {
+              const selected = stage.id === state.stageId;
+              return `
+                <button
+                  type="button"
+                  id="stage-card-${stage.id}"
+                  data-stage-id="${stage.id}"
+                  class="stage-card ${selected ? 'is-selected' : ''}"
+                  style="--stage-accent:${stage.accentColor}"
+                >
+                  <canvas class="pixel-canvas stage-thumb" width="160" height="90" data-stage-thumb="${stage.id}"></canvas>
+                  <div class="stage-card-info">
+                    <div class="stage-card-name">${stage.name}</div>
+                    <div class="stage-card-sub">${stage.subtitle}</div>
+                    <div class="stage-card-hazards">${stage.hazardSummary}</div>
+                  </div>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        </div>
+
+        <div class="house-rules-block" id="house-rules-bar">
+          <div class="setup-heading-row">
+            <span class="setup-label">HOUSE RULES</span>
+            <span class="setup-hint">${activeRuleCount > 0 ? `${activeRuleCount} ACTIVE` : 'STANDARD RULES'}</span>
+          </div>
+          <div class="house-rules-grid">
+            ${HOUSE_RULE_ITEMS.map((item) => {
+              const on = state.houseRules[item.key];
+              return `
+                <button
+                  type="button"
+                  id="rule-toggle-${item.key}"
+                  data-rule-key="${item.key}"
+                  class="rule-chip ${on ? 'is-on' : ''}"
+                  aria-pressed="${on}"
+                  title="${item.desc}"
+                >
+                  <span class="rule-dot"></span>
+                  <span class="rule-name">${item.label}</span>
+                  <span class="rule-desc">${item.desc}</span>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      </section>
+
       <footer class="select-footer-legend">
-        <span><strong>P1:</strong> WASD Move/Jump • F Punch • G Kick • H Block • Space Special</span>
+        <span><strong>P1:</strong> WASD Move/Jump • Double-Tap A/D Dash • F Combo (x3) • G Kick • F+G Throw • H Block/Parry • Space Special</span>
         <span class="legend-sep">|</span>
-        <span><strong>P2:</strong> Arrows Move/Jump • J Punch • K Kick • L Block • Enter Special</span>
+        <span><strong>P2:</strong> Arrows Move/Jump • Double-Tap ←/→ Dash • J Combo • K Kick • J+K Throw • L Block/Parry • Enter Special</span>
       </footer>
     </section>
   `;
@@ -230,6 +312,14 @@ export function renderCharacterSelect(
     const fighter = state.roster.find((f) => f.id === id);
     if (fighter) {
       renderPortraitIntoCanvas(canvas, fighter, state.sprites);
+    }
+  });
+
+  // Render crisp 8-bit canvas thumbnails for all 3 stages
+  container.querySelectorAll<HTMLCanvasElement>('canvas[data-stage-thumb]').forEach((canvas) => {
+    const stageId = canvas.dataset.stageThumb as StageId | undefined;
+    if (stageId) {
+      renderStageThumbnail(canvas, stageId);
     }
   });
 
@@ -257,6 +347,20 @@ export function renderCharacterSelect(
       e.stopPropagation();
       const id = btn.dataset.deleteId;
       if (id) cb.onDeleteCustom(id);
+    });
+  });
+
+  container.querySelectorAll<HTMLButtonElement>('button[data-stage-id]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const sid = btn.dataset.stageId as StageId | undefined;
+      if (sid) cb.onSelectStage(sid);
+    });
+  });
+
+  container.querySelectorAll<HTMLButtonElement>('button[data-rule-key]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const key = btn.dataset.ruleKey as keyof HouseRules | undefined;
+      if (key) cb.onToggleHouseRule(key);
     });
   });
 }

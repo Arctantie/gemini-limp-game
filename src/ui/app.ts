@@ -1,7 +1,15 @@
 import { SoundEngine } from '../audio/soundEngine';
 import { FixedTimestepLoop } from '../engine/gameLoop';
 import { MatchEngine } from '../engine/match';
-import type { FighterConfig, LoadedFighterSprites, MatchMode } from '../engine/types';
+import type {
+  FighterConfig,
+  HouseRules,
+  LoadedFighterSprites,
+  MatchConfig,
+  MatchMode,
+  MatchSummary,
+  StageId,
+} from '../engine/types';
 import {
   deleteCustomFighter,
   getFullRoster,
@@ -14,6 +22,7 @@ import {
   loadFighterSprites,
   preloadRosterSprites,
 } from '../rendering/spriteLoader';
+import { getStageConfig, STAGES } from '../stages/stages';
 import { renderCharacterSelect } from './characterSelect';
 import { openQuickAddModal } from './quickAddModal';
 import { isTouchOrNarrowDevice, TouchControls } from './touchControls';
@@ -33,6 +42,14 @@ export class AvivShowdownApp {
   private p1Id: string;
   private p2Id: string;
   private activeSlot: 0 | 1 = 0;
+  private stageId: StageId = 'orna_classroom';
+  private houseRules: HouseRules = {
+    lowGravity: false,
+    hyperSpeed: false,
+    infiniteMeter: false,
+    oneHpSuddenDeath: false,
+    stageHazardsOff: false,
+  };
 
   private match: MatchEngine | null = null;
   private loop: FixedTimestepLoop | null = null;
@@ -94,6 +111,8 @@ export class AvivShowdownApp {
         p1Id: this.p1Id,
         p2Id: this.p2Id,
         activeSlot: this.activeSlot,
+        stageId: this.stageId,
+        houseRules: { ...this.houseRules },
         muted: this.sound.isMuted(),
       },
       {
@@ -118,6 +137,18 @@ export class AvivShowdownApp {
           this.sound.unlock();
           this.sound.playMenuBlip();
           this.mode = mode;
+          this.renderSelectScreen();
+        },
+        onSelectStage: (stageId) => {
+          this.sound.unlock();
+          this.sound.playMenuBlip();
+          this.stageId = stageId;
+          this.renderSelectScreen();
+        },
+        onToggleHouseRule: (rule) => {
+          this.sound.unlock();
+          this.sound.playMenuBlip();
+          this.houseRules[rule] = !this.houseRules[rule];
           this.renderSelectScreen();
         },
         onToggleMute: () => {
@@ -163,6 +194,8 @@ export class AvivShowdownApp {
             this.p1Id = this.roster[idx1].id;
             this.p2Id = this.roster[idx2].id;
           }
+          const rndStage = STAGES[Math.floor(Math.random() * STAGES.length)];
+          if (rndStage) this.stageId = rndStage.id;
           this.renderSelectScreen();
         },
         onStartMatch: () => {
@@ -176,6 +209,16 @@ export class AvivShowdownApp {
     );
   }
 
+  private getActiveRuleBadges(): string[] {
+    const badges: string[] = [];
+    if (this.houseRules.lowGravity) badges.push('LOW GRAV');
+    if (this.houseRules.hyperSpeed) badges.push('1.5X SPD');
+    if (this.houseRules.infiniteMeter) badges.push('INF SP');
+    if (this.houseRules.oneHpSuddenDeath) badges.push('1-HP');
+    if (this.houseRules.stageHazardsOff) badges.push('NO HAZ');
+    return badges;
+  }
+
   /**
    * Ensures both selected fighters' PNG sprites are preloaded before rendering
    * the match canvas and starting the 60 FPS loop.
@@ -184,6 +227,8 @@ export class AvivShowdownApp {
     const token = ++this.matchLaunchToken;
     const p1Config = this.roster.find((f) => f.id === this.p1Id) ?? this.roster[0];
     const p2Config = this.roster.find((f) => f.id === this.p2Id) ?? this.roster[1] ?? this.roster[0];
+    const stageConfig = getStageConfig(this.stageId);
+    const ruleBadges = this.getActiveRuleBadges();
 
     const [p1Sprites, p2Sprites] = await Promise.all([
       loadFighterSprites(p1Config),
@@ -196,12 +241,20 @@ export class AvivShowdownApp {
       return;
     }
 
+    const matchConfig: MatchConfig = {
+      mode: this.mode,
+      stageId: this.stageId,
+      houseRules: { ...this.houseRules },
+    };
+
     this.root.innerHTML = `
       <section class="match-screen" id="match-screen">
         <header class="match-topbar">
           <div class="match-topbar-left">
             <button type="button" id="back-to-select-btn" class="arcade-btn arcade-btn-ghost compact-btn">◀ ROSTER</button>
             <span class="match-mode-pill">${this.mode === 'CPU' ? '1P VS CPU' : 'LOCAL 2P'}</span>
+            <span class="match-stage-pill" id="match-stage-pill">${stageConfig.name}</span>
+            ${ruleBadges.map((b) => `<span class="match-rule-pill">${b}</span>`).join('')}
           </div>
           <div class="match-topbar-title">AVIV SHOWDOWN</div>
           <div class="match-topbar-right">
@@ -216,17 +269,19 @@ export class AvivShowdownApp {
           <div class="arena-frame">
             <canvas id="game-canvas" class="pixel-canvas arena-canvas"></canvas>
 
-            <!-- Post-Match Victory Overlay -->
+            <!-- Post-Match Victory Overlay with Match Stats & Badges -->
             <div class="victory-overlay is-hidden" id="victory-overlay" role="dialog" aria-live="polite">
               <div class="victory-card">
-                <div class="victory-kicker">MATCH COMPLETE</div>
+                <div class="victory-kicker">MATCH COMPLETE • ${stageConfig.name}</div>
                 <div class="victory-winner-row">
                   <canvas id="victory-portrait" width="96" height="96" class="pixel-canvas victory-portrait"></canvas>
                   <div>
                     <h2 id="victory-headline" class="victory-headline">WINNER!</h2>
                     <p id="victory-sub" class="victory-sub">2 - 0</p>
+                    <p id="victory-streak" class="victory-streak"></p>
                   </div>
                 </div>
+                <div class="victory-stats-grid" id="victory-stats-grid"></div>
                 <div class="victory-actions">
                   <button type="button" id="rematch-btn" class="arcade-btn arcade-btn-primary">REMATCH</button>
                   <button type="button" id="victory-select-btn" class="arcade-btn arcade-btn-secondary">CHARACTER SELECT</button>
@@ -239,18 +294,22 @@ export class AvivShowdownApp {
         <footer class="controls-legend" id="controls-legend">
           <div class="legend-group">
             <span class="legend-tag legend-p1">P1</span>
-            <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move/Jump</span>
-            <span><kbd>F</kbd> Punch</span>
+            <span><kbd>WASD</kbd> Move/Jump</span>
+            <span><kbd>2×A/D</kbd> Dash</span>
+            <span><kbd>F</kbd> Combo</span>
             <span><kbd>G</kbd> Kick</span>
-            <span><kbd>H</kbd> Block</span>
+            <span><kbd>F+G</kbd> Throw</span>
+            <span><kbd>H</kbd> Block/Parry</span>
             <span><kbd>Space</kbd> Special</span>
           </div>
           <div class="legend-group ${this.mode === 'CPU' ? 'is-dimmed' : ''}">
             <span class="legend-tag legend-p2">${this.mode === 'CPU' ? 'CPU' : 'P2'}</span>
-            <span><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd> Move/Jump</span>
-            <span><kbd>J</kbd> Punch</span>
+            <span><kbd>↑←↓→</kbd> Move</span>
+            <span><kbd>2×←/→</kbd> Dash</span>
+            <span><kbd>J</kbd> Combo</span>
             <span><kbd>K</kbd> Kick</span>
-            <span><kbd>L</kbd> Block</span>
+            <span><kbd>J+K</kbd> Throw</span>
+            <span><kbd>L</kbd> Block/Parry</span>
             <span><kbd>Enter</kbd> Special</span>
           </div>
         </footer>
@@ -273,6 +332,8 @@ export class AvivShowdownApp {
     const victoryOverlay = this.root.querySelector('#victory-overlay') as HTMLDivElement;
     const victoryHeadline = this.root.querySelector('#victory-headline') as HTMLElement;
     const victorySub = this.root.querySelector('#victory-sub') as HTMLElement;
+    const victoryStreak = this.root.querySelector('#victory-streak') as HTMLElement;
+    const victoryStatsGrid = this.root.querySelector('#victory-stats-grid') as HTMLDivElement;
     const victoryPortrait = this.root.querySelector('#victory-portrait') as HTMLCanvasElement;
     const rotateOverlay = this.root.querySelector('#rotate-overlay') as HTMLDivElement;
 
@@ -283,6 +344,14 @@ export class AvivShowdownApp {
     matchScreen.addEventListener('gesturechange', preventZoom, { passive: false });
     matchScreen.addEventListener('gestureend', preventZoom, { passive: false });
     canvas.addEventListener('touchend', preventZoom, { passive: false });
+
+    // Tapping or clicking the canvas skips the Rival Intro dialogue cleanly!
+    canvas.addEventListener('pointerdown', () => {
+      this.sound.unlock();
+      if (this.match && this.match.phase === 'RIVAL_INTRO') {
+        this.match.skipRivalIntro();
+      }
+    });
 
     this.touchControls = new TouchControls(this.input, () => this.sound.unlock());
     viewport.appendChild(this.touchControls.element);
@@ -319,6 +388,7 @@ export class AvivShowdownApp {
     this.root.querySelector('#rematch-btn')?.addEventListener('click', () => {
       this.sound.playMenuConfirm();
       this.stopMatch();
+      // House Rules & Stage Selection stay preserved across rematches!
       void this.launchMatchScreen();
     });
 
@@ -329,12 +399,26 @@ export class AvivShowdownApp {
     });
 
     const renderer = new ArenaRenderer(canvas);
-    this.match = new MatchEngine(p1Config, p2Config, this.mode, this.sound, {
-      onMatchOver: (winnerIndex) => {
+    this.match = new MatchEngine(p1Config, p2Config, matchConfig, this.sound, {
+      onMatchOver: (summary: MatchSummary) => {
+        const winnerIndex = summary.winnerIndex;
         const winner = winnerIndex !== null ? this.match!.fighters[winnerIndex] : null;
         const winSprites = winnerIndex === 0 ? p1Sprites : p2Sprites;
         victoryHeadline.textContent = winner ? `${winner.config.name} WINS!` : 'DRAW MATCH!';
-        victorySub.textContent = `FINAL SCORE: ${this.match!.roundWins[0]} - ${this.match!.roundWins[1]}`;
+        victorySub.textContent = `FINAL SCORE: ${summary.roundWins[0]} - ${summary.roundWins[1]}`;
+
+        const streakVal =
+          winnerIndex === 0
+            ? summary.winStreaks[0]
+            : winnerIndex === 1
+              ? summary.winStreaks[1]
+              : 0;
+        const totalMatchKOs = summary.stats[0].kos + summary.stats[1].kos;
+        victoryStreak.textContent =
+          streakVal > 0
+            ? `WIN STREAK: ${streakVal} IN A ROW • MATCH KOs: ${totalMatchKOs}`
+            : `MATCH KOs: ${totalMatchKOs}`;
+
         const vctx = victoryPortrait.getContext('2d');
         if (vctx) {
           vctx.imageSmoothingEnabled = false;
@@ -350,21 +434,64 @@ export class AvivShowdownApp {
             victoryPortrait.height - 8
           );
         }
+
+        // Render per-player Match Stats + Dynamic Matchup Badges
+        victoryStatsGrid.innerHTML = [0, 1]
+          .map((idx) => {
+            const f = this.match!.fighters[idx as 0 | 1];
+            const st = summary.stats[idx as 0 | 1];
+            const bgs = summary.badges[idx as 0 | 1];
+            const slotLabel = idx === 0 ? 'P1' : this.mode === 'CPU' ? 'CPU' : 'P2';
+            const blockSec = (st.blockFrames / 60).toFixed(1);
+            return `
+              <div class="vstat-col ${idx === 0 ? 'vstat-p1' : 'vstat-p2'}">
+                <div class="vstat-head">
+                  <span class="vstat-slot">${slotLabel}</span>
+                  <span class="vstat-name">${f.config.name}</span>
+                </div>
+                <div class="vstat-lines">
+                  <span>DMG: <strong>${Math.round(st.damageDealt)}</strong></span>
+                  <span>KOs: <strong>${st.kos}</strong></span>
+                  <span>PARRIES: <strong>${st.parries}</strong></span>
+                  <span>THROWS: <strong>${st.throwsLanded}</strong></span>
+                  <span>SPECIALS: <strong>${st.specialsUsed}</strong></span>
+                  <span>BLOCK: <strong>${blockSec}s</strong></span>
+                </div>
+                <div class="vstat-badges">
+                  ${bgs
+                    .map(
+                      (b) =>
+                        `<span class="match-badge" style="border-color:${b.color};color:${b.color}" title="${b.description}">${b.label}</span>`
+                    )
+                    .join('')}
+                </div>
+              </div>
+            `;
+          })
+          .join('');
+
         victoryOverlay.classList.remove('is-hidden');
       },
     });
 
     this.input.setMatchActive(true);
+    const speedMultiplier = this.houseRules.hyperSpeed ? 1.5 : 1.0;
     this.loop = new FixedTimestepLoop(
       () => {
         if (!this.match) return;
         const [p1In, p2In] = this.input.pollInputs();
         this.match.step(p1In, p2In);
+        if (this.touchControls) {
+          this.touchControls.setGrabAvailable(
+            this.match.phase === 'FIGHTING' && this.match.fighters[0].inThrowRange
+          );
+        }
       },
       () => {
         if (!this.match) return;
         renderer.render(this.match, [p1Sprites, p2Sprites]);
-      }
+      },
+      speedMultiplier
     );
     this.loop.start();
   }

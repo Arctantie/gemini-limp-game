@@ -105,7 +105,36 @@ export function renderFighter(
   ctx.translate(rx, ry);
   ctx.scale(facing, 1);
 
-  const isFlashing = fighter.hitFlashFrames > 0 && fighter.hitFlashFrames % 2 === 0;
+  const isFlashing =
+    (fighter.hitFlashFrames > 0 && fighter.hitFlashFrames % 2 === 0) ||
+    (state === 'PARRY_FLASH' && stateFrame < 6);
+
+  // === SPEED BOOST AURA ===
+  if (fighter.hasSpeedBoost) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.35)';
+    for (let i = 0; i < 3; i++) {
+      const sy = -14 - i * 18 + ((animTick * 2 + i * 7) % 6);
+      ctx.fillRect(-26 - (animTick % 5), sy, 18, 2.5);
+    }
+    ctx.restore();
+  }
+
+  // === PARRY FLASH BRIGHT WHITE/YELLOW HALO ===
+  if (state === 'PARRY_FLASH' || fighter.parryFlashFrames > 0) {
+    ctx.save();
+    const pr = 26 + stateFrame * 2.4;
+    ctx.strokeStyle = stateFrame % 2 === 0 ? '#ffffff' : '#ffe680';
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.arc(4, -36, pr, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255, 245, 157, 0.28)';
+    ctx.beginPath();
+    ctx.arc(4, -36, pr * 0.72, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
 
   // === ACTIVE BANANA POWER-UP FLAME AURA ===
   if (fighter.hasBananaBuff) {
@@ -280,12 +309,44 @@ function renderFullBodyMode(
       rot = fighter.vx * 0.025;
       break;
     }
-    case 'LIGHT_ATTACK': {
+    case 'LIGHT_ATTACK':
+    case 'COMBO_1': {
       const active = stateFrame >= 4 && stateFrame <= 9;
       tx += active ? 11 : 4;
       rot = active ? 0.15 : 0.05;
       sx = active ? 1.08 : 1;
       sy = active ? 0.96 : 1;
+      showLightSmear = active;
+      break;
+    }
+    case 'COMBO_2': {
+      const active = stateFrame >= 4 && stateFrame <= 10;
+      tx += active ? 14 : 5;
+      ty += active ? -2 : 0;
+      rot = active ? 0.2 : 0.06;
+      sx = active ? 1.1 : 1;
+      sy = active ? 0.95 : 1;
+      showLightSmear = active;
+      break;
+    }
+    case 'COMBO_3': {
+      const windup = stateFrame < 6;
+      const active = stateFrame >= 6 && stateFrame <= 13;
+      tx += windup ? -5 : active ? 19 : 6;
+      ty += active ? -4 : 0;
+      rot = windup ? -0.14 : active ? 0.28 : 0.08;
+      sx = active ? 1.16 : 1;
+      sy = active ? 0.9 : 1;
+      showHeavySmear = active;
+      break;
+    }
+    case 'AIR_ATTACK': {
+      const active = stateFrame >= 4 && stateFrame <= 12;
+      tx += active ? 9 : 2;
+      ty += active ? 3 : 0;
+      rot = active ? 0.34 : 0.14;
+      sx = active ? 1.12 : 1;
+      sy = active ? 0.92 : 1;
       showLightSmear = active;
       break;
     }
@@ -305,6 +366,32 @@ function renderFullBodyMode(
       sy = 0.9;
       sx = 1.06;
       rot = -0.05;
+      break;
+    }
+    case 'PARRY_FLASH': {
+      tx += 5;
+      sx = 1.1;
+      sy = 1.04;
+      rot = 0.12;
+      break;
+    }
+    case 'THROW': {
+      const active = stateFrame >= 3 && stateFrame <= 12;
+      tx += active ? 14 : 4;
+      rot = active ? 0.26 : 0.05;
+      sx = active ? 1.12 : 1;
+      break;
+    }
+    case 'THROWN': {
+      tx -= 6;
+      rot = -0.35 - stateFrame * 0.22;
+      break;
+    }
+    case 'DASH': {
+      tx += fighter.dashDir * fighter.facing * 8;
+      rot = fighter.dashDir * fighter.facing * 0.28;
+      sx = 1.18;
+      sy = 0.88;
       break;
     }
     case 'SPECIAL': {
@@ -460,12 +547,47 @@ function renderHeadBodyMode(
       backArmY = shoulderY;
       break;
     }
-    case 'LIGHT_ATTACK': {
+    case 'LIGHT_ATTACK':
+    case 'COMBO_1': {
       const active = stateFrame >= 4 && stateFrame <= 9;
       bodyLeanX = active ? 3.5 : 1;
       frontArmExtend = active ? 17 : 5;
       frontArmY = shoulderY + 3;
       backArmX -= 1;
+      break;
+    }
+    case 'COMBO_2': {
+      const active = stateFrame >= 4 && stateFrame <= 10;
+      bodyLeanX = active ? 5 : 2;
+      bodyBob = active ? -1 : 0;
+      frontArmExtend = active ? 20 : 6;
+      frontArmY = shoulderY + 1;
+      backArmX -= 2;
+      break;
+    }
+    case 'COMBO_3': {
+      const windup = stateFrame < 6;
+      const active = stateFrame >= 6 && stateFrame <= 13;
+      bodyLeanX = windup ? -3 : active ? 6 : 2;
+      if (active) {
+        kickExtend = 22;
+        frontArmExtend = 12;
+        frontArmY = shoulderY - 2;
+        backArmX -= 3;
+      }
+      break;
+    }
+    case 'AIR_ATTACK': {
+      const active = stateFrame >= 4 && stateFrame <= 12;
+      bodyBob = -2;
+      bodyLeanX = active ? 4 : 1;
+      leftLegY = -legH - 4;
+      rightLegY = -legH - 2;
+      if (active) {
+        kickExtend = 18;
+        frontArmExtend = 11;
+        frontArmY = shoulderY + 2;
+      }
       break;
     }
     case 'HEAVY_ATTACK': {
@@ -488,6 +610,45 @@ function renderHeadBodyMode(
       frontArmY = shoulderY + 2;
       backArmX = 2;
       backArmY = shoulderY + 3;
+      break;
+    }
+    case 'PARRY_FLASH': {
+      bodyBob = -1;
+      bodyLeanX = 3;
+      frontArmExtend = 12;
+      frontArmY = shoulderY + 1;
+      backArmX = 0;
+      backArmY = shoulderY + 2;
+      break;
+    }
+    case 'THROW': {
+      const active = stateFrame >= 3 && stateFrame <= 12;
+      bodyLeanX = active ? 5.5 : 1;
+      frontArmExtend = active ? 18 : 6;
+      frontArmY = shoulderY + 2;
+      backArmX = active ? 6 : 0;
+      backArmY = shoulderY + 4;
+      break;
+    }
+    case 'THROWN': {
+      bodyLeanX = -5;
+      bodyBob = -3;
+      headTiltAngle = -0.35 - stateFrame * 0.12;
+      leftLegY = -legH - 5;
+      rightLegY = -legH - 7;
+      frontArmY = shoulderY - 6;
+      backArmY = shoulderY - 5;
+      break;
+    }
+    case 'DASH': {
+      const forward = fighter.dashDir * fighter.facing;
+      bodyBob = 4;
+      bodyLeanX = forward * 6;
+      headTiltAngle = forward * 0.14;
+      leftLegX -= forward * 4;
+      rightLegX += forward * 3;
+      frontArmY = shoulderY + 5;
+      backArmY = shoulderY + 5;
       break;
     }
     case 'SPECIAL': {

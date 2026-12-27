@@ -67,12 +67,30 @@ export function renderHud(
     drawComboBadge(ctx, STAGE_WIDTH - 14, 72, p2.comboCount, '#00e5ff', 'right');
   }
 
+  // Sudden Death Warning Banner (top-center below timer!)
+  if (match.suddenDeathActive && match.phase === 'FIGHTING') {
+    const flash = frameTick % 12 < 6;
+    const bw = 204;
+    const bx = Math.floor(STAGE_WIDTH / 2 - bw / 2);
+    const by = 54;
+    ctx.fillStyle = flash ? 'rgba(185, 28, 28, 0.94)' : 'rgba(15, 23, 42, 0.92)';
+    ctx.fillRect(bx, by, bw, 13);
+    ctx.strokeStyle = flash ? '#fde047' : '#ff4d5a';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(bx, by, bw, 13);
+    ctx.font = 'bold 5.5px "Press Start 2P", monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = flash ? '#ffffff' : '#ff4d5a';
+    ctx.fillText('SUDDEN DEATH • NO BLOCK!', STAGE_WIDTH / 2, by + 7);
+  }
+
   // Special Move Arcade Callout Banner
   if (match.callout) {
     const c = match.callout;
     const progress = 1 - c.framesRemaining / c.totalFrames;
     const slideOffset = progress < 0.14 ? (1 - progress / 0.14) * 60 : 0;
-    const bannerY = 66;
+    const bannerY = match.suddenDeathActive ? 72 : 66;
     const bannerW = 264;
     const bannerX = Math.floor(STAGE_WIDTH / 2 - bannerW / 2 + (c.playerIndex === 0 ? -slideOffset : slideOffset));
 
@@ -97,8 +115,10 @@ export function renderHud(
     ctx.fillText(`* ${c.moveName} *`, bannerX + bannerW / 2, bannerY + 18);
   }
 
-  // Round Intro / Round Over banners
-  if (match.phase === 'ROUND_INTRO') {
+  // Pre-Match Rival Intro Dialogue Box (1-2 line retro banter, skippable)
+  if (match.phase === 'RIVAL_INTRO' && match.rivalIntro) {
+    drawRivalIntroBox(ctx, match, sprites, frameTick);
+  } else if (match.phase === 'ROUND_INTRO') {
     const isFight = match.phaseFrames >= 60;
     const title = isFight ? 'FIGHT!' : `ROUND ${match.roundNumber}`;
     const sub = isFight ? 'SHOWDOWN TIME' : 'GET READY!';
@@ -118,6 +138,114 @@ export function renderHud(
   }
 }
 
+function drawRivalIntroBox(
+  ctx: CanvasRenderingContext2D,
+  match: MatchEngine,
+  sprites: [LoadedFighterSprites, LoadedFighterSprites],
+  frameTick: number
+): void {
+  const intro = match.rivalIntro;
+  if (!intro) return;
+
+  const [p1, p2] = match.fighters;
+  const boxX = 18;
+  const boxY = 58;
+  const boxW = STAGE_WIDTH - 36;
+  const boxH = 88;
+
+  ctx.save();
+  ctx.fillStyle = 'rgba(10, 14, 28, 0.95)';
+  ctx.fillRect(boxX, boxY, boxW, boxH);
+  ctx.strokeStyle = '#ffb703';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(boxX + 1, boxY + 1, boxW - 2, boxH - 2);
+
+  // Mini portraits on left & right of dialogue box
+  const pSize = 30;
+  ctx.fillStyle = '#ff4d5a';
+  ctx.fillRect(boxX + 7, boxY + 10, pSize + 2, pSize + 2);
+  ctx.fillStyle = '#131d33';
+  ctx.fillRect(boxX + 8, boxY + 11, pSize, pSize);
+  drawSpriteContain(
+    ctx,
+    sprites[0].portraitSource,
+    sprites[0].portraitWidth,
+    sprites[0].portraitHeight,
+    boxX + 9,
+    boxY + 12,
+    pSize - 2,
+    pSize - 2
+  );
+
+  ctx.fillStyle = '#00d9ff';
+  ctx.fillRect(boxX + boxW - pSize - 9, boxY + 34, pSize + 2, pSize + 2);
+  ctx.fillStyle = '#131d33';
+  ctx.fillRect(boxX + boxW - pSize - 8, boxY + 35, pSize, pSize);
+  drawSpriteContain(
+    ctx,
+    sprites[1].portraitSource,
+    sprites[1].portraitWidth,
+    sprites[1].portraitHeight,
+    boxX + boxW - pSize - 7,
+    boxY + 36,
+    pSize - 2,
+    pSize - 2
+  );
+
+  // Two cleanly wrapped banter lines (never truncated mid-joke!)
+  const maxTextW = boxW - 94;
+  ctx.textBaseline = 'top';
+  ctx.font = 'bold 5px "Press Start 2P", monospace';
+
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#ff8a92';
+  ctx.fillText(`${p1.config.name}:`, boxX + 44, boxY + 9);
+  ctx.fillStyle = '#f8fafc';
+  const p1Wrapped = wrapCanvasText(ctx, intro.lines[0], maxTextW, 2);
+  p1Wrapped.forEach((line, idx) => {
+    ctx.fillText(line, boxX + 44, boxY + 18 + idx * 8);
+  });
+
+  ctx.textAlign = 'right';
+  ctx.fillStyle = '#67e8f9';
+  ctx.fillText(`:${p2.config.name}`, boxX + boxW - 44, boxY + 38);
+  ctx.fillStyle = '#fde68a';
+  const p2Wrapped = wrapCanvasText(ctx, intro.lines[1], maxTextW, 2);
+  p2Wrapped.forEach((line, idx) => {
+    ctx.fillText(line, boxX + boxW - 44, boxY + 47 + idx * 8);
+  });
+
+  // Skip prompt at bottom center
+  ctx.textAlign = 'center';
+  ctx.font = '5px "Press Start 2P", monospace';
+  ctx.fillStyle = frameTick % 24 < 12 ? '#cbd5e1' : '#64748b';
+  ctx.fillText('PRESS ANY BUTTON OR TAP TO SKIP >>', STAGE_WIDTH / 2, boxY + boxH - 10);
+  ctx.restore();
+}
+
+function wrapCanvasText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number,
+  maxLines: number
+): string[] {
+  const words = text.split(' ');
+  const lines: string[] = [];
+  let current = '';
+
+  for (const word of words) {
+    const candidate = current ? `${current} ${word}` : word;
+    if (ctx.measureText(candidate).width <= maxWidth || !current || lines.length >= maxLines - 1) {
+      current = candidate;
+    } else {
+      lines.push(current);
+      current = word;
+    }
+  }
+  if (current) lines.push(current);
+  return lines.slice(0, maxLines);
+}
+
 function drawStatusPills(
   ctx: CanvasRenderingContext2D,
   fighter: Fighter,
@@ -131,6 +259,13 @@ function drawStatusPills(
       label: `GUARD BREAK ${(fighter.guardBrokenFrames / FIXED_FPS).toFixed(1)}s`,
       bg: '#991b1b',
       fg: '#fecaca',
+    });
+  }
+  if (fighter.speedBoostFrames > 0) {
+    pills.push({
+      label: `SPEED ${(fighter.speedBoostFrames / FIXED_FPS).toFixed(1)}s`,
+      bg: '#0369a1',
+      fg: '#bae6fd',
     });
   }
   if (fighter.bananaBuffFrames > 0) {

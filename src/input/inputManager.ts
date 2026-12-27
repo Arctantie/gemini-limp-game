@@ -1,6 +1,15 @@
 import type { InputState } from '../engine/types';
 
-export type VirtualAction = 'left' | 'right' | 'jump' | 'light' | 'heavy' | 'block' | 'special';
+export type VirtualAction =
+  | 'left'
+  | 'right'
+  | 'jump'
+  | 'light'
+  | 'heavy'
+  | 'block'
+  | 'special'
+  | 'dash'
+  | 'grab';
 
 interface RawPlayerState {
   left: boolean;
@@ -10,6 +19,8 @@ interface RawPlayerState {
   heavy: boolean;
   block: boolean;
   special: boolean;
+  dash: boolean;
+  grab: boolean;
 }
 
 function emptyRaw(): RawPlayerState {
@@ -21,12 +32,20 @@ function emptyRaw(): RawPlayerState {
     heavy: false,
     block: false,
     special: false,
+    dash: false,
+    grab: false,
   };
 }
 
+const DOUBLE_TAP_WINDOW_MS = 240;
+const SIMULTANEOUS_THROW_WINDOW_MS = 95;
+
 /**
- * Manages full keyboard input (P1 + P2) and virtual multi-touch controls,
- * exposing clean edge-triggered InputState snapshots per 60 Hz simulation tick.
+ * Manages full keyboard input (P1 + P2) and virtual multi-touch controls:
+ * - Double-tap Left/Right for PC Dodge Dash
+ * - Simultaneous Light + Heavy (within ~95ms window) for PC Guard-Break Throw
+ * - Compact virtual Dash & contextual Grab (plus mobile double-tap Heavy Grab)
+ * - Clean edge-triggered Parry & Rival Intro skip detection
  */
 export class InputManager {
   private readonly pressedCodes = new Set<string>();
@@ -38,11 +57,24 @@ export class InputManager {
     heavy: false,
     block: false,
     special: false,
+    dash: false,
+    grab: false,
   };
 
   private prevP1: RawPlayerState = emptyRaw();
   private prevP2: RawPlayerState = emptyRaw();
   private matchActive = false;
+
+  // Double-tap dash timers per player & direction
+  private lastTapLeft: [number, number] = [0, 0];
+  private lastTapRight: [number, number] = [0, 0];
+  private pendingDashDir: [-1 | 0 | 1, -1 | 0 | 1] = [0, 0];
+
+  // Simultaneous Light+Heavy throw grace timers & mobile double-tap Heavy timer
+  private lastLightPressMs: [number, number] = [0, 0];
+  private lastHeavyPressMs: [number, number] = [0, 0];
+  private lastVirtualHeavyMs = 0;
+  private pendingThrow: [boolean, boolean] = [false, false];
 
   constructor() {
     window.addEventListener('keydown', this.handleKeyDown, { passive: false });
@@ -58,7 +90,30 @@ export class InputManager {
   }
 
   public setVirtualAction(action: VirtualAction, active: boolean): void {
+    const wasActive = this.virtualActions[action];
     this.virtualActions[action] = active;
+
+    if (active && !wasActive) {
+      const now = performance.now();
+      if (action === 'dash') {
+        const dir: -1 | 0 | 1 = this.virtualActions.left
+          ? -1
+          : this.virtualActions.right
+            ? 1
+            : 1; // Defaults forward (match engine resolves facing if neutral!)
+        this.pendingDashDir[0] = dir;
+      } else if (action === 'grab') {
+        this.pendingThrow[0] = true;
+      } else if (action === 'heavy') {
+        // Mobile ergonomics: double-tapping Heavy at close range also triggers Guard-Break Throw!
+        if (now - this.lastVirtualHeavyMs <= DOUBLE_TAP_WINDOW_MS) {
+          this.pendingThrow[0] = true;
+          this.lastVirtualHeavyMs = 0;
+        } else {
+          this.lastVirtualHeavyMs = now;
+        }
+      }
+    }
   }
 
   public clearAll(): void {
@@ -68,6 +123,8 @@ export class InputManager {
     });
     this.prevP1 = emptyRaw();
     this.prevP2 = emptyRaw();
+    this.pendingDashDir = [0, 0];
+    this.pendingThrow = [false, false];
   }
 
   public destroy(): void {
@@ -88,6 +145,8 @@ export class InputManager {
         this.pressedCodes.has('KeyS') ||
         this.virtualActions.block,
       special: this.pressedCodes.has('Space') || this.virtualActions.special,
+      dash: this.virtualActions.dash,
+      grab: this.virtualActions.grab,
     };
 
     const p2Raw: RawPlayerState = {
@@ -98,23 +157,71 @@ export class InputManager {
       heavy: this.pressedCodes.has('KeyK'),
       block: this.pressedCodes.has('KeyL') || this.pressedCodes.has('ArrowDown'),
       special: this.pressedCodes.has('Enter') || this.pressedCodes.has('NumpadEnter'),
+      dash: false,
+      grab: false,
     };
 
-    const p1 = this.toInputState(p1Raw, this.prevP1);
-    const p2 = this.toInputState(p2Raw, this.prevP2);
+    const p1 = this.toInputState(0, p1Raw, this.prevP1);
+    const p2 = this.toInputState(1, p2Raw, this.prevP2);
 
     this.prevP1 = p1Raw;
     this.prevP2 = p2Raw;
     return [p1, p2];
   }
 
-  private toInputState(cur: RawPlayerState, prev: RawPlayerState): InputState {
+  private toInputState(playerIdx: 0 | 1, cur: RawPlayerState, prev: RawPlayerState): InputState {
+    const now = performance.now();
+    const jumpPressed = cur.jump && !prev.jump;
+    const lightPressed = cur.light && !prev.light;
+    const heavyPressed = cur.heavy && !prev.heavy;
+    const blockPressed = cur.block && !prev.block;
+    const specialPressed = cur.special && !prev.special;
+
+    let throwPressed = this.pendingThrow[playerIdx];
+    this.pendingThrow[playerIdx] = false;
+
+    // Detect simultaneous Light + Heavy press within ~95ms grace window on PC!
+    if (lightPressed) {
+      this.lastLightPressMs[playerIdx] = now;
+      if (now - this.lastHeavyPressMs[playerIdx] <= SIMULTANEOUS_THROW_WINDOW_MS) {
+        throwPressed = true;
+      }
+    }
+    if (heavyPressed) {
+      this.lastHeavyPressMs[playerIdx] = now;
+      if (now - this.lastLightPressMs[playerIdx] <= SIMULTANEOUS_THROW_WINDOW_MS) {
+        throwPressed = true;
+      }
+    }
+
+    const dashDir = this.pendingDashDir[playerIdx];
+    this.pendingDashDir[playerIdx] = 0;
+
+    const anyPressed =
+      jumpPressed ||
+      lightPressed ||
+      heavyPressed ||
+      blockPressed ||
+      specialPressed ||
+      throwPressed ||
+      dashDir !== 0;
+
     return {
-      ...cur,
-      jumpPressed: cur.jump && !prev.jump,
-      lightPressed: cur.light && !prev.light,
-      heavyPressed: cur.heavy && !prev.heavy,
-      specialPressed: cur.special && !prev.special,
+      left: cur.left,
+      right: cur.right,
+      jump: cur.jump,
+      light: cur.light,
+      heavy: cur.heavy,
+      block: cur.block,
+      special: cur.special,
+      jumpPressed,
+      lightPressed,
+      heavyPressed,
+      blockPressed,
+      specialPressed,
+      dashDir,
+      throwPressed,
+      anyPressed,
     };
   }
 
@@ -150,6 +257,41 @@ export class InputManager {
     if (this.matchActive && gameCodes.has(e.code)) {
       e.preventDefault();
     }
+
+    // Detect fresh press (not key repeat) for double-tap Dodge Dash
+    if (!e.repeat && !this.pressedCodes.has(e.code)) {
+      const now = performance.now();
+      if (e.code === 'KeyA') {
+        if (now - this.lastTapLeft[0] <= DOUBLE_TAP_WINDOW_MS) {
+          this.pendingDashDir[0] = -1;
+          this.lastTapLeft[0] = 0;
+        } else {
+          this.lastTapLeft[0] = now;
+        }
+      } else if (e.code === 'KeyD') {
+        if (now - this.lastTapRight[0] <= DOUBLE_TAP_WINDOW_MS) {
+          this.pendingDashDir[0] = 1;
+          this.lastTapRight[0] = 0;
+        } else {
+          this.lastTapRight[0] = now;
+        }
+      } else if (e.code === 'ArrowLeft') {
+        if (now - this.lastTapLeft[1] <= DOUBLE_TAP_WINDOW_MS) {
+          this.pendingDashDir[1] = -1;
+          this.lastTapLeft[1] = 0;
+        } else {
+          this.lastTapLeft[1] = now;
+        }
+      } else if (e.code === 'ArrowRight') {
+        if (now - this.lastTapRight[1] <= DOUBLE_TAP_WINDOW_MS) {
+          this.pendingDashDir[1] = 1;
+          this.lastTapRight[1] = 0;
+        } else {
+          this.lastTapRight[1] = now;
+        }
+      }
+    }
+
     this.pressedCodes.add(e.code);
   };
 

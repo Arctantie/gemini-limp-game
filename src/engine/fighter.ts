@@ -8,6 +8,8 @@ import {
   GROUND_Y,
   GUARD_MAX,
   JUMP_VELOCITY,
+  LOW_FRICTION_SURFACE,
+  PARRY_WINDOW_FRAMES,
   SPECIAL_METER_MAX,
   SPECIAL_METER_START,
   STAGE_LEFT,
@@ -49,27 +51,38 @@ export class Fighter {
   public specialMeter: number = SPECIAL_METER_START;
   public specialCooldownMs = 0;
 
-  // === BLOCK FATIGUE / GUARD METER ===
+  // === BLOCK FATIGUE, PARRY & DASH ===
   public guardMeter: number = GUARD_MAX;
   public guardRegenDelay = 0;
   public guardBrokenFrames = 0;
+  /** Frames continuously holding BLOCK since press (<= PARRY_WINDOW_FRAMES triggers Perfect Parry!) */
+  public blockHoldFrames = 0;
+  public parryFlashFrames = 0;
+  public dashCooldownFrames = 0;
+  public dashDir: 1 | -1 = 1;
+  /** Queued next combo hit when Light is tapped during COMBO_1 / COMBO_2 cancel window */
+  public comboBuffered = false;
+  /** Updated each frame so mobile UI can show contextual Grab button when close */
+  public inThrowRange = false;
 
   public hitstunFrames = 0;
   public hitFlashFrames = 0;
   public invulnerableFrames = 0;
 
   // === STATUS EFFECTS & BUFFS ===
-  /** Banana power-up remaining frames (5s = 300 frames: regen + 1.45x damage) */
+  /** Banana power-up remaining frames (5s = 300 frames: regen + 1.38x damage) */
   public bananaBuffFrames = 0;
   /** Rx Medicine DoT remaining frames (4.5s = 270 frames) */
   public poisonFrames = 0;
-  public poisonTickDamage = 4;
+  public poisonTickDamage = 3;
   /** Card 21 Silence remaining frames (4.5s = 270 frames: cannot attack or use specials) */
   public silenceFrames = 0;
   /** Gemini Vibecode Glitch remaining frames (4.0s = 240 frames: lag rubber-band + dmg) */
   public glitchFrames = 0;
   public glitchAnchorX = 0;
-  public glitchTickDamage = 4;
+  public glitchTickDamage = 3;
+  /** Mid-Round Drop Speed Boost remaining frames (6.0s = 360 frames) */
+  public speedBoostFrames = 0;
 
   /** Prevents the same attack swing from landing more than once */
   public attackHasConnected = false;
@@ -82,7 +95,8 @@ export class Fighter {
   constructor(playerIndex: 0 | 1, config: FighterConfig) {
     this.playerIndex = playerIndex;
     this.config = config;
-    this.maxHealth = Math.round(78 + config.stats.health * 5.5);
+    // Rebalanced ~1.85x base HP for 25-45s back-and-forth rounds while preserving stat spread
+    this.maxHealth = Math.round(145 + config.stats.health * 10);
     this.health = this.maxHealth;
     this.displayHealth = this.maxHealth;
     this.x = playerIndex === 0 ? 132 : 348;
@@ -90,7 +104,8 @@ export class Fighter {
     this.facing = playerIndex === 0 ? 1 : -1;
   }
 
-  public resetForRound(): void {
+  public resetForRound(oneHpSuddenDeath = false, infiniteMeter = false): void {
+    this.maxHealth = oneHpSuddenDeath ? 1 : Math.round(145 + this.config.stats.health * 10);
     this.x = this.playerIndex === 0 ? 132 : 348;
     this.y = GROUND_Y;
     this.vx = 0;
@@ -100,11 +115,16 @@ export class Fighter {
     this.stateFrame = 0;
     this.health = this.maxHealth;
     this.displayHealth = this.maxHealth;
-    this.specialMeter = SPECIAL_METER_START;
+    this.specialMeter = infiniteMeter ? SPECIAL_METER_MAX : SPECIAL_METER_START;
     this.specialCooldownMs = 0;
     this.guardMeter = GUARD_MAX;
     this.guardRegenDelay = 0;
     this.guardBrokenFrames = 0;
+    this.blockHoldFrames = 0;
+    this.parryFlashFrames = 0;
+    this.dashCooldownFrames = 0;
+    this.comboBuffered = false;
+    this.inThrowRange = false;
     this.hitstunFrames = 0;
     this.hitFlashFrames = 0;
     this.invulnerableFrames = 0;
@@ -112,6 +132,7 @@ export class Fighter {
     this.poisonFrames = 0;
     this.silenceFrames = 0;
     this.glitchFrames = 0;
+    this.speedBoostFrames = 0;
     this.glitchAnchorX = this.x;
     this.attackHasConnected = false;
     this.specialActionTriggered = false;
@@ -131,6 +152,10 @@ export class Fighter {
     return this.guardBrokenFrames <= 0 && this.guardMeter >= 10;
   }
 
+  public get isInParryWindow(): boolean {
+    return this.state === 'BLOCK' && this.blockHoldFrames <= PARRY_WINDOW_FRAMES;
+  }
+
   public get isGuardBroken(): boolean {
     return this.guardBrokenFrames > 0;
   }
@@ -147,15 +172,20 @@ export class Fighter {
     return this.bananaBuffFrames > 0;
   }
 
+  public get hasSpeedBoost(): boolean {
+    return this.speedBoostFrames > 0;
+  }
+
   public get moveSpeed(): number {
-    const base = 1.55 + this.config.stats.speed * 0.19;
-    // Glitched enemies move sluggishly with lag stutter
-    return this.glitchFrames > 0 ? base * 0.58 : base;
+    let speed = 1.55 + this.config.stats.speed * 0.19;
+    if (this.speedBoostFrames > 0) speed *= 1.38;
+    if (this.glitchFrames > 0) speed *= 0.58;
+    return speed;
   }
 
   public get powerMultiplier(): number {
-    const base = 0.68 + this.config.stats.power * 0.056;
-    return this.bananaBuffFrames > 0 ? base * 1.45 : base;
+    const base = 0.72 + this.config.stats.power * 0.052;
+    return this.bananaBuffFrames > 0 ? base * 1.38 : base;
   }
 
   public canUseSpecial(meterCost: number): boolean {
@@ -167,12 +197,32 @@ export class Fighter {
     );
   }
 
+  public canDash(): boolean {
+    return (
+      this.dashCooldownFrames <= 0 &&
+      (this.state === 'IDLE' || this.state === 'WALK' || this.state === 'JUMP' || this.state === 'BLOCK')
+    );
+  }
+
   public setState(next: FighterState): void {
     this.state = next;
     this.stateFrame = 0;
-    if (next === 'LIGHT_ATTACK' || next === 'HEAVY_ATTACK' || next === 'SPECIAL') {
+    if (
+      next === 'LIGHT_ATTACK' ||
+      next === 'HEAVY_ATTACK' ||
+      next === 'COMBO_1' ||
+      next === 'COMBO_2' ||
+      next === 'COMBO_3' ||
+      next === 'AIR_ATTACK' ||
+      next === 'THROW' ||
+      next === 'SPECIAL'
+    ) {
       this.attackHasConnected = false;
       this.specialActionTriggered = false;
+      this.comboBuffered = false;
+    }
+    if (next === 'BLOCK') {
+      this.blockHoldFrames = 0;
     }
   }
 
@@ -181,7 +231,7 @@ export class Fighter {
   }
 
   public getHurtbox(): Rect {
-    const crouchAdjust = this.state === 'BLOCK' ? 6 : 0;
+    const crouchAdjust = this.state === 'BLOCK' ? 7 : 0;
     const h = FIGHTER_HEIGHT - crouchAdjust;
     return {
       x: this.x - FIGHTER_WIDTH / 2,
@@ -194,21 +244,76 @@ export class Fighter {
   public getActiveMeleeHitbox(): ActiveHitbox | null {
     if (this.attackHasConnected) return null;
 
-    if (this.state === 'LIGHT_ATTACK' && this.stateFrame >= 4 && this.stateFrame <= 8) {
+    // 3-Hit Light Auto-Combo (rebalanced for longer, rewarding exchanges)
+    if ((this.state === 'COMBO_1' || this.state === 'LIGHT_ATTACK') && this.stateFrame >= 4 && this.stateFrame <= 8) {
       const w = 24;
       const h = 16;
       const hx = this.facing === 1 ? this.x + 6 : this.x - 6 - w;
       return {
         rect: { x: hx, y: this.y - 42, w, h },
-        damage: Math.max(4, Math.round(7 * this.powerMultiplier)),
-        knockbackX: 3.1,
-        knockbackY: -1.1,
-        hitstunFrames: 13,
+        damage: Math.max(4, Math.round(6 * this.powerMultiplier)),
+        knockbackX: 2.0,
+        knockbackY: 0,
+        hitstunFrames: 14,
         hitstopFrames: 3,
-        screenShake: this.hasBananaBuff ? 4 : 2,
+        screenShake: this.hasBananaBuff ? 3 : 1.5,
         isHeavy: false,
         isSpecial: false,
         color: this.hasBananaBuff ? '#ffb703' : '#fff3b0',
+      };
+    }
+
+    if (this.state === 'COMBO_2' && this.stateFrame >= 4 && this.stateFrame <= 9) {
+      const w = 27;
+      const h = 18;
+      const hx = this.facing === 1 ? this.x + 6 : this.x - 6 - w;
+      return {
+        rect: { x: hx, y: this.y - 40, w, h },
+        damage: Math.max(5, Math.round(7.5 * this.powerMultiplier)),
+        knockbackX: 2.5,
+        knockbackY: -0.8,
+        hitstunFrames: 15,
+        hitstopFrames: 4,
+        screenShake: this.hasBananaBuff ? 4 : 2.5,
+        isHeavy: false,
+        isSpecial: false,
+        color: this.hasBananaBuff ? '#ffb703' : '#ffe680',
+      };
+    }
+
+    if (this.state === 'COMBO_3' && this.stateFrame >= 6 && this.stateFrame <= 12) {
+      const w = 34;
+      const h = 22;
+      const hx = this.facing === 1 ? this.x + 6 : this.x - 6 - w;
+      return {
+        rect: { x: hx, y: this.y - 42, w, h },
+        damage: Math.max(8, Math.round(11.5 * this.powerMultiplier)),
+        knockbackX: 6.4,
+        knockbackY: -3.5,
+        hitstunFrames: 22,
+        hitstopFrames: 6,
+        screenShake: 5.5,
+        isHeavy: true,
+        isSpecial: false,
+        color: this.config.palette.accent,
+      };
+    }
+
+    if (this.state === 'AIR_ATTACK' && this.stateFrame >= 4 && this.stateFrame <= 13) {
+      const w = 32;
+      const h = 28;
+      const hx = this.facing === 1 ? this.x + 2 : this.x - 2 - w;
+      return {
+        rect: { x: hx, y: this.y - 24, w, h },
+        damage: Math.max(6, Math.round(9.5 * this.powerMultiplier)),
+        knockbackX: 4.0,
+        knockbackY: -2.0,
+        hitstunFrames: 17,
+        hitstopFrames: 4,
+        screenShake: 3.5,
+        isHeavy: false,
+        isSpecial: false,
+        color: this.config.palette.accent,
       };
     }
 
@@ -218,12 +323,12 @@ export class Fighter {
       const hx = this.facing === 1 ? this.x + 6 : this.x - 6 - w;
       return {
         rect: { x: hx, y: this.y - 38, w, h },
-        damage: Math.max(8, Math.round(13.5 * this.powerMultiplier)),
-        knockbackX: this.hasBananaBuff ? 6.8 : 5.8,
-        knockbackY: -3.2,
-        hitstunFrames: 21,
-        hitstopFrames: this.hasBananaBuff ? 8 : 6,
-        screenShake: this.hasBananaBuff ? 7 : 5,
+        damage: Math.max(9, Math.round(13.5 * this.powerMultiplier)),
+        knockbackX: this.hasBananaBuff ? 6.6 : 5.6,
+        knockbackY: -3.0,
+        hitstunFrames: 20,
+        hitstopFrames: this.hasBananaBuff ? 7 : 5,
+        screenShake: this.hasBananaBuff ? 6.5 : 4.5,
         isHeavy: true,
         isSpecial: false,
         color: this.hasBananaBuff ? '#ffb703' : this.config.palette.accent,
@@ -232,19 +337,18 @@ export class Fighter {
 
     if (this.state === 'SPECIAL') {
       const sp = this.config.specialMove;
-      const scaledDmg = Math.max(10, Math.round(sp.damage * (0.78 + this.config.stats.power * 0.035)));
+      const scaledDmg = Math.max(10, Math.round(sp.damage * (0.78 + this.config.stats.power * 0.032)));
 
       if (sp.type === 'PHONE_VIDEO' && this.stateFrame >= 17 && this.stateFrame <= 27) {
-        // Long-range blazing viral video beam projected from Nadav's smartphone screen!
         const w = 210;
         const h = 52;
         const hx = this.facing === 1 ? this.x + 10 : this.x - 10 - w;
         return {
           rect: { x: hx, y: this.y - 54, w, h },
-          damage: Math.max(28, Math.round(sp.damage * (0.82 + this.config.stats.power * 0.03))),
+          damage: Math.max(24, Math.round(sp.damage * (0.8 + this.config.stats.power * 0.028))),
           knockbackX: 8.2,
           knockbackY: -4.8,
-          hitstunFrames: 32,
+          hitstunFrames: 30,
           hitstopFrames: 10,
           screenShake: 10,
           isHeavy: true,
@@ -262,7 +366,7 @@ export class Fighter {
           damage: scaledDmg,
           knockbackX: 6.8,
           knockbackY: -3.8,
-          hitstunFrames: 25,
+          hitstunFrames: 24,
           hitstopFrames: 7,
           screenShake: 6,
           isHeavy: true,
@@ -280,7 +384,7 @@ export class Fighter {
           damage: scaledDmg,
           knockbackX: 4.4,
           knockbackY: -7.5,
-          hitstunFrames: 28,
+          hitstunFrames: 26,
           hitstopFrames: 8,
           screenShake: 7,
           isHeavy: true,
@@ -295,7 +399,7 @@ export class Fighter {
           damage: scaledDmg,
           knockbackX: 6.2,
           knockbackY: -5.2,
-          hitstunFrames: 26,
+          hitstunFrames: 25,
           hitstopFrames: 7,
           screenShake: 8,
           isHeavy: true,
@@ -308,7 +412,13 @@ export class Fighter {
     return null;
   }
 
-  public tickTimersAndPhysics(): void {
+  public tickTimersAndPhysics(
+    gravityMultiplier = 1.0,
+    isLowFriction = false,
+    minX = STAGE_LEFT,
+    maxX = STAGE_RIGHT,
+    infiniteMeter = false
+  ): void {
     this.animTick++;
     this.stateFrame++;
 
@@ -317,6 +427,13 @@ export class Fighter {
     }
     if (this.hitFlashFrames > 0) this.hitFlashFrames--;
     if (this.invulnerableFrames > 0) this.invulnerableFrames--;
+    if (this.parryFlashFrames > 0) this.parryFlashFrames--;
+    if (this.dashCooldownFrames > 0) this.dashCooldownFrames--;
+    if (this.speedBoostFrames > 0) this.speedBoostFrames--;
+
+    if (this.state === 'BLOCK') {
+      this.blockHoldFrames++;
+    }
 
     if (this.comboResetTimer > 0) {
       this.comboResetTimer--;
@@ -325,14 +442,16 @@ export class Fighter {
 
     // Smooth trailing health bar decay
     if (this.displayHealth > this.health) {
-      this.displayHealth = Math.max(this.health, this.displayHealth - 0.85);
+      this.displayHealth = Math.max(this.health, this.displayHealth - 1.1);
     } else {
       this.displayHealth = this.health;
     }
 
-    // Very slow passive trickle so specials are rare and earned via combat
-    if (this.state !== 'KO' && this.state !== 'SPECIAL') {
-      this.gainMeter(0.028);
+    if (infiniteMeter) {
+      this.specialMeter = SPECIAL_METER_MAX;
+    } else if (this.state !== 'KO' && this.state !== 'SPECIAL') {
+      // Proportional slow trickle so specials remain rare across longer rounds
+      this.gainMeter(0.022);
     }
 
     // Apply velocity & gravity
@@ -340,23 +459,23 @@ export class Fighter {
     this.y += this.vy;
 
     if (!this.isGrounded) {
-      this.vy += GRAVITY;
+      this.vy += GRAVITY * gravityMultiplier;
       this.vx *= AIR_FRICTION;
     } else {
       this.y = GROUND_Y;
       if (this.vy > 0) this.vy = 0;
-      if (this.state !== 'WALK' && this.state !== 'SPECIAL') {
-        this.vx *= GROUND_FRICTION;
+      if (this.state !== 'WALK' && this.state !== 'SPECIAL' && this.state !== 'DASH') {
+        const friction = isLowFriction ? LOW_FRICTION_SURFACE : GROUND_FRICTION;
+        this.vx *= friction;
         if (Math.abs(this.vx) < 0.08) this.vx = 0;
       }
     }
 
-    // Clamp to arena walls
-    if (this.x < STAGE_LEFT) {
-      this.x = STAGE_LEFT;
+    if (this.x < minX) {
+      this.x = minX;
       if (this.vx < 0) this.vx = 0;
-    } else if (this.x > STAGE_RIGHT) {
-      this.x = STAGE_RIGHT;
+    } else if (this.x > maxX) {
+      this.x = maxX;
       if (this.vx > 0) this.vx = 0;
     }
   }

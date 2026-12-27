@@ -1,6 +1,10 @@
 import { FighterAI } from './ai';
 import { rectsOverlap, resolveFighterPushbox } from './combat';
 import {
+  DASH_COOLDOWN_FRAMES,
+  DASH_DURATION_FRAMES,
+  DASH_IFRAMES,
+  DASH_SPEED,
   FIXED_FPS,
   GROUND_Y,
   GUARD_BREAK_RECOVER_VALUE,
@@ -9,14 +13,26 @@ import {
   GUARD_MAX,
   GUARD_REGEN_DELAY_FRAMES,
   GUARD_REGEN_RATE,
+  LOW_GRAVITY_MULTIPLIER,
+  PARRY_ATTACKER_STAGGER_FRAMES,
+  PARRY_FLASH_FRAMES,
+  RIVAL_INTRO_FRAMES,
   ROUND_INTRO_FRAMES,
   ROUND_OVER_FRAMES,
   ROUND_TIME_SECONDS,
   ROUNDS_TO_WIN,
   SPECIAL_METER_COST,
+  SPECIAL_METER_MAX,
   STAGE_LEFT,
   STAGE_RIGHT,
+  SUDDEN_DEATH_MAX_INSET,
+  SUDDEN_DEATH_SECONDS,
+  SUDDEN_DEATH_WALL_SPEED,
+  THROW_DURATION_FRAMES,
+  THROW_RANGE,
+  THROWN_DURATION_FRAMES,
 } from './constants';
+import { DropManager } from './drops';
 import { Fighter } from './fighter';
 import {
   activateSpecialMove,
@@ -24,6 +40,7 @@ import {
   updateSpecialMove,
   type SpecialMoveContext,
 } from './specialMoves';
+import { computePlayerBadges, createEmptyPlayerStats, recordMatchStreak } from './stats';
 import type {
   Afterimage,
   CalloutBanner,
@@ -31,20 +48,33 @@ import type {
   FloatingText,
   ImpactRing,
   InputState,
+  MatchConfig,
   MatchMode,
   MatchPhase,
+  MatchSummary,
   Particle,
+  PlayerMatchStats,
   Projectile,
+  RivalIntroState,
   Shockwave,
   SlashArc,
   SuperFlash,
 } from './types';
+import { resolveRivalIntro } from '../fighters/roster';
+import { StageHazardManager } from '../stages/hazards';
 
 export interface SoundHooks {
   playLightAttack: () => void;
   playHeavyAttack: () => void;
   playHit: (heavy: boolean) => void;
   playBlock: () => void;
+  playParry: () => void;
+  playDash: () => void;
+  playThrow: () => void;
+  playPickup: () => void;
+  playSuddenDeath: () => void;
+  playHazardWarn: () => void;
+  playHazardHit: () => void;
   playJump: () => void;
   playSpecial: (type: 'special' | 'slam' | 'dash' | 'projectile' | 'uppercut') => void;
   playRoundStart: () => void;
@@ -54,19 +84,27 @@ export interface SoundHooks {
 }
 
 export interface MatchCallbacks {
-  onMatchOver?: (winnerIndex: 0 | 1 | null) => void;
+  onMatchOver?: (summary: MatchSummary) => void;
 }
 
 export class MatchEngine {
+  public readonly config: MatchConfig;
   public readonly mode: MatchMode;
   public readonly fighters: [Fighter, Fighter];
   public readonly ai = new FighterAI();
+  public readonly hazardManager: StageHazardManager;
+  public readonly dropManager = new DropManager();
 
-  public phase: MatchPhase = 'ROUND_INTRO';
+  public phase: MatchPhase = 'RIVAL_INTRO';
   public phaseFrames = 0;
   public roundNumber = 1;
   public roundWins: [number, number] = [0, 0];
   public timerFrames: number = ROUND_TIME_SECONDS * FIXED_FPS;
+
+  public rivalIntro: RivalIntroState | null = null;
+  public suddenDeathActive = false;
+  public suddenDeathWallInset = 0;
+  private wallBurnCooldown: [number, number] = [0, 0];
 
   public lastRoundWinner: 0 | 1 | null = null;
   public matchWinner: 0 | 1 | null = null;
@@ -86,6 +124,13 @@ export class MatchEngine {
   public callout: CalloutBanner | null = null;
   public superFlash: SuperFlash | null = null;
 
+  public readonly stats: [PlayerMatchStats, PlayerMatchStats] = [
+    createEmptyPlayerStats(),
+    createEmptyPlayerStats(),
+  ];
+  /** Tracks worst HP deficit percentage faced by each player in the current round (for Comeback King badge) */
+  private roundMaxDeficit: [number, number] = [0, 0];
+
   private projectileCounter = 1;
   private readonly sound: SoundHooks;
   private readonly callbacks: MatchCallbacks;
@@ -93,28 +138,59 @@ export class MatchEngine {
   constructor(
     p1Config: FighterConfig,
     p2Config: FighterConfig,
-    mode: MatchMode,
+    matchConfig: MatchConfig,
     sound: SoundHooks,
     callbacks: MatchCallbacks = {}
   ) {
-    this.mode = mode;
+    this.config = matchConfig;
+    this.mode = matchConfig.mode;
     this.fighters = [new Fighter(0, p1Config), new Fighter(1, p2Config)];
+    this.hazardManager = new StageHazardManager(
+      matchConfig.stageId,
+      matchConfig.houseRules.stageHazardsOff
+    );
     this.sound = sound;
     this.callbacks = callbacks;
-    this.startRound(1);
+
+    // Initialize Round 1 with pre-match Rival Intro banter
+    this.prepareRoundEntities(1);
+    const lines = resolveRivalIntro(p1Config, p2Config);
+    this.phase = 'RIVAL_INTRO';
+    this.phaseFrames = 0;
+    this.rivalIntro = {
+      lines,
+      framesRemaining: RIVAL_INTRO_FRAMES,
+      totalFrames: RIVAL_INTRO_FRAMES,
+    };
   }
 
   public get timerSeconds(): number {
     return Math.ceil(this.timerFrames / FIXED_FPS);
   }
 
-  public startRound(roundNum: number): void {
+  public get activeStageLeft(): number {
+    return STAGE_LEFT + this.suddenDeathWallInset;
+  }
+
+  public get activeStageRight(): number {
+    return STAGE_RIGHT - this.suddenDeathWallInset;
+  }
+
+  public skipRivalIntro(): void {
+    if (this.phase !== 'RIVAL_INTRO') return;
+    this.rivalIntro = null;
+    this.beginRoundIntro();
+  }
+
+  private prepareRoundEntities(roundNum: number): void {
     this.roundNumber = roundNum;
-    this.phase = 'ROUND_INTRO';
-    this.phaseFrames = 0;
     this.timerFrames = ROUND_TIME_SECONDS * FIXED_FPS;
     this.hitStopFrames = 0;
     this.screenShake = 0;
+    this.suddenDeathActive = false;
+    this.suddenDeathWallInset = 0;
+    this.wallBurnCooldown = [0, 0];
+    this.roundMaxDeficit = [0, 0];
     this.projectiles = [];
     this.shockwaves = [];
     this.particles = [];
@@ -124,10 +200,28 @@ export class MatchEngine {
     this.floatingTexts = [];
     this.callout = null;
     this.superFlash = null;
-    this.fighters[0].resetForRound();
-    this.fighters[1].resetForRound();
+    this.fighters[0].resetForRound(
+      this.config.houseRules.oneHpSuddenDeath,
+      this.config.houseRules.infiniteMeter
+    );
+    this.fighters[1].resetForRound(
+      this.config.houseRules.oneHpSuddenDeath,
+      this.config.houseRules.infiniteMeter
+    );
+    this.hazardManager.resetForRound();
+    this.dropManager.resetForRound();
     this.ai.reset();
+  }
+
+  private beginRoundIntro(): void {
+    this.phase = 'ROUND_INTRO';
+    this.phaseFrames = 0;
     this.sound.playRoundStart();
+  }
+
+  public startRound(roundNum: number): void {
+    this.prepareRoundEntities(roundNum);
+    this.beginRoundIntro();
   }
 
   public step(p1Input: InputState, p2Input: InputState): void {
@@ -159,6 +253,23 @@ export class MatchEngine {
 
     this.phaseFrames++;
 
+    // === PRE-MATCH RIVAL INTRO ===
+    if (this.phase === 'RIVAL_INTRO') {
+      this.fighters[0].animTick++;
+      this.fighters[1].animTick++;
+      if (this.rivalIntro) {
+        this.rivalIntro.framesRemaining--;
+        const allowSkip = this.phaseFrames > 14 && (p1Input.anyPressed || p2Input.anyPressed);
+        if (allowSkip || this.rivalIntro.framesRemaining <= 0) {
+          this.skipRivalIntro();
+        }
+      } else {
+        this.beginRoundIntro();
+      }
+      return;
+    }
+
+    // === ROUND INTRO ===
     if (this.phase === 'ROUND_INTRO') {
       this.fighters[0].animTick++;
       this.fighters[1].animTick++;
@@ -172,16 +283,31 @@ export class MatchEngine {
       return;
     }
 
+    // === ROUND OVER ===
     if (this.phase === 'ROUND_OVER') {
-      this.fighters[0].tickTimersAndPhysics();
-      this.fighters[1].tickTimersAndPhysics();
+      const grav = this.config.houseRules.lowGravity ? LOW_GRAVITY_MULTIPLIER : 1.0;
+      this.fighters[0].tickTimersAndPhysics(grav, false, this.activeStageLeft, this.activeStageRight);
+      this.fighters[1].tickTimersAndPhysics(grav, false, this.activeStageLeft, this.activeStageRight);
       if (this.phaseFrames >= ROUND_OVER_FRAMES) {
         if (this.roundWins[0] >= ROUNDS_TO_WIN || this.roundWins[1] >= ROUNDS_TO_WIN) {
           this.phase = 'MATCH_OVER';
           this.phaseFrames = 0;
           this.matchWinner = this.roundWins[0] > this.roundWins[1] ? 0 : 1;
           this.sound.playVictory();
-          this.callbacks.onMatchOver?.(this.matchWinner);
+
+          const totalKOs = this.stats[0].kos + this.stats[1].kos;
+          const winStreaks = recordMatchStreak(this.matchWinner, totalKOs);
+          const summary: MatchSummary = {
+            winnerIndex: this.matchWinner,
+            roundWins: [...this.roundWins] as [number, number],
+            stats: [{ ...this.stats[0] }, { ...this.stats[1] }],
+            badges: [
+              computePlayerBadges(this.stats[0], this.matchWinner === 0),
+              computePlayerBadges(this.stats[1], this.matchWinner === 1),
+            ],
+            winStreaks,
+          };
+          this.callbacks.onMatchOver?.(summary);
         } else {
           this.startRound(this.roundNumber + 1);
         }
@@ -195,14 +321,54 @@ export class MatchEngine {
       return;
     }
 
-    // === FIGHTING PHASE ===
+    // === ACTIVE FIGHTING PHASE ===
     if (this.timerFrames > 0) {
       this.timerFrames--;
     }
 
+    // Trigger Sudden Death during final 10 seconds!
+    if (!this.suddenDeathActive && this.timerSeconds <= SUDDEN_DEATH_SECONDS) {
+      this.activateSuddenDeath();
+    }
+
+    // Advance closing Sudden Death hazard walls
+    if (this.suddenDeathActive) {
+      this.suddenDeathWallInset = Math.min(
+        SUDDEN_DEATH_MAX_INSET,
+        this.suddenDeathWallInset + SUDDEN_DEATH_WALL_SPEED
+      );
+      for (let i = 0; i < 2; i++) {
+        if (this.wallBurnCooldown[i] > 0) this.wallBurnCooldown[i]--;
+      }
+    }
+
+    // Update contextual throw range flags (used by mobile UI for Grab pill)
+    const distBetween = Math.abs(this.fighters[0].x - this.fighters[1].x);
+    const closeAndGrounded =
+      distBetween <= THROW_RANGE &&
+      this.fighters[0].isGrounded &&
+      this.fighters[1].isGrounded &&
+      this.fighters[0].state !== 'KO' &&
+      this.fighters[1].state !== 'KO';
+    this.fighters[0].inThrowRange = closeAndGrounded && !this.fighters[0].isSilenced;
+    this.fighters[1].inThrowRange = closeAndGrounded && !this.fighters[1].isSilenced;
+
+    // Track per-frame activity & comeback HP deficits
+    this.stats[0].totalActiveFrames++;
+    this.stats[1].totalActiveFrames++;
+    const p1Pct = this.fighters[0].health / Math.max(1, this.fighters[0].maxHealth);
+    const p2Pct = this.fighters[1].health / Math.max(1, this.fighters[1].maxHealth);
+    this.roundMaxDeficit[0] = Math.max(this.roundMaxDeficit[0], p2Pct - p1Pct);
+    this.roundMaxDeficit[1] = Math.max(this.roundMaxDeficit[1], p1Pct - p2Pct);
+
     const effectiveP2Input =
       this.mode === 'CPU'
-        ? this.ai.computeInput(this.fighters[1], this.fighters[0], this.projectiles)
+        ? this.ai.computeInput(
+            this.fighters[1],
+            this.fighters[0],
+            this.projectiles,
+            this.suddenDeathActive
+          )
         : p2Input;
 
     const p1WasAir = !this.fighters[0].isGrounded;
@@ -211,15 +377,44 @@ export class MatchEngine {
     this.updateFighterFsm(this.fighters[0], this.fighters[1], p1Input);
     this.updateFighterFsm(this.fighters[1], this.fighters[0], effectiveP2Input);
 
-    this.fighters[0].tickTimersAndPhysics();
-    this.fighters[1].tickTimersAndPhysics();
+    const gravMult = this.config.houseRules.lowGravity ? LOW_GRAVITY_MULTIPLIER : 1.0;
+    const infMeter = this.config.houseRules.infiniteMeter;
 
-    // Landing dust puffs
+    this.fighters[0].tickTimersAndPhysics(
+      gravMult,
+      this.hazardManager.isLowFrictionAt(this.fighters[0].x),
+      this.activeStageLeft,
+      this.activeStageRight,
+      infMeter
+    );
+    this.fighters[1].tickTimersAndPhysics(
+      gravMult,
+      this.hazardManager.isLowFrictionAt(this.fighters[1].x),
+      this.activeStageLeft,
+      this.activeStageRight,
+      infMeter
+    );
+
+    // Check Sudden Death closing wall burn/bounce
+    if (this.suddenDeathActive) {
+      this.checkSuddenDeathWalls(this.fighters[0]);
+      this.checkSuddenDeathWalls(this.fighters[1]);
+    }
+
     if (p1WasAir && this.fighters[0].isGrounded) this.spawnDust(this.fighters[0].x, GROUND_Y, 7);
     if (p2WasAir && this.fighters[1].isGrounded) this.spawnDust(this.fighters[1].x, GROUND_Y, 7);
 
     this.tickFighterStatuses(this.fighters[0]);
     this.tickFighterStatuses(this.fighters[1]);
+
+    // Step Mid-Round Supply Drops & Stage Hazards
+    this.dropManager.step(this.activeStageLeft, this.activeStageRight, () =>
+      this.sound.playHazardWarn()
+    );
+    this.resolveDrops();
+
+    this.hazardManager.step(() => this.sound.playHazardWarn());
+    this.resolveStageHazards();
 
     resolveFighterPushbox(this.fighters[0], this.fighters[1]);
 
@@ -229,6 +424,248 @@ export class MatchEngine {
     this.updateShockwaves();
 
     this.checkRoundEnd();
+  }
+
+  private activateSuddenDeath(): void {
+    this.suddenDeathActive = true;
+    this.sound.playSuddenDeath();
+    this.screenShake = Math.max(this.screenShake, 7);
+    for (const f of this.fighters) {
+      if (f.state === 'BLOCK') {
+        f.setState('IDLE');
+      }
+    }
+  }
+
+  private checkSuddenDeathWalls(fighter: Fighter): void {
+    if (fighter.state === 'KO' || this.suddenDeathWallInset < 4) return;
+    const idx = fighter.playerIndex;
+    if (this.wallBurnCooldown[idx] > 0) return;
+
+    const hitLeft = fighter.x <= this.activeStageLeft + 1;
+    const hitRight = fighter.x >= this.activeStageRight - 1;
+    if (!hitLeft && !hitRight) return;
+
+    this.wallBurnCooldown[idx] = 28;
+    const pushDir = hitLeft ? 1 : -1;
+    fighter.vx = pushDir * 5.2;
+    fighter.vy = -2.6;
+    fighter.health = Math.max(0, fighter.health - 6);
+    fighter.hitFlashFrames = 6;
+    this.sound.playHazardHit();
+    this.screenShake = Math.max(this.screenShake, 4);
+    this.particles.push(
+      ...createBurstParticles(fighter.x, fighter.y - 30, '#ff4d5a', 12, 1.5, 4.4, 0.08, 'spark', '#ffb703')
+    );
+    this.floatingTexts.push({
+      x: fighter.x,
+      y: fighter.y - 58,
+      vy: -0.8,
+      text: 'WALL BURN! -6',
+      color: '#ff4d5a',
+      life: 26,
+      maxLife: 26,
+    });
+    if (fighter.health <= 0) {
+      this.triggerKo(fighter, pushDir * 4.5, idx === 0 ? 1 : 0);
+    }
+  }
+
+  private resolveDrops(): void {
+    const drops = this.dropManager.drops;
+    for (let i = drops.length - 1; i >= 0; i--) {
+      const drop = drops[i];
+      const rect = this.dropManager.getDropRect(drop);
+      if (!rect) continue;
+
+      if (drop.phase === 'CRATE') {
+        let claimedBy: Fighter | null = null;
+        for (const f of this.fighters) {
+          if (f.state === 'KO') continue;
+          const melee = f.getActiveMeleeHitbox();
+          if (rectsOverlap(rect, f.getHurtbox()) || (melee && rectsOverlap(rect, melee.rect))) {
+            claimedBy = f;
+            break;
+          }
+        }
+        if (claimedBy) {
+          this.particles.push(
+            ...createBurstParticles(drop.x, drop.y - 12, '#d99b26', 14, 1.4, 4.4, 0.16, 'square', '#fff3b0')
+          );
+          this.rings.push({
+            x: drop.x,
+            y: drop.y - 12,
+            radius: 4,
+            maxRadius: 34,
+            color: '#ffd166',
+            lineWidth: 2.5,
+            life: 12,
+            maxLife: 12,
+          });
+
+          if (drop.kind === 'TRAP') {
+            // Breaking/touching a Trap Crate deploys a live slippery oil/banana puddle!
+            drop.phase = 'TRAP_ACTIVE';
+            drop.timerFrames = 420; // 7s slippery zone
+            drop.maxTimerFrames = 420;
+            this.sound.playHazardWarn();
+            this.floatingTexts.push({
+              x: drop.x,
+              y: drop.y - 34,
+              vy: -0.7,
+              text: 'SLIP TRAP!',
+              color: '#facc15',
+              life: 32,
+              maxLife: 32,
+            });
+          } else {
+            this.applyDropPickup(claimedBy, drop.kind);
+            drops.splice(i, 1);
+          }
+        }
+      } else if (drop.phase === 'TRAP_ACTIVE') {
+        for (const f of this.fighters) {
+          if (f.state === 'KO' || f.invulnerableFrames > 0 || !f.isGrounded) continue;
+          if (rectsOverlap(rect, f.getHurtbox())) {
+            f.hitstunFrames = 24;
+            f.hitFlashFrames = 6;
+            f.vx = f.facing * 4.2;
+            f.vy = -3.4;
+            f.setState('HITSTUN');
+            this.sound.playHazardHit();
+            this.particles.push(
+              ...createBurstParticles(f.x, GROUND_Y - 6, '#facc15', 14, 1.4, 4.2, 0.14, 'star', '#ffffff')
+            );
+            this.floatingTexts.push({
+              x: f.x,
+              y: f.y - 58,
+              vy: -0.8,
+              text: 'SLIPPED!',
+              color: '#facc15',
+              life: 30,
+              maxLife: 30,
+            });
+            drops.splice(i, 1);
+            break;
+          }
+        }
+      }
+    }
+  }
+
+  private applyDropPickup(fighter: Fighter, kind: 'HEAL' | 'FULL_METER' | 'SPEED_BOOST'): void {
+    this.sound.playPickup();
+    if (kind === 'HEAL') {
+      if (this.config.houseRules.oneHpSuddenDeath) {
+        fighter.guardMeter = GUARD_MAX;
+        fighter.gainMeter(25);
+        this.floatingTexts.push({
+          x: fighter.x,
+          y: fighter.y - 60,
+          vy: -0.8,
+          text: 'SHIELD + SP!',
+          color: '#7bf1a8',
+          life: 32,
+          maxLife: 32,
+        });
+      } else {
+        const heal = Math.min(28, fighter.maxHealth - fighter.health);
+        fighter.health = Math.min(fighter.maxHealth, fighter.health + 28);
+        this.particles.push(
+          ...createBurstParticles(fighter.x, fighter.y - 30, '#7bf1a8', 14, 1.2, 4.0, -0.04, 'plus', '#ffffff')
+        );
+        this.floatingTexts.push({
+          x: fighter.x,
+          y: fighter.y - 60,
+          vy: -0.8,
+          text: heal > 0 ? `+${heal} HP!` : 'MAX HP!',
+          color: '#7bf1a8',
+          life: 34,
+          maxLife: 34,
+        });
+      }
+    } else if (kind === 'FULL_METER') {
+      fighter.specialMeter = SPECIAL_METER_MAX;
+      fighter.specialCooldownMs = 0;
+      this.particles.push(
+        ...createBurstParticles(fighter.x, fighter.y - 32, '#ffd166', 18, 1.6, 5.0, 0.03, 'star', '#ffffff')
+      );
+      this.floatingTexts.push({
+        x: fighter.x,
+        y: fighter.y - 60,
+        vy: -0.8,
+        text: 'MAX SUPER!',
+        color: '#ffd166',
+        life: 36,
+        maxLife: 36,
+      });
+    } else if (kind === 'SPEED_BOOST') {
+      fighter.speedBoostFrames = 360; // 6.0s
+      this.particles.push(
+        ...createBurstParticles(fighter.x, fighter.y - 30, '#38bdf8', 16, 1.5, 4.8, 0.02, 'spark', '#ffffff')
+      );
+      this.floatingTexts.push({
+        x: fighter.x,
+        y: fighter.y - 60,
+        vy: -0.8,
+        text: 'SPEED BOOST!',
+        color: '#38bdf8',
+        life: 34,
+        maxLife: 34,
+      });
+    }
+  }
+
+  private resolveStageHazards(): void {
+    if (this.hazardManager.disabled) return;
+
+    for (const fighter of this.fighters) {
+      if (fighter.state === 'KO' || fighter.invulnerableFrames > 0) continue;
+
+      const hit = this.hazardManager.evaluateHitForFighter(
+        fighter.playerIndex,
+        fighter.getHurtbox(),
+        rectsOverlap
+      );
+      if (!hit) continue;
+
+      // Bounded non-lethal chip damage (never kills cleanly by itself)
+      const dmg = Math.min(hit.damage, Math.max(0, fighter.health - 1));
+      if (dmg > 0) {
+        fighter.health -= dmg;
+      }
+      fighter.vx = hit.knockbackX;
+      fighter.vy = hit.knockbackY;
+      fighter.hitFlashFrames = 6;
+      if (hit.stunFrames > 0) {
+        fighter.hitstunFrames = hit.stunFrames;
+        fighter.setState('HITSTUN');
+      }
+      this.screenShake = Math.max(this.screenShake, 4.5);
+      this.sound.playHazardHit();
+      this.rings.push({
+        x: fighter.x,
+        y: fighter.y - 32,
+        radius: 4,
+        maxRadius: 34,
+        color: hit.color,
+        lineWidth: 2.5,
+        life: 12,
+        maxLife: 12,
+      });
+      this.particles.push(
+        ...createBurstParticles(fighter.x, fighter.y - 30, hit.color, 14, 1.4, 4.6, 0.1, 'spark')
+      );
+      this.floatingTexts.push({
+        x: fighter.x,
+        y: fighter.y - 62,
+        vy: -0.8,
+        text: dmg > 0 ? `${hit.label} -${dmg}` : hit.label,
+        color: hit.color,
+        life: 30,
+        maxLife: 30,
+      });
+    }
   }
 
   private spawnDust(x: number, y: number, count: number): void {
@@ -281,6 +718,7 @@ export class MatchEngine {
         fighter.guardMeter = GUARD_BREAK_RECOVER_VALUE;
       }
     } else if (fighter.state === 'BLOCK') {
+      this.stats[fighter.playerIndex].blockFrames++;
       fighter.guardMeter = Math.max(0, fighter.guardMeter - GUARD_HOLD_DRAIN);
       fighter.guardRegenDelay = GUARD_REGEN_DELAY_FRAMES;
       if (fighter.guardMeter <= 0) {
@@ -294,11 +732,27 @@ export class MatchEngine {
       }
     }
 
-    // 1. Haitin's Brown Banana Power-Up (5s health regen + extra damage + fiery golden aura)
+    // Speed Boost aura trail
+    if (fighter.speedBoostFrames > 0 && fighter.animTick % 5 === 0) {
+      this.afterimages.push({
+        x: fighter.x,
+        y: fighter.y,
+        facing: fighter.facing,
+        color: '#38bdf8',
+        alpha: 0.55,
+        state: fighter.state,
+      });
+    }
+
+    // 1. Haitin's Brown Banana Power-Up (5s health regen + extra damage)
     if (fighter.bananaBuffFrames > 0) {
       fighter.bananaBuffFrames--;
-      if (fighter.bananaBuffFrames % 30 === 0 && fighter.health < fighter.maxHealth) {
-        const healAmt = Math.min(2, fighter.maxHealth - fighter.health);
+      if (
+        !this.config.houseRules.oneHpSuddenDeath &&
+        fighter.bananaBuffFrames % 25 === 0 &&
+        fighter.health < fighter.maxHealth
+      ) {
+        const healAmt = Math.min(3, fighter.maxHealth - fighter.health);
         fighter.health += healAmt;
         this.floatingTexts.push({
           x: fighter.x + (Math.random() - 0.5) * 14,
@@ -329,7 +783,7 @@ export class MatchEngine {
       }
     }
 
-    // 2. Dr. Milstein's Rx Medicine Damage-Over-Time
+    // 2. Dr. Milstein's Rx Medicine DoT
     if (fighter.poisonFrames > 0) {
       fighter.poisonFrames--;
       if (fighter.poisonFrames % 6 === 0) {
@@ -349,6 +803,8 @@ export class MatchEngine {
       if (fighter.poisonFrames % 45 === 0) {
         const dmg = fighter.poisonTickDamage;
         fighter.health = Math.max(0, fighter.health - dmg);
+        const oppIdx = fighter.playerIndex === 0 ? 1 : 0;
+        this.stats[oppIdx].damageDealt += dmg;
         fighter.hitFlashFrames = 5;
         this.sound.playHit(false);
         this.rings.push({
@@ -371,13 +827,13 @@ export class MatchEngine {
           maxLife: 28,
         });
         if (fighter.health <= 0) {
-          this.triggerKo(fighter, -fighter.facing * 3.5);
+          this.triggerKo(fighter, -fighter.facing * 3.5, oppIdx);
           return;
         }
       }
     }
 
-    // 3. Filus's Card 21 Silence (golden rizz lock sparkles)
+    // 3. Filus's Card 21 Silence
     if (fighter.silenceFrames > 0) {
       fighter.silenceFrames--;
       if (fighter.silenceFrames % 10 === 0) {
@@ -396,7 +852,7 @@ export class MatchEngine {
       }
     }
 
-    // 4. Eitan's Gemini Vibecode Glitch (lag rubber-banding + neon code shards + RGB glitch)
+    // 4. Eitan's Gemini Vibecode Glitch
     if (fighter.glitchFrames > 0) {
       fighter.glitchFrames--;
       if (fighter.glitchFrames % 4 === 0) {
@@ -406,7 +862,12 @@ export class MatchEngine {
           vx: (Math.random() - 0.5) * 1.8,
           vy: (Math.random() - 0.5) * 0.9,
           size: 3,
-          color: fighter.glitchFrames % 8 === 0 ? '#38bdf8' : fighter.glitchFrames % 12 === 0 ? '#4ade80' : '#f472b6',
+          color:
+            fighter.glitchFrames % 8 === 0
+              ? '#38bdf8'
+              : fighter.glitchFrames % 12 === 0
+                ? '#4ade80'
+                : '#f472b6',
           life: 12,
           maxLife: 12,
           gravity: 0,
@@ -415,7 +876,6 @@ export class MatchEngine {
         });
       }
       if (fighter.glitchFrames % 34 === 0) {
-        // Leave a lag ghost where the fighter was before rubber-banding!
         this.afterimages.push({
           x: fighter.x,
           y: fighter.y,
@@ -426,12 +886,17 @@ export class MatchEngine {
         });
         const pull = (fighter.glitchAnchorX - fighter.x) * 0.45;
         const jitter = (Math.random() > 0.5 ? 1 : -1) * 11;
-        fighter.x = Math.max(STAGE_LEFT, Math.min(STAGE_RIGHT, fighter.x + pull + jitter));
+        fighter.x = Math.max(
+          this.activeStageLeft,
+          Math.min(this.activeStageRight, fighter.x + pull + jitter)
+        );
         fighter.vx *= 0.1;
         fighter.glitchAnchorX = fighter.x;
 
         const dmg = fighter.glitchTickDamage;
         fighter.health = Math.max(0, fighter.health - dmg);
+        const oppIdx = fighter.playerIndex === 0 ? 1 : 0;
+        this.stats[oppIdx].damageDealt += dmg;
         fighter.hitFlashFrames = 6;
         if (fighter.state === 'IDLE' || fighter.state === 'WALK') {
           fighter.hitstunFrames = 7;
@@ -459,17 +924,20 @@ export class MatchEngine {
           maxLife: 26,
         });
         if (fighter.health <= 0) {
-          this.triggerKo(fighter, -fighter.facing * 3.8);
+          this.triggerKo(fighter, -fighter.facing * 3.8, oppIdx);
           return;
         }
       }
     }
   }
 
-  private triggerKo(defender: Fighter, knockbackX: number): void {
+  private triggerKo(defender: Fighter, knockbackX: number, attackerIndex?: 0 | 1): void {
     defender.setState('KO');
     defender.vx = knockbackX;
     defender.vy = -5.8;
+    if (attackerIndex !== undefined) {
+      this.stats[attackerIndex].kos++;
+    }
     this.hitStopFrames = 16;
     this.screenShake = 13;
     this.sound.playKo();
@@ -546,6 +1014,111 @@ export class MatchEngine {
     });
   }
 
+  private triggerParry(defender: Fighter, attacker: Fighter | null, hitX: number, hitY: number): void {
+    defender.setState('PARRY_FLASH');
+    defender.parryFlashFrames = PARRY_FLASH_FRAMES;
+    defender.invulnerableFrames = PARRY_FLASH_FRAMES + 2;
+    defender.gainMeter(22);
+    defender.guardMeter = Math.min(GUARD_MAX, defender.guardMeter + 18);
+    this.stats[defender.playerIndex].parries++;
+
+    if (attacker && attacker.state !== 'KO') {
+      attacker.hitstunFrames = PARRY_ATTACKER_STAGGER_FRAMES;
+      attacker.vx = -attacker.facing * 3.4;
+      attacker.setState('HITSTUN');
+    }
+
+    this.hitStopFrames = Math.max(this.hitStopFrames, 7);
+    this.screenShake = Math.max(this.screenShake, 4.5);
+    this.sound.playParry();
+
+    this.rings.push({
+      x: hitX,
+      y: hitY,
+      radius: 4,
+      maxRadius: 56,
+      color: '#ffffff',
+      lineWidth: 4,
+      life: 14,
+      maxLife: 14,
+    });
+    this.rings.push({
+      x: hitX,
+      y: hitY,
+      radius: 2,
+      maxRadius: 38,
+      color: '#ffe680',
+      lineWidth: 2.5,
+      life: 12,
+      maxLife: 12,
+    });
+    this.particles.push(
+      ...createBurstParticles(hitX, hitY, '#ffe680', 22, 1.8, 5.6, 0.04, 'star', '#ffffff')
+    );
+    this.floatingTexts.push({
+      x: defender.x,
+      y: defender.y - 68,
+      vy: -0.85,
+      text: 'PARRY!',
+      color: '#ffe680',
+      life: 36,
+      maxLife: 36,
+    });
+  }
+
+  private executeThrow(attacker: Fighter, defender: Fighter): void {
+    const wasBlocking = defender.state === 'BLOCK';
+    attacker.facing = defender.x >= attacker.x ? 1 : -1;
+    attacker.setState('THROW');
+    attacker.vx = 0;
+
+    defender.setState('THROWN');
+    defender.hitstunFrames = THROWN_DURATION_FRAMES;
+    defender.hitFlashFrames = 8;
+    defender.vx = attacker.facing * 7.2;
+    defender.vy = -5.2;
+
+    const dmg = Math.max(10, Math.round(14 * attacker.powerMultiplier));
+    defender.health = Math.max(0, defender.health - dmg);
+    attacker.gainMeter(10);
+    defender.gainMeter(8);
+    this.stats[attacker.playerIndex].damageDealt += dmg;
+    this.stats[attacker.playerIndex].throwsLanded++;
+
+    this.hitStopFrames = 7;
+    this.screenShake = 6.5;
+    this.sound.playThrow();
+
+    const cx = (attacker.x + defender.x) / 2;
+    const cy = attacker.y - 34;
+    this.rings.push({
+      x: cx,
+      y: cy,
+      radius: 6,
+      maxRadius: 48,
+      color: '#fb923c',
+      lineWidth: 3.5,
+      life: 14,
+      maxLife: 14,
+    });
+    this.particles.push(
+      ...createBurstParticles(cx, cy, '#fb923c', 16, 1.8, 5.4, 0.12, 'star', '#ffffff')
+    );
+    this.floatingTexts.push({
+      x: defender.x,
+      y: defender.y - 62,
+      vy: -0.85,
+      text: wasBlocking ? `GUARD THROW! -${dmg}` : `THROWN! -${dmg}`,
+      color: '#fb923c',
+      life: 36,
+      maxLife: 36,
+    });
+
+    if (defender.health <= 0) {
+      this.triggerKo(defender, attacker.facing * 7.6, attacker.playerIndex);
+    }
+  }
+
   private updateFighterFsm(fighter: Fighter, opponent: Fighter, input: InputState): void {
     if (fighter.state === 'KO') return;
 
@@ -558,6 +1131,51 @@ export class MatchEngine {
       }
     }
 
+    // === PARRY FLASH ===
+    if (fighter.state === 'PARRY_FLASH') {
+      fighter.vx *= 0.65;
+      if (fighter.stateFrame >= PARRY_FLASH_FRAMES) {
+        fighter.setState(fighter.isGrounded ? 'IDLE' : 'JUMP');
+      }
+      return;
+    }
+
+    // === THROW / THROWN ===
+    if (fighter.state === 'THROW') {
+      if (fighter.stateFrame >= THROW_DURATION_FRAMES) {
+        fighter.setState('IDLE');
+      }
+      return;
+    }
+
+    if (fighter.state === 'THROWN') {
+      if (fighter.stateFrame >= THROWN_DURATION_FRAMES && fighter.isGrounded) {
+        fighter.setState('IDLE');
+      }
+      return;
+    }
+
+    // === DODGE DASH / ROLL (with i-frames + afterimage trail!) ===
+    if (fighter.state === 'DASH') {
+      fighter.vx = fighter.dashDir * DASH_SPEED;
+      if (fighter.isGrounded) fighter.vy = 0;
+      if (fighter.stateFrame % 2 === 0) {
+        this.afterimages.push({
+          x: fighter.x,
+          y: fighter.y,
+          facing: fighter.facing,
+          color: fighter.config.palette.accent,
+          alpha: 0.8,
+          state: 'DASH',
+        });
+      }
+      if (fighter.stateFrame >= DASH_DURATION_FRAMES) {
+        fighter.vx *= 0.45;
+        fighter.setState(fighter.isGrounded ? 'IDLE' : 'JUMP');
+      }
+      return;
+    }
+
     if (fighter.state === 'HITSTUN') {
       fighter.hitstunFrames--;
       if (fighter.hitstunFrames <= 0 && fighter.isGrounded) {
@@ -566,9 +1184,9 @@ export class MatchEngine {
       return;
     }
 
-    if (fighter.state === 'LIGHT_ATTACK') {
+    // === 3-HIT LIGHT AUTO-COMBO ===
+    if (fighter.state === 'COMBO_1' || fighter.state === 'LIGHT_ATTACK') {
       if (fighter.stateFrame === 4) {
-        // Crisp Light Punch crescent slash arc + micro wind sparks
         this.slashes.push({
           x: fighter.x + fighter.facing * 6,
           y: fighter.y - 34,
@@ -583,7 +1201,94 @@ export class MatchEngine {
           maxLife: 7,
         });
       }
+      if (!fighter.isSilenced && input.lightPressed && fighter.stateFrame >= 4 && fighter.stateFrame <= 14) {
+        fighter.comboBuffered = true;
+      }
+      if (fighter.comboBuffered && fighter.stateFrame >= 9) {
+        fighter.setState('COMBO_2');
+        fighter.vx = fighter.facing * 1.4;
+        this.stats[fighter.playerIndex].lightAttacks++;
+        this.sound.playLightAttack();
+        return;
+      }
+      if (fighter.stateFrame >= 15) {
+        fighter.setState(fighter.isGrounded ? 'IDLE' : 'JUMP');
+      }
+      return;
+    }
+
+    if (fighter.state === 'COMBO_2') {
+      if (fighter.stateFrame === 4) {
+        this.slashes.push({
+          x: fighter.x + fighter.facing * 8,
+          y: fighter.y - 32,
+          facing: fighter.facing,
+          radius: 24,
+          startAngle: -0.8,
+          endAngle: 1.0,
+          color: '#ffe680',
+          coreColor: '#ffffff',
+          thickness: 4.5,
+          life: 8,
+          maxLife: 8,
+        });
+      }
+      if (!fighter.isSilenced && input.lightPressed && fighter.stateFrame >= 4 && fighter.stateFrame <= 15) {
+        fighter.comboBuffered = true;
+      }
+      if (fighter.comboBuffered && fighter.stateFrame >= 9) {
+        fighter.setState('COMBO_3');
+        fighter.vx = fighter.facing * 2.2;
+        this.stats[fighter.playerIndex].lightAttacks++;
+        this.sound.playHeavyAttack();
+        return;
+      }
       if (fighter.stateFrame >= 16) {
+        fighter.setState(fighter.isGrounded ? 'IDLE' : 'JUMP');
+      }
+      return;
+    }
+
+    if (fighter.state === 'COMBO_3') {
+      if (fighter.stateFrame === 6) {
+        this.slashes.push({
+          x: fighter.x + fighter.facing * 10,
+          y: fighter.y - 32,
+          facing: fighter.facing,
+          radius: 32,
+          startAngle: -1.2,
+          endAngle: 1.05,
+          color: fighter.config.palette.accent,
+          coreColor: '#ffffff',
+          thickness: 6.5,
+          life: 11,
+          maxLife: 11,
+        });
+      }
+      if (fighter.stateFrame >= 24) {
+        fighter.setState(fighter.isGrounded ? 'IDLE' : 'JUMP');
+      }
+      return;
+    }
+
+    // === AIR ATTACK ===
+    if (fighter.state === 'AIR_ATTACK') {
+      if (fighter.stateFrame === 4) {
+        this.slashes.push({
+          x: fighter.x + fighter.facing * 8,
+          y: fighter.y - 18,
+          facing: fighter.facing,
+          radius: 26,
+          startAngle: -0.4,
+          endAngle: 1.45,
+          color: fighter.config.palette.accent,
+          coreColor: '#ffffff',
+          thickness: 5,
+          life: 9,
+          maxLife: 9,
+        });
+      }
+      if (fighter.isGrounded || fighter.stateFrame >= 18) {
         fighter.setState(fighter.isGrounded ? 'IDLE' : 'JUMP');
       }
       return;
@@ -591,7 +1296,6 @@ export class MatchEngine {
 
     if (fighter.state === 'HEAVY_ATTACK') {
       if (fighter.stateFrame === 8) {
-        // Wide blazing Heavy Kick arc + energy sparks!
         this.slashes.push({
           x: fighter.x + fighter.facing * 8,
           y: fighter.y - 26,
@@ -632,17 +1336,32 @@ export class MatchEngine {
       return;
     }
 
+    // === BLOCK (disabled during Sudden Death!) ===
     if (fighter.state === 'BLOCK') {
-      if (!input.block || !fighter.isGrounded || !fighter.canBlock) {
+      if (this.suddenDeathActive || !input.block || !fighter.isGrounded || !fighter.canBlock) {
         fighter.setState(fighter.isGrounded ? 'IDLE' : 'JUMP');
       } else {
+        // Allow dodging out of block with Dash
+        if (input.dashDir !== 0 && fighter.canDash()) {
+          const resolvedDir = !input.left && !input.right ? fighter.facing : input.dashDir;
+          this.startDash(fighter, resolvedDir);
+          return;
+        }
         fighter.vx *= 0.6;
         return;
       }
     }
 
+    // === DODGE DASH TRIGGER ===
+    if (input.dashDir !== 0 && fighter.canDash()) {
+      const resolvedDir = !input.left && !input.right ? fighter.facing : input.dashDir;
+      this.startDash(fighter, resolvedDir);
+      return;
+    }
+
+    // === OFFENSIVE ACTIONS ===
     if (fighter.isSilenced) {
-      if (input.lightPressed || input.heavyPressed || input.specialPressed) {
+      if (input.lightPressed || input.heavyPressed || input.specialPressed || input.throwPressed) {
         this.sound.playBlock();
         this.floatingTexts.push({
           x: fighter.x,
@@ -655,30 +1374,56 @@ export class MatchEngine {
         });
       }
     } else {
+      // Close-range Guard-Break Throw (beats BLOCK!)
+      if (
+        input.throwPressed &&
+        fighter.isGrounded &&
+        opponent.isGrounded &&
+        opponent.state !== 'KO' &&
+        opponent.state !== 'THROWN' &&
+        opponent.invulnerableFrames <= 0 &&
+        Math.abs(opponent.x - fighter.x) <= THROW_RANGE
+      ) {
+        this.executeThrow(fighter, opponent);
+        return;
+      }
+
       if (input.specialPressed && fighter.canUseSpecial(SPECIAL_METER_COST)) {
         if (Math.abs(opponent.x - fighter.x) > 2) {
           fighter.facing = opponent.x >= fighter.x ? 1 : -1;
         }
-        activateSpecialMove(fighter, this.getSpecialContext());
+        this.stats[fighter.playerIndex].specialsUsed++;
+        activateSpecialMove(fighter, this.getSpecialContext(), this.config.houseRules.infiniteMeter);
+        return;
+      }
+
+      // Airborne attack (Light or Heavy while in the air!)
+      if (!fighter.isGrounded && (input.lightPressed || input.heavyPressed)) {
+        fighter.setState('AIR_ATTACK');
+        this.stats[fighter.playerIndex].lightAttacks++;
+        this.sound.playLightAttack();
         return;
       }
 
       if (input.heavyPressed) {
         fighter.setState('HEAVY_ATTACK');
         if (fighter.isGrounded) fighter.vx = fighter.facing * 1.4;
+        this.stats[fighter.playerIndex].heavyAttacks++;
         this.sound.playHeavyAttack();
         return;
       }
 
       if (input.lightPressed) {
-        fighter.setState('LIGHT_ATTACK');
+        fighter.setState('COMBO_1');
         if (fighter.isGrounded) fighter.vx = fighter.facing * 0.9;
+        this.stats[fighter.playerIndex].lightAttacks++;
         this.sound.playLightAttack();
         return;
       }
     }
 
-    if (input.block && fighter.isGrounded && fighter.canStartBlock) {
+    // Enter BLOCK (disabled during Sudden Death!)
+    if (!this.suddenDeathActive && input.block && fighter.isGrounded && fighter.canStartBlock) {
       fighter.setState('BLOCK');
       fighter.vx = 0;
       return;
@@ -713,6 +1458,16 @@ export class MatchEngine {
     }
   }
 
+  private startDash(fighter: Fighter, dir: 1 | -1): void {
+    fighter.dashDir = dir;
+    fighter.facing = dir;
+    fighter.dashCooldownFrames = DASH_COOLDOWN_FRAMES;
+    fighter.invulnerableFrames = Math.max(fighter.invulnerableFrames, DASH_IFRAMES);
+    fighter.setState('DASH');
+    this.sound.playDash();
+    this.spawnDust(fighter.x, GROUND_Y, 6);
+  }
+
   private resolveMeleeHit(attacker: Fighter, defender: Fighter): void {
     if (defender.state === 'KO' || defender.invulnerableFrames > 0) return;
 
@@ -737,12 +1492,18 @@ export class MatchEngine {
       screenShake: hitbox.screenShake,
       isHeavy: hitbox.isHeavy,
       isSpecial: hitbox.isSpecial,
+      isMelee: true,
       color: hitbox.color,
       hitX,
       hitY,
     });
   }
 
+  /**
+   * Resolves hit impact with Perfect Block (Parry), Unblockable Specials rule
+   * (specials can ONLY be blocked with a timed Parry, never regular Block!),
+   * and Block Fatigue. Returns `'PARRY' | 'BLOCK' | 'HIT'`.
+   */
   private applyDamage(
     attacker: Fighter,
     defender: Fighter,
@@ -755,22 +1516,30 @@ export class MatchEngine {
       screenShake: number;
       isHeavy: boolean;
       isSpecial?: boolean;
+      isMelee?: boolean;
       color: string;
       hitX: number;
       hitY: number;
     }
-  ): boolean {
-    const blocked = defender.state === 'BLOCK';
+  ): 'PARRY' | 'BLOCK' | 'HIT' {
+    // 1. PERFECT BLOCK (PARRY): negates ALL damage — including SPECIALS!
+    if (!this.suddenDeathActive && defender.isInParryWindow) {
+      this.triggerParry(defender, hit.isMelee ? attacker : null, hit.hitX, hit.hitY);
+      return 'PARRY';
+    }
 
-    if (blocked) {
-      const chip = Math.max(1, Math.round(hit.damage * (hit.isSpecial ? 0.35 : 0.25)));
-      const guardDrain = hit.isSpecial ? 36 : hit.isHeavy ? 26 : 14;
+    // 2. SPECIAL ATTACKS CANNOT BE REGULARLY BLOCKED (Parry only!)
+    const regularBlockAttempt = !this.suddenDeathActive && defender.state === 'BLOCK';
+    if (regularBlockAttempt && !hit.isSpecial) {
+      const chip = Math.max(1, Math.round(hit.damage * 0.22));
+      const guardDrain = hit.isHeavy ? 26 : 14;
       defender.health = Math.max(0, defender.health - chip);
+      this.stats[attacker.playerIndex].damageDealt += chip;
       defender.guardMeter = Math.max(0, defender.guardMeter - guardDrain);
       defender.guardRegenDelay = GUARD_REGEN_DELAY_FRAMES;
       defender.vx = hit.knockbackX * 0.45;
-      defender.gainMeter(7);
-      if (!hit.isSpecial) attacker.gainMeter(4);
+      defender.gainMeter(5);
+      attacker.gainMeter(3);
       this.hitStopFrames = Math.max(this.hitStopFrames, 3);
       this.screenShake = Math.max(this.screenShake, 2.5);
       this.sound.playBlock();
@@ -809,76 +1578,88 @@ export class MatchEngine {
           maxLife: 24,
         });
       }
-    } else {
-      defender.health = Math.max(0, defender.health - hit.damage);
-      defender.vx = hit.knockbackX;
-      defender.vy = hit.knockbackY;
-      defender.hitFlashFrames = 8;
-      defender.hitstunFrames = hit.hitstunFrames;
-      defender.setState('HITSTUN');
-
-      attacker.comboCount++;
-      attacker.comboResetTimer = 75;
-      if (!hit.isSpecial) {
-        attacker.gainMeter(hit.isHeavy ? 14 : 9);
+      if (defender.health <= 0) {
+        this.triggerKo(defender, hit.knockbackX * 1.15, attacker.playerIndex);
       }
-      defender.gainMeter(hit.isHeavy ? 10 : 7);
+      return 'BLOCK';
+    }
 
-      this.hitStopFrames = Math.max(this.hitStopFrames, hit.hitstopFrames);
-      this.screenShake = Math.max(this.screenShake, hit.screenShake);
-      this.sound.playHit(hit.isHeavy);
+    // 3. CLEAN HIT (or Special blasting straight through a regular Block!)
+    const piercedRegularBlock = regularBlockAttempt && Boolean(hit.isSpecial);
 
-      // Juicy impact rings + directional sparks & starburst!
+    defender.health = Math.max(0, defender.health - hit.damage);
+    this.stats[attacker.playerIndex].damageDealt += hit.damage;
+    defender.vx = hit.knockbackX;
+    defender.vy = hit.knockbackY;
+    defender.hitFlashFrames = 8;
+    defender.hitstunFrames = hit.hitstunFrames;
+    defender.setState('HITSTUN');
+
+    attacker.comboCount++;
+    attacker.comboResetTimer = 75;
+    this.stats[attacker.playerIndex].maxCombo = Math.max(
+      this.stats[attacker.playerIndex].maxCombo,
+      attacker.comboCount
+    );
+
+    if (!hit.isSpecial) {
+      attacker.gainMeter(hit.isHeavy ? 10 : 6);
+    }
+    defender.gainMeter(hit.isHeavy ? 8 : 5);
+
+    this.hitStopFrames = Math.max(this.hitStopFrames, hit.hitstopFrames);
+    this.screenShake = Math.max(this.screenShake, hit.screenShake);
+    this.sound.playHit(hit.isHeavy);
+
+    this.rings.push({
+      x: hit.hitX,
+      y: hit.hitY,
+      radius: 3,
+      maxRadius: hit.isHeavy ? 42 : 24,
+      color: hit.color,
+      lineWidth: hit.isHeavy ? 3.5 : 2,
+      life: hit.isHeavy ? 14 : 9,
+      maxLife: hit.isHeavy ? 14 : 9,
+    });
+    if (hit.isHeavy) {
       this.rings.push({
         x: hit.hitX,
         y: hit.hitY,
-        radius: 3,
-        maxRadius: hit.isHeavy ? 42 : 24,
-        color: hit.color,
-        lineWidth: hit.isHeavy ? 3.5 : 2,
-        life: hit.isHeavy ? 14 : 9,
-        maxLife: hit.isHeavy ? 14 : 9,
-      });
-      if (hit.isHeavy) {
-        this.rings.push({
-          x: hit.hitX,
-          y: hit.hitY,
-          radius: 2,
-          maxRadius: 26,
-          color: '#ffffff',
-          lineWidth: 2,
-          life: 10,
-          maxLife: 10,
-        });
-      }
-      this.particles.push(
-        ...createBurstParticles(
-          hit.hitX,
-          hit.hitY,
-          hit.color,
-          hit.isHeavy ? 20 : 12,
-          1.8,
-          hit.isHeavy ? 6.0 : 4.2,
-          0.12,
-          hit.isHeavy ? 'star' : 'spark'
-        )
-      );
-      this.floatingTexts.push({
-        x: hit.hitX,
-        y: hit.hitY - 10,
-        vy: -0.95,
-        text: `-${hit.damage}`,
-        color: hit.isHeavy ? '#ffb703' : '#ffffff',
-        life: 28,
-        maxLife: 28,
+        radius: 2,
+        maxRadius: 26,
+        color: '#ffffff',
+        lineWidth: 2,
+        life: 10,
+        maxLife: 10,
       });
     }
+    this.particles.push(
+      ...createBurstParticles(
+        hit.hitX,
+        hit.hitY,
+        hit.color,
+        hit.isHeavy ? 20 : 12,
+        1.8,
+        hit.isHeavy ? 6.0 : 4.2,
+        0.12,
+        hit.isHeavy ? 'star' : 'spark'
+      )
+    );
+    this.floatingTexts.push({
+      x: hit.hitX,
+      y: hit.hitY - 10,
+      vy: -0.95,
+      text: piercedRegularBlock ? `UNBLOCKABLE! -${hit.damage}` : `-${hit.damage}`,
+      color: piercedRegularBlock ? '#ff4d5a' : hit.isHeavy ? '#ffb703' : '#ffffff',
+      life: piercedRegularBlock ? 34 : 28,
+      maxLife: piercedRegularBlock ? 34 : 28,
+    });
 
     if (defender.health <= 0) {
-      this.triggerKo(defender, hit.knockbackX * 1.15);
+      this.triggerKo(defender, hit.knockbackX * 1.15, attacker.playerIndex);
     }
 
-    return !blocked;
+    return 'HIT';
   }
 
   private updateProjectiles(): void {
@@ -888,7 +1669,6 @@ export class MatchEngine {
       p.y += p.vy;
       p.lifeFrames--;
 
-      // Extravagant themed projectile trails!
       if (p.lifeFrames % 2 === 0) {
         if (p.effectStyle === 'medicine') {
           this.particles.push({
@@ -950,8 +1730,9 @@ export class MatchEngine {
       const owner = this.fighters[p.ownerIndex];
       const projRect = { x: p.x - p.width / 2, y: p.y - p.height / 2, w: p.width, h: p.height };
 
+      // Dash i-frames (invulnerableFrames > 0) allow passing cleanly straight through projectiles!
       if (target.state !== 'KO' && target.invulnerableFrames <= 0 && rectsOverlap(projRect, target.getHurtbox())) {
-        const cleanHit = this.applyDamage(owner, target, {
+        const outcome = this.applyDamage(owner, target, {
           damage: p.damage,
           knockbackX: p.facing * p.knockbackX,
           knockbackY: p.knockbackY,
@@ -959,32 +1740,30 @@ export class MatchEngine {
           hitstopFrames: 7,
           screenShake: 7,
           isHeavy: true,
-          isSpecial: true,
+          isSpecial: p.isSpecial ?? true,
+          isMelee: false,
           color: p.color,
           hitX: p.x,
           hitY: p.y,
         });
 
-        // Extravagant themed detonation burst on projectile hit!
         this.rings.push({
           x: p.x,
           y: p.y,
           radius: 8,
           maxRadius: 64,
-          color: p.color,
+          color: outcome === 'PARRY' ? '#ffe680' : p.color,
           lineWidth: 3.5,
           life: 18,
           maxLife: 18,
         });
 
-        if (p.statusEffect && target.health > 0) {
-          const dur = cleanHit
-            ? p.statusEffect.durationFrames
-            : Math.round(p.statusEffect.durationFrames * 0.6);
-
+        // Parrying a special projectile negates its status effect completely!
+        if (outcome === 'HIT' && p.statusEffect && target.health > 0) {
+          const dur = p.statusEffect.durationFrames;
           if (p.statusEffect.kind === 'POISON') {
             target.poisonFrames = dur;
-            target.poisonTickDamage = p.statusEffect.tickDamage ?? 4;
+            target.poisonTickDamage = p.statusEffect.tickDamage ?? 3;
             this.particles.push(...createBurstParticles(p.x, p.y, '#2ec4b6', 18, 1.5, 4.8, 0.04, 'plus', '#a8ff78'));
             this.floatingTexts.push({
               x: target.x,
@@ -1010,7 +1789,7 @@ export class MatchEngine {
           } else if (p.statusEffect.kind === 'GLITCH') {
             target.glitchFrames = dur;
             target.glitchAnchorX = target.x;
-            target.glitchTickDamage = p.statusEffect.tickDamage ?? 4;
+            target.glitchTickDamage = p.statusEffect.tickDamage ?? 3;
             this.particles.push(...createBurstParticles(p.x, p.y, '#38bdf8', 22, 1.8, 5.6, 0.02, 'code', '#c084fc'));
             this.floatingTexts.push({
               x: target.x,
@@ -1059,7 +1838,8 @@ export class MatchEngine {
           hitstopFrames: 5,
           screenShake: 5,
           isHeavy: true,
-          isSpecial: true,
+          isSpecial: s.isSpecial ?? true,
+          isMelee: false,
           color: s.color,
           hitX: s.x,
           hitY: s.y - 10,
@@ -1118,42 +1898,53 @@ export class MatchEngine {
 
     if (!p1Dead && !p2Dead && !timeUp) return;
 
+    // Close-health tie at 0 seconds extends cleanly into Sudden Death overtime!
+    if (timeUp && !p1Dead && !p2Dead) {
+      const p1Pct = p1.health / Math.max(1, p1.maxHealth);
+      const p2Pct = p2.health / Math.max(1, p2.maxHealth);
+      if (Math.abs(p1Pct - p2Pct) < 0.08 && this.suddenDeathWallInset < SUDDEN_DEATH_MAX_INSET - 4) {
+        this.timerFrames = 10 * FIXED_FPS;
+        if (!this.suddenDeathActive) this.activateSuddenDeath();
+        return;
+      }
+    }
+
     this.phase = 'ROUND_OVER';
     this.phaseFrames = 0;
     this.koSlowMoTick = 0;
 
+    let winner: 0 | 1 | null = null;
     if (p1Dead && p2Dead) {
       this.roundEndReason = 'DRAW';
-      this.lastRoundWinner = null;
-      return;
-    }
-
-    if (p1Dead) {
+      winner = null;
+    } else if (p1Dead) {
       this.roundEndReason = 'KO';
-      this.lastRoundWinner = 1;
-      this.roundWins[1]++;
-      return;
-    }
-
-    if (p2Dead) {
+      winner = 1;
+    } else if (p2Dead) {
       this.roundEndReason = 'KO';
-      this.lastRoundWinner = 0;
-      this.roundWins[0]++;
-      return;
-    }
-
-    const p1Pct = p1.health / p1.maxHealth;
-    const p2Pct = p2.health / p2.maxHealth;
-    this.roundEndReason = 'TIME';
-    if (Math.abs(p1Pct - p2Pct) < 0.001) {
-      this.lastRoundWinner = null;
-      this.roundEndReason = 'DRAW';
-    } else if (p1Pct > p2Pct) {
-      this.lastRoundWinner = 0;
-      this.roundWins[0]++;
+      winner = 0;
     } else {
-      this.lastRoundWinner = 1;
-      this.roundWins[1]++;
+      const p1Pct = p1.health / Math.max(1, p1.maxHealth);
+      const p2Pct = p2.health / Math.max(1, p2.maxHealth);
+      this.roundEndReason = 'TIME';
+      if (Math.abs(p1Pct - p2Pct) < 0.001) {
+        winner = null;
+        this.roundEndReason = 'DRAW';
+      } else {
+        winner = p1Pct > p2Pct ? 0 : 1;
+      }
+    }
+
+    this.lastRoundWinner = winner;
+    if (winner !== null) {
+      this.roundWins[winner]++;
+      if (this.roundMaxDeficit[winner] >= 0.35) {
+        this.stats[winner].comebackRoundWon = true;
+      }
+      const winFighter = this.fighters[winner];
+      if (!this.config.houseRules.oneHpSuddenDeath && winFighter.health / winFighter.maxHealth >= 0.85) {
+        this.stats[winner].flawlessRoundWon = true;
+      }
     }
   }
 }

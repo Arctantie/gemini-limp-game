@@ -159,6 +159,46 @@ export class SoundEngine implements SoundHooks {
     this.tone(640, 420, 0.07, 'triangle', 0.08, 0.02);
   }
 
+  public playParry(): void {
+    // Crisp high-pitched arcade parry chime + metallic ping
+    this.tone(1318.5, 1975.5, 0.075, 'square', 0.14, 0);
+    this.tone(1760, 2637, 0.14, 'triangle', 0.14, 0.045);
+    this.noiseBurst(0.05, 3200, 0.09, 0);
+  }
+
+  public playDash(): void {
+    this.noiseBurst(0.09, 2100, 0.11);
+    this.tone(420, 960, 0.085, 'triangle', 0.09);
+  }
+
+  public playThrow(): void {
+    this.noiseBurst(0.11, 760, 0.16);
+    this.tone(240, 560, 0.08, 'square', 0.12, 0);
+    this.tone(480, 120, 0.14, 'sawtooth', 0.14, 0.06);
+  }
+
+  public playPickup(): void {
+    this.tone(587.3, 880, 0.07, 'square', 0.1, 0);
+    this.tone(880, 1318.5, 0.12, 'square', 0.1, 0.065);
+  }
+
+  public playSuddenDeath(): void {
+    // Urgent 3-pulse arcade alarm
+    this.tone(880, 440, 0.11, 'sawtooth', 0.14, 0);
+    this.tone(880, 440, 0.11, 'sawtooth', 0.14, 0.14);
+    this.tone(1046.5, 523.25, 0.2, 'square', 0.15, 0.28);
+  }
+
+  public playHazardWarn(): void {
+    this.tone(740, 740, 0.055, 'square', 0.075, 0);
+    this.tone(988, 988, 0.065, 'square', 0.075, 0.075);
+  }
+
+  public playHazardHit(): void {
+    this.noiseBurst(0.11, 880, 0.16);
+    this.tone(210, 72, 0.14, 'sawtooth', 0.13);
+  }
+
   public playJump(): void {
     this.tone(210, 560, 0.1, 'square', 0.08);
   }

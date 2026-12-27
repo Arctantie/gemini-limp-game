@@ -4,10 +4,16 @@ import type { InputManager, VirtualAction } from '../input/inputManager';
  * Multi-touch virtual arcade controls built with Pointer Events.
  * Explicitly prevents mobile Safari/Chrome double-tap zoom, pinch zoom,
  * and scroll/pan interference while tracking independent pointerIds per button.
+ *
+ * Ergonomics:
+ * - Left cluster: Jump + compact Dash button above Left / Right.
+ * - Right cluster: Special, Kick (double-tap at close range = Throw), Block (tap = Parry), Punch,
+ *   plus a small contextual GRAB indicator pill that appears ONLY when in throw range.
  */
 export class TouchControls {
   public readonly element: HTMLDivElement;
   private readonly input: InputManager;
+  private readonly grabButton: HTMLButtonElement;
   private readonly pointerToAction = new Map<number, { action: VirtualAction; btn: HTMLButtonElement }>();
   private readonly actionPointerCounts: Record<VirtualAction, number> = {
     left: 0,
@@ -17,6 +23,8 @@ export class TouchControls {
     heavy: 0,
     block: 0,
     special: 0,
+    dash: 0,
+    grab: 0,
   };
   private readonly onFirstInteraction: () => void;
 
@@ -36,13 +44,14 @@ export class TouchControls {
     this.element.addEventListener('gesturechange', prevent, { passive: false });
     this.element.addEventListener('gestureend', prevent, { passive: false });
 
-    // Left cluster: movement + jump
+    // Left cluster: movement + jump + compact Dash button
     const leftCluster = document.createElement('div');
     leftCluster.className = 'touch-cluster touch-cluster-left';
 
     const dpadTop = document.createElement('div');
     dpadTop.className = 'touch-dpad-top';
     dpadTop.appendChild(this.createButton('jump', '▲', 'JUMP', 'touch-btn touch-btn-jump'));
+    dpadTop.appendChild(this.createButton('dash', '»', 'DASH', 'touch-btn touch-btn-dash'));
 
     const dpadRow = document.createElement('div');
     dpadRow.className = 'touch-dpad-row';
@@ -52,9 +61,15 @@ export class TouchControls {
     leftCluster.appendChild(dpadTop);
     leftCluster.appendChild(dpadRow);
 
-    // Right cluster: Light, Heavy, Block, Special
+    // Right cluster: contextual Grab pill (shown only in close throw range) + Light, Heavy, Block, Special
     const rightCluster = document.createElement('div');
     rightCluster.className = 'touch-cluster touch-cluster-right';
+
+    const grabRow = document.createElement('div');
+    grabRow.className = 'touch-grab-row';
+    this.grabButton = this.createButton('grab', '⚡', 'GRAB', 'touch-btn touch-btn-grab');
+    this.grabButton.classList.add('is-hidden');
+    grabRow.appendChild(this.grabButton);
 
     const topActions = document.createElement('div');
     topActions.className = 'touch-action-row';
@@ -66,11 +81,16 @@ export class TouchControls {
     bottomActions.appendChild(this.createButton('block', 'B', 'BLK', 'touch-btn touch-btn-block'));
     bottomActions.appendChild(this.createButton('light', 'P', 'PUNCH', 'touch-btn touch-btn-light'));
 
+    rightCluster.appendChild(grabRow);
     rightCluster.appendChild(topActions);
     rightCluster.appendChild(bottomActions);
 
     this.element.appendChild(leftCluster);
     this.element.appendChild(rightCluster);
+  }
+
+  public setGrabAvailable(available: boolean): void {
+    this.grabButton.classList.toggle('is-hidden', !available);
   }
 
   public reset(): void {
@@ -82,6 +102,7 @@ export class TouchControls {
       this.actionPointerCounts[action] = 0;
       this.input.setVirtualAction(action, false);
     });
+    this.setGrabAvailable(false);
   }
 
   private createButton(
@@ -100,8 +121,6 @@ export class TouchControls {
     const prevent = (e: Event) => e.preventDefault();
     btn.addEventListener('contextmenu', prevent);
     btn.addEventListener('dblclick', prevent, { passive: false });
-    // Calling preventDefault on touchend & touchmove stops iOS Safari double-tap zoom
-    // and page scroll while preserving Pointer Events multi-touch cleanly!
     btn.addEventListener('touchend', prevent, { passive: false });
     btn.addEventListener('touchmove', prevent, { passive: false });
 

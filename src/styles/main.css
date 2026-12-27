@@ -811,6 +811,35 @@ select {
 .touch-dpad-top {
   display: flex;
   justify-content: center;
+  gap: 7px;
+}
+
+.touch-grab-row {
+  display: flex;
+  justify-content: flex-end;
+  min-height: 30px;
+}
+
+.touch-btn-dash {
+  border-color: rgba(168, 85, 247, 0.85);
+  background: rgba(88, 28, 135, 0.56);
+}
+
+.touch-btn-grab {
+  width: auto;
+  min-width: 82px;
+  height: 30px;
+  padding: 0 10px;
+  flex-direction: row;
+  gap: 5px;
+  border-color: #fb923c;
+  background: rgba(194, 65, 12, 0.82);
+  border-radius: 999px;
+}
+
+.touch-btn-grab.is-hidden {
+  visibility: hidden;
+  pointer-events: none;
 }
 
 .touch-dpad-row,
@@ -872,6 +901,290 @@ select {
 .touch-sub {
   font-size: 6.5px;
   opacity: 0.92;
+}
+
+/* ================= STAGE PICKER & HOUSE RULES ================= */
+.setup-bar {
+  display: grid;
+  grid-template-columns: 1.55fr 1fr;
+  gap: 14px;
+  align-items: stretch;
+}
+
+.stage-picker-block,
+.house-rules-block {
+  background: var(--bg-panel);
+  border: 2px solid var(--border-pixel);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: 0 4px 0 #070b15;
+}
+
+.setup-heading-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.setup-label {
+  font-size: 9px;
+  color: var(--gold-light);
+  letter-spacing: 0.08em;
+}
+
+.setup-hint {
+  font-size: 7.5px;
+  color: var(--cyan);
+}
+
+.stage-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.stage-card {
+  cursor: pointer;
+  text-align: left;
+  background: #0d1527;
+  border: 2px solid var(--border-pixel);
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: #ffffff;
+  transition: transform 0.08s ease, border-color 0.12s ease;
+}
+
+.stage-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--stage-accent, var(--gold));
+}
+
+.stage-card.is-selected {
+  border-color: var(--stage-accent, var(--gold));
+  background: #172540;
+  box-shadow: inset 0 0 0 1px var(--stage-accent, var(--gold));
+}
+
+.stage-thumb {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  height: auto;
+  display: block;
+  border: 1px solid #263a60;
+  background: #080d1a;
+}
+
+.stage-card-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.stage-card-name {
+  font-size: 8px;
+  color: #ffffff;
+  line-height: 1.25;
+}
+
+.stage-card-sub {
+  font-family: var(--font-body);
+  font-size: 16px;
+  color: var(--stage-accent, var(--gold-light));
+  line-height: 1;
+}
+
+.stage-card-hazards {
+  font-family: var(--font-body);
+  font-size: 14px;
+  color: var(--text-muted);
+  line-height: 1.05;
+}
+
+.house-rules-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
+  gap: 8px;
+}
+
+.rule-chip {
+  cursor: pointer;
+  text-align: left;
+  background: #0d1527;
+  border: 2px solid var(--border-pixel);
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--text-muted);
+  position: relative;
+  transition: border-color 0.12s ease, background-color 0.12s ease;
+}
+
+.rule-chip:hover {
+  border-color: var(--gold);
+  color: #ffffff;
+}
+
+.rule-chip.is-on {
+  background: #241d11;
+  border-color: var(--gold);
+  color: #ffffff;
+}
+
+.rule-dot {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 8px;
+  height: 8px;
+  background: #253454;
+  border: 1px solid #486091;
+}
+
+.rule-chip.is-on .rule-dot {
+  background: #4ade80;
+  border-color: #ffffff;
+}
+
+.rule-name {
+  font-size: 8px;
+  color: var(--gold-light);
+  padding-right: 14px;
+}
+
+.rule-desc {
+  font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 1.05;
+  color: #b7c8e4;
+}
+
+/* Match Topbar Stage & Rule Pills */
+.match-stage-pill {
+  font-size: 7.5px;
+  padding: 4px 7px;
+  background: #14263b;
+  color: var(--gold-light);
+  border: 1px solid #355078;
+}
+
+.match-rule-pill {
+  font-size: 7px;
+  padding: 3px 6px;
+  background: #2d1f0d;
+  color: #fde047;
+  border: 1px solid #b45309;
+}
+
+/* Victory Stats & Badges Readout */
+.victory-card {
+  max-width: 560px;
+}
+
+.victory-streak {
+  margin: 5px 0 0;
+  font-family: var(--font-body);
+  font-size: 17px;
+  color: var(--gold-light);
+}
+
+.victory-stats-grid {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.vstat-col {
+  background: #0c1426;
+  border: 2px solid #26395e;
+  padding: 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.vstat-p1 {
+  border-top: 3px solid var(--crimson);
+}
+
+.vstat-p2 {
+  border-top: 3px solid var(--cyan);
+}
+
+.vstat-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 8px;
+}
+
+.vstat-slot {
+  padding: 2px 5px;
+  background: #1e2e4f;
+  color: var(--gold-light);
+  font-size: 7px;
+}
+
+.vstat-name {
+  color: #ffffff;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vstat-lines {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 3px 8px;
+  font-family: var(--font-body);
+  font-size: 16px;
+  color: var(--text-muted);
+}
+
+.vstat-lines strong {
+  color: #ffffff;
+}
+
+.vstat-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.match-badge {
+  font-size: 6.5px;
+  padding: 3px 5px;
+  border: 1px solid var(--gold);
+  background: rgba(15, 23, 42, 0.9);
+  letter-spacing: 0.03em;
+}
+
+@media (max-width: 960px) {
+  .setup-bar {
+    grid-template-columns: 1fr;
+  }
+  .stage-picker-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .match-stage-pill,
+  .match-rule-pill {
+    display: none;
+  }
+}
+
+@media (max-width: 600px) {
+  .stage-picker-grid {
+    grid-template-columns: 1fr;
+  }
+  .victory-stats-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* ================= PORTRAIT ROTATE OVERLAY ================= */
