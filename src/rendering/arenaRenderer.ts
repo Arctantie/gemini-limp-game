@@ -3,6 +3,7 @@ import type { MatchEngine } from '../engine/match';
 import type { LoadedFighterSprites } from '../engine/types';
 import { ArenaCamera } from './camera';
 import {
+  renderDeployables,
   renderFlashbangOverlay,
   renderFloatingTexts,
   renderImpactRings,
@@ -109,6 +110,7 @@ export class ArenaRenderer {
       renderFighter(ctx, p2, sprites[1], platforms);
     }
 
+    renderDeployables(ctx, match.deployables, this.frameTick);
     renderSlashArcs(ctx, match.slashes);
     renderImpactRings(ctx, match.rings);
     renderProjectiles(ctx, match.projectiles, this.frameTick);

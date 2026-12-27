@@ -42,6 +42,7 @@ import {
 } from './specialMoves';
 import { computePlayerBadges, createEmptyPlayerStats, recordMatchStreak } from './stats';
 import type {
+  ActiveDeployable,
   Afterimage,
   CalloutBanner,
   FighterConfig,
@@ -118,6 +119,7 @@ export class MatchEngine {
   public koSlowMoTick = 0;
 
   public projectiles: Projectile[] = [];
+  public deployables: ActiveDeployable[] = [];
   public shockwaves: Shockwave[] = [];
   public particles: Particle[] = [];
   public rings: ImpactRing[] = [];
@@ -224,6 +226,7 @@ export class MatchEngine {
     this.wallBurnCooldown = [0, 0];
     this.roundMaxDeficit = [0, 0];
     this.projectiles = [];
+    this.deployables = [];
     this.shockwaves = [];
     this.particles = [];
     this.rings = [];
@@ -496,6 +499,7 @@ export class MatchEngine {
     this.resolveMeleeHit(this.fighters[0], this.fighters[1]);
     this.resolveMeleeHit(this.fighters[1], this.fighters[0]);
     this.updateProjectiles();
+    this.updateDeployables();
     this.updateShockwaves();
 
     this.checkRoundEnd();
@@ -807,6 +811,40 @@ export class MatchEngine {
       stepBeerSequence: (caster) => this.stepBeerSequence(caster),
       stepRollerCoaster: (caster) => this.stepRollerCoaster(caster),
       executeDeadlockPullPunch: (caster) => this.executeDeadlockPullPunch(caster),
+      spawnDeployable: (d) => {
+        // Replace any existing deployable of the same kind owned by the same fighter to prevent clutter
+        this.deployables = this.deployables.filter(
+          (ex) => !(ex.kind === d.kind && ex.ownerIndex === d.ownerIndex)
+        );
+        this.deployables.push(d);
+      },
+      trimOreoMines: (ownerIndex) => {
+        this.projectiles = this.projectiles.filter(
+          (pr) => !(pr.behavior === 'oreo_mine' && pr.ownerIndex === ownerIndex)
+        );
+      },
+      getOpponent: (caster) => this.fighters[caster.playerIndex === 0 ? 1 : 0],
+      applyMotoBurnoutTick: (caster, isFinalHit) => {
+        const opp = this.fighters[caster.playerIndex === 0 ? 1 : 0];
+        if (opp.state === 'KO' || opp.invulnerableFrames > 0) return;
+        const dist = Math.abs(opp.x - caster.x);
+        if (dist > 128) return;
+        const baseDmg = Math.max(4, Math.round(caster.config.specialMove.damage * caster.specialDamageMultiplier));
+        this.applyDamage(caster, opp, {
+          damage: isFinalHit ? Math.round(baseDmg * 1.4) : baseDmg,
+          knockbackX: caster.facing * (isFinalHit ? 7.6 : 1.4),
+          knockbackY: isFinalHit ? -4.2 : -0.8,
+          hitstunFrames: isFinalHit ? 24 : 10,
+          hitstopFrames: isFinalHit ? 6 : 2,
+          screenShake: isFinalHit ? 8 : 3,
+          isHeavy: isFinalHit,
+          isSpecial: true,
+          isMelee: false,
+          color: isFinalHit ? '#ef4444' : '#f59e0b',
+          hitX: opp.x,
+          hitY: opp.y - 24,
+        });
+      },
     };
   }
 
@@ -1102,33 +1140,7 @@ export class MatchEngine {
 
       // 6 ticks across 2.0 seconds (120 frames) -> ~28 medium total damage!
       if (caster.beerSeqTimer % 20 === 0) {
-        const tickDmg = Math.max(
-          4,
-          Math.round((caster.config.specialMove.damage / 6) * caster.specialDamageMultiplier)
-        );
-        target.health = Math.max(0, target.health - tickDmg);
-        this.stats[caster.playerIndex].damageDealt += tickDmg;
-        target.hitFlashFrames = 6;
-        this.sound.playHit(false);
-        this.rings.push({
-          x: target.x,
-          y: target.y - 32,
-          radius: 3,
-          maxRadius: 24,
-          color: '#f59e0b',
-          lineWidth: 2,
-          life: 10,
-          maxLife: 10,
-        });
-        this.floatingTexts.push({
-          x: target.x + (Math.random() - 0.5) * 14,
-          y: target.y - 58,
-          vy: -0.85,
-          text: `-${tickDmg} DRILL!`,
-          color: '#fbbf24',
-          life: 24,
-          maxLife: 24,
-        });
+        this.applyScrewdriverDrillTick(caster, target);
         if (target.health <= 0) {
           target.beerDrillFrames = 0;
           caster.beerSeqPhase = 'NONE';
@@ -2428,6 +2440,21 @@ export class MatchEngine {
       hitY: number;
     }
   ): 'PARRY' | 'BLOCK' | 'HIT' {
+    // 0. SHAHAR SHOAM'S 10s GLASSES DEBUFF: 70% chance every attack misses (evaluated on host!)
+    if (attacker.glassesMissFrames > 0 && attacker !== defender && Math.random() < 0.7) {
+      this.sound.playLightAttack();
+      this.floatingTexts.push({
+        x: defender.x + (Math.random() - 0.5) * 14,
+        y: defender.y - 62,
+        vy: -0.8,
+        text: 'MISS!',
+        color: '#38bdf8',
+        life: 28,
+        maxLife: 28,
+      });
+      return 'BLOCK';
+    }
+
     // 1. PERFECT BLOCK (PARRY): negates ALL damage — including SPECIALS and Gorilla Mode!
     if (!this.suddenDeathActive && defender.isInParryWindow) {
       this.triggerParry(defender, hit.isMelee ? attacker : null, hit.hitX, hit.hitY);
@@ -2684,6 +2711,19 @@ export class MatchEngine {
         p.vy += 0.28;
       } else if (p.behavior === 'protest_sign') {
         p.vy += p.gravity ?? 0.075;
+      } else if (p.behavior === 'oreo_mine') {
+        if (!p.armed) {
+          p.vy += p.gravity ?? 0.28;
+          if (p.y >= GROUND_Y - 7) {
+            p.y = GROUND_Y - 7;
+            p.vy = 0;
+            p.vx = 0;
+            p.armed = true;
+            this.particles.push(
+              ...createBurstParticles(p.x, GROUND_Y - 4, '#ffffff', 6, 0.8, 2.2, 0.12, 'dust', '#1e293b')
+            );
+          }
+        }
       } else if (p.behavior === 'homing_bottle') {
         // Yahel's 18+ Beer Bottle actively tracks and steers toward the enemy's live position!
         const target = this.fighters[p.ownerIndex === 0 ? 1 : 0];
@@ -3067,6 +3107,18 @@ export class MatchEngine {
               life: 40,
               maxLife: 40,
             });
+          } else if (p.statusEffect.kind === 'GLASSES_MISS') {
+            target.glassesMissFrames = dur; // 10.0 seconds (600f) of 70% miss chance!
+            this.particles.push(...createBurstParticles(p.x, p.y, '#38bdf8', 22, 1.6, 5.0, 0.04, 'star', '#ffffff'));
+            this.floatingTexts.push({
+              x: target.x,
+              y: target.y - 68,
+              vy: -0.75,
+              text: 'NO GLASSES! 70% MISS!',
+              color: '#38bdf8',
+              life: 50,
+              maxLife: 50,
+            });
           }
         }
 
@@ -3212,6 +3264,181 @@ export class MatchEngine {
         hitX: cx,
         hitY: cy - 10,
       });
+    }
+  }
+
+  /**
+   * Shared screwdriver drill tick reused by both Toled's BEER_SCREWDRIVER special
+   * and Pinto's CONTRACTOR_TENT intrusion counter-attack.
+   */
+  private applyScrewdriverDrillTick(caster: Fighter, target: Fighter, dmgOverride?: number): void {
+    const tickDmg =
+      dmgOverride ??
+      Math.max(
+        4,
+        Math.round((caster.config.specialMove.damage / 6) * caster.specialDamageMultiplier)
+      );
+    target.health = Math.max(0, target.health - tickDmg);
+    this.stats[caster.playerIndex].damageDealt += tickDmg;
+    target.hitFlashFrames = 6;
+    this.sound.playHit(false);
+    this.screenShake = Math.max(this.screenShake, 2.4);
+    this.particles.push(
+      ...createBurstParticles(
+        caster.x + caster.facing * 20,
+        caster.y - 34,
+        '#fde047',
+        5,
+        1.4,
+        4.2,
+        0.12,
+        'spark',
+        '#f97316'
+      )
+    );
+    this.rings.push({
+      x: target.x,
+      y: target.y - 32,
+      radius: 3,
+      maxRadius: 24,
+      color: '#f59e0b',
+      lineWidth: 2,
+      life: 10,
+      maxLife: 10,
+    });
+    this.floatingTexts.push({
+      x: target.x + (Math.random() - 0.5) * 14,
+      y: target.y - 58,
+      vy: -0.85,
+      text: `-${tickDmg} DRILL!`,
+      color: '#fbbf24',
+      life: 24,
+      maxLife: 24,
+    });
+  }
+
+  /**
+   * Updates persistent owner-tracked deployables:
+   *  - Pinto's 5s Contractor Tent (heals Pinto inside; triggers reused Toled screwdriver on intrusion)
+   *  - Yohan's Dual FRC Battery + sparking wire trap (2s stun + low DoT with per-target stun cooldown)
+   */
+  private updateDeployables(): void {
+    for (let i = this.deployables.length - 1; i >= 0; i--) {
+      const d = this.deployables[i];
+      d.lifeFrames--;
+      if (d.lifeFrames <= 0) {
+        this.particles.push(
+          ...createBurstParticles(d.x, d.y - 18, d.kind === 'tent' ? '#fb923c' : '#fde047', 12, 1.0, 3.2, 0.08, 'dust', '#ffffff')
+        );
+        this.deployables.splice(i, 1);
+        continue;
+      }
+
+      const owner = this.fighters[d.ownerIndex];
+      const opp = this.fighters[d.ownerIndex === 0 ? 1 : 0];
+      const halfW = d.width / 2;
+
+      if (d.kind === 'tent') {
+        const ownerInside = owner.state !== 'KO' && Math.abs(owner.x - d.x) <= halfW && owner.y >= d.y - d.height;
+        const oppInside = opp.state !== 'KO' && Math.abs(opp.x - d.x) <= halfW && opp.y >= d.y - d.height;
+        d.intruderActive = oppInside;
+
+        if (d.tickCooldown > 0) d.tickCooldown--;
+
+        // Inside Tent (Self): Pinto steadily heals HP (clamped to maxHealth, respects 1-HP Sudden Death!)
+        if (
+          ownerInside &&
+          !this.config.houseRules.oneHpSuddenDeath &&
+          owner.health < owner.maxHealth &&
+          d.lifeFrames % 22 === 0
+        ) {
+          const healAmt = Math.min(4, owner.maxHealth - owner.health);
+          owner.health += healAmt;
+          this.floatingTexts.push({
+            x: owner.x + (Math.random() - 0.5) * 12,
+            y: owner.y - 56,
+            vy: -0.65,
+            text: `+${healAmt} HP`,
+            color: '#7bf1a8',
+            life: 22,
+            maxLife: 22,
+          });
+          this.particles.push(
+            ...createBurstParticles(owner.x, owner.y - 30, '#7bf1a8', 4, 0.6, 1.8, -0.05, 'plus', '#ffffff')
+          );
+        }
+
+        // Enemy Intrusion: reuse Toled's screwdriver drill attack!
+        if (oppInside && d.tickCooldown <= 0 && opp.invulnerableFrames <= 0) {
+          d.tickCooldown = 20;
+          owner.facing = opp.x >= owner.x ? 1 : -1;
+          owner.pintoDrillFrames = 24;
+          opp.beerDrillFrames = 24;
+          this.applyScrewdriverDrillTick(owner, opp);
+        }
+      } else if (d.kind === 'battery_trap') {
+        // Ambient sparking wire arcs
+        if (d.lifeFrames % 7 === 0) {
+          this.particles.push({
+            x: d.x + (Math.random() - 0.5) * (d.width - 14),
+            y: d.y - 6 - Math.random() * 8,
+            vx: (Math.random() - 0.5) * 1.4,
+            vy: -0.8 - Math.random() * 1.2,
+            size: 2.5,
+            color: d.lifeFrames % 14 === 0 ? '#fde047' : '#38bdf8',
+            life: 10,
+            maxLife: 10,
+            gravity: 0.08,
+            shape: 'spark',
+          });
+        }
+
+        const oppOnTrap =
+          opp.state !== 'KO' &&
+          opp.invulnerableFrames <= 0 &&
+          Math.abs(opp.x - d.x) <= halfW &&
+          opp.y >= d.y - d.height;
+
+        if (d.tickCooldown > 0) d.tickCooldown--;
+
+        if (oppOnTrap) {
+          // 2.0s stun (120f) with per-target stun cooldown (180f) so trap never infinitely re-stun locks!
+          if (opp.trapStunCooldownFrames <= 0) {
+            opp.freezeFrames = Math.max(opp.freezeFrames, 120);
+            opp.trapStunCooldownFrames = 180;
+            opp.vx = 0;
+            opp.setState('HITSTUN');
+            this.sound.playSpecial('projectile');
+            this.floatingTexts.push({
+              x: opp.x,
+              y: opp.y - 64,
+              vy: -0.75,
+              text: 'ZAPPED! 2s STUN',
+              color: '#fde047',
+              life: 38,
+              maxLife: 38,
+            });
+          }
+          // Low DoT while standing on the sparking wire
+          if (d.tickCooldown <= 0) {
+            d.tickCooldown = 25;
+            const dotDmg = Math.max(2, Math.round(2 * owner.specialDamageMultiplier));
+            opp.health = Math.max(0, opp.health - dotDmg);
+            this.stats[owner.playerIndex].damageDealt += dotDmg;
+            opp.hitFlashFrames = 5;
+            this.sound.playHit(false);
+            this.floatingTexts.push({
+              x: opp.x + (Math.random() - 0.5) * 12,
+              y: opp.y - 52,
+              vy: -0.65,
+              text: `-${dotDmg} ZAP`,
+              color: '#fde047',
+              life: 20,
+              maxLife: 20,
+            });
+          }
+        }
+      }
     }
   }
 

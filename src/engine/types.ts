@@ -23,7 +23,13 @@ export type SpecialMoveType =
   | 'KIPA_BASH'
   | 'SKIP_CLASS'
   | 'HOMING_BOTTLE'
-  | 'PROTEST_DRIVEBY';
+  | 'PROTEST_DRIVEBY'
+  | 'MOTORCYCLE_BURNOUT'
+  | 'CONTRACTOR_TENT'
+  | 'FRC_BATTERY_TRAP'
+  | 'OREO_MINES'
+  | 'INSOMNIA_TRASH_TALK'
+  | 'GLASSES_BLIND_THROW';
 
 export type EffectStyle =
   | 'fire'
@@ -52,7 +58,13 @@ export type EffectStyle =
   | 'deadlock'
   | 'bottle'
   | 'protest_van'
-  | 'protest_sign';
+  | 'protest_sign'
+  | 'motorcycle'
+  | 'tent'
+  | 'battery_trap'
+  | 'oreo_mine'
+  | 'trash_talk'
+  | 'glasses';
 
 export interface FighterPalette {
   /** Primary torso / shirt hex color */
@@ -170,7 +182,9 @@ export type StageId =
   | 'nachson_class'
   | 'school_cafeteria'
   | 'auditorium'
-  | 'smoking_area';
+  | 'smoking_area'
+  | 'abulafia'
+  | 'tiv_taam';
 
 export interface HouseRules {
   lowGravity: boolean;
@@ -260,9 +274,25 @@ export interface LoadedFighterSprites {
   portraitLoaded: boolean;
 }
 
-export type StatusEffectKind = 'POISON' | 'SILENCE' | 'GLITCH' | 'FREEZE';
+export type StatusEffectKind = 'POISON' | 'SILENCE' | 'GLITCH' | 'FREEZE' | 'GLASSES_MISS';
 
 export type DropKind = 'HEAL' | 'FULL_METER' | 'SPEED_BOOST' | 'TRAP';
+
+export interface ActiveDeployable {
+  id: number;
+  kind: 'tent' | 'battery_trap';
+  ownerIndex: 0 | 1;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  lifeFrames: number;
+  maxLifeFrames: number;
+  /** Cooldown between heal or DoT ticks inside the deployable */
+  tickCooldown: number;
+  /** Whether Pinto is currently running the reused Toled screwdriver attack on an intruder */
+  intruderActive?: boolean;
+}
 
 export interface MidRoundDrop {
   id: number;
@@ -294,7 +324,17 @@ export interface Projectile {
   facing: 1 | -1;
   isSpecial?: boolean;
   /** Optional specialized motion behavior for multi-pass/falling/flying/homing special entities */
-  behavior?: 'plane' | 'bomb' | 'boomerang' | 'frc_bot' | 'homing_bottle' | 'protest_van' | 'protest_sign';
+  behavior?:
+    | 'plane'
+    | 'bomb'
+    | 'boomerang'
+    | 'frc_bot'
+    | 'homing_bottle'
+    | 'protest_van'
+    | 'protest_sign'
+    | 'oreo_mine'
+    | 'glasses'
+    | 'trash_talk';
   /** Remaining wall bounces for FRC autonomous robot sweeps */
   bouncesRemaining?: number;
   /** Temporary immunity frames between hits on multi-pass projectiles (Oreo / FRC robot) */
@@ -303,10 +343,12 @@ export interface Projectile {
   dropCooldown?: number;
   /** Tracks whether Oreo boomerang has already reversed direction */
   turnaroundDone?: boolean;
-  /** Optional text label rendered on protest signs */
+  /** Optional text label rendered on protest signs & Yanai's trash-talk boxes */
   signLabel?: string;
-  /** Optional per-frame gravity for arcing projectiles like protest signs */
+  /** Optional per-frame gravity for arcing projectiles like protest signs / Oreo mines */
   gravity?: number;
+  /** True once an Oreo mine has landed and armed on the floor */
+  armed?: boolean;
   statusEffect?: {
     kind: StatusEffectKind;
     durationFrames: number;

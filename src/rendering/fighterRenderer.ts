@@ -142,6 +142,20 @@ export function renderFighter(
     ctx.restore();
   }
 
+  // === WIND-UP INVINCIBILITY FLASH / OUTLINE (Sagi, Pinto, Yanai specials) ===
+  if (fighter.specialInvulnActive) {
+    ctx.save();
+    const blink = animTick % 6 < 3;
+    ctx.strokeStyle = blink ? '#ffffff' : '#38bdf8';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.ellipse(0, -34, 24, 38, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = blink ? 'rgba(255, 255, 255, 0.2)' : 'rgba(56, 189, 248, 0.14)';
+    ctx.fill();
+    ctx.restore();
+  }
+
   // === ACTIVE BANANA POWER-UP FLAME AURA ===
   if (fighter.hasBananaBuff) {
     ctx.save();
@@ -1685,6 +1699,45 @@ function renderSpecialProp(
     ctx.beginPath();
     ctx.arc(26, -42.5, waveR, -0.75, 0.75);
     ctx.stroke();
+    ctx.restore();
+  } else if (type === 'MOTORCYCLE_BURNOUT') {
+    // SAGI'S 8-BIT MOTORCYCLE!
+    ctx.save();
+    const vib = stateFrame > 26 && fighter.motoBurnoutActive ? (animTick % 2 === 0 ? 1.2 : -1.2) : 0;
+    ctx.translate(0, vib);
+    // Chunky rear & front tires
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(-24, -15, 16, 15);
+    ctx.fillRect(10, -15, 16, 15);
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(-20, -11, 8, 7);
+    ctx.fillRect(14, -11, 8, 7);
+    // Chassis & amber/red racing fairing
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(-14, -22, 30, 12);
+    ctx.fillStyle = '#f59e0b';
+    ctx.fillRect(-12, -20, 26, 8);
+    ctx.fillStyle = '#ef4444';
+    ctx.fillRect(4, -26, 12, 8);
+    // Handlebars & headlight
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillRect(10, -34, 4, 10);
+    ctx.fillStyle = '#fef08a';
+    ctx.fillRect(16, -24, 5, 5);
+    ctx.restore();
+  } else if (type === 'INSOMNIA_TRASH_TALK' && stateFrame <= 28) {
+    // YANAI'S SLEEPING "Zzz" BUBBLE DURING INVINCIBLE WIND-UP
+    ctx.save();
+    const bob = Math.sin(animTick * 0.25) * 3;
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(8, -68 + bob, 26, 15);
+    ctx.fillStyle = '#f3e8ff';
+    ctx.fillRect(9, -67 + bob, 24, 13);
+    ctx.font = 'bold 6px "Press Start 2P", monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#6b21a8';
+    ctx.fillText('Zzz', 21, -60.5 + bob);
     ctx.restore();
   }
 }

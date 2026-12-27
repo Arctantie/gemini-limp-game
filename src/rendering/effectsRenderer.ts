@@ -588,6 +588,73 @@ export function renderProjectiles(
       continue;
     }
 
+    if (p.effectStyle === 'oreo_mine') {
+      // ALON PATT'S ARMED PIXEL OREO FLOOR MINE!
+      const blink = p.armed && Math.floor(frameTick / 8) % 2 === 0;
+      ctx.save();
+      ctx.translate(px, py);
+      if (blink) {
+        ctx.fillStyle = 'rgba(239, 68, 68, 0.45)';
+        ctx.beginPath();
+        ctx.arc(0, 0, 11, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = '#0e111b';
+      ctx.fillRect(-9, -6, 18, 12);
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(-8, -5, 16, 4);
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(-8, -1, 16, 2.5);
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(-8, 1.5, 16, 3.5);
+      // Armed gleam dot
+      ctx.fillStyle = blink ? '#ef4444' : '#38bdf8';
+      ctx.fillRect(-1.5, -4, 3, 2.5);
+      ctx.restore();
+      continue;
+    }
+
+    if (p.effectStyle === 'trash_talk') {
+      // YANAI'S FLYING PIXEL TRASH-TALK TEXT BOX!
+      const label = p.signLabel ?? 'SKILL ISSUE';
+      const w = Math.max(40, label.length * 4.8 + 10);
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(-w / 2 - 1, -9, w + 2, 18);
+      ctx.fillStyle = '#fdf4ff';
+      ctx.fillRect(-w / 2, -8, w, 16);
+      ctx.strokeStyle = '#a855f7';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(-w / 2, -8, w, 16);
+      ctx.font = 'bold 4.8px "Press Start 2P", monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#4c1d95';
+      ctx.fillText(label, 0, 0);
+      ctx.restore();
+      continue;
+    }
+
+    if (p.effectStyle === 'glasses') {
+      // SHAHAR SHOAM'S THROWN PIXEL GLASSES!
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(frameTick * 0.25 * p.facing);
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(-12, -5, 10, 9);
+      ctx.fillRect(2, -5, 10, 9);
+      ctx.fillRect(-2, -2, 4, 2.5);
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(-10, -3.5, 6, 6);
+      ctx.fillRect(4, -3.5, 6, 6);
+      ctx.fillStyle = '#e0f2fe';
+      ctx.fillRect(-9, -3, 2, 3);
+      ctx.fillRect(5, -3, 2, 3);
+      ctx.restore();
+      continue;
+    }
+
     if (p.effectStyle === 'protest_van') {
       // ZIV GUY'S PROTEST SQUAD DRIVE-BY VAN!
       ctx.save();
@@ -896,4 +963,98 @@ export function renderFlashbangOverlay(
     }
   }
   ctx.restore();
+}
+
+/**
+ * Renders owner-tracked floor deployables:
+ *  - Pinto's 5s Contractor Tent (orange/yellow striped tarp + timer bar + heal aura)
+ *  - Yohan's Dual FRC Batteries connected by an animated sparking 12V wire
+ */
+export function renderDeployables(
+  ctx: CanvasRenderingContext2D,
+  deployables: readonly import('../engine/types').ActiveDeployable[],
+  frameTick: number
+): void {
+  for (const d of deployables) {
+    ctx.save();
+    const frac = Math.max(0, Math.min(1, d.lifeFrames / Math.max(1, d.maxLifeFrames)));
+
+    if (d.kind === 'tent') {
+      const hw = d.width / 2;
+      // Soft green healing interior glow
+      ctx.fillStyle = d.intruderActive ? 'rgba(249, 115, 22, 0.24)' : 'rgba(74, 222, 128, 0.16)';
+      ctx.fillRect(d.x - hw + 4, d.y - d.height + 16, d.width - 8, d.height - 16);
+
+      // Steel support poles
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(d.x - hw, d.y - d.height + 16, 4, d.height - 16);
+      ctx.fillRect(d.x + hw - 4, d.y - d.height + 16, 4, d.height - 16);
+
+      // Triangular orange & yellow contractor tent roof
+      ctx.beginPath();
+      ctx.moveTo(d.x - hw - 4, d.y - d.height + 18);
+      ctx.lineTo(d.x, d.y - d.height - 6);
+      ctx.lineTo(d.x + hw + 4, d.y - d.height + 18);
+      ctx.closePath();
+      ctx.fillStyle = '#ea580c';
+      ctx.fill();
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Safety yellow stripe across roof
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(d.x - hw + 4, d.y - d.height + 12, d.width - 8, 5);
+
+      // Remaining duration bar
+      const bw = 64;
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(d.x - bw / 2 - 1, d.y - d.height - 15, bw + 2, 6);
+      ctx.fillStyle = '#4ade80';
+      ctx.fillRect(d.x - bw / 2, d.y - d.height - 14, bw * frac, 4);
+    } else if (d.kind === 'battery_trap') {
+      const hw = d.width / 2;
+      const lx = d.x - hw + 8;
+      const rx = d.x + hw - 8;
+
+      // Animated sparking wire connecting the two FRC batteries
+      ctx.strokeStyle = frameTick % 6 < 3 ? '#fde047' : '#38bdf8';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(lx + 6, d.y - 12);
+      for (let s = 1; s < 6; s++) {
+        const tx = lx + 6 + ((rx - lx - 12) * s) / 6;
+        const jitter = ((frameTick * 3 + s * 7) % 9) - 4;
+        ctx.lineTo(tx, d.y - 10 + jitter);
+      }
+      ctx.lineTo(rx - 6, d.y - 12);
+      ctx.stroke();
+
+      // Two chunky 12V FRC batteries (left & right anchors)
+      for (const bx of [lx, rx]) {
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(bx - 10, d.y - 22, 20, 22);
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(bx - 8, d.y - 20, 16, 18);
+        // Red/yellow FRC terminal tabs
+        ctx.fillStyle = '#ef4444';
+        ctx.fillRect(bx - 6, d.y - 25, 5, 4);
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(bx + 1, d.y - 25, 5, 4);
+        ctx.font = 'bold 4px "Press Start 2P", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#fde047';
+        ctx.fillText('12V', bx, d.y - 9);
+      }
+
+      // Remaining duration bar
+      const bw = 48;
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(d.x - bw / 2, d.y - 31, bw, 4);
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(d.x - bw / 2 + 1, d.y - 30, (bw - 2) * frac, 2);
+    }
+
+    ctx.restore();
+  }
 }

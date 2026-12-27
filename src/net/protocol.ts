@@ -118,6 +118,10 @@ export interface FighterSnapshot {
   cstr: boolean;
   cstt: number;
   smk?: number;
+  glmf?: number;
+  sinv?: boolean;
+  pdrl?: number;
+  mburn?: boolean;
   cc: number;
   gnd: boolean;
   op: boolean;
@@ -146,6 +150,7 @@ export interface MatchStateSnapshot {
   sf: SuperFlash | null;
   f: [FighterSnapshot, FighterSnapshot];
   pr: Projectile[];
+  dp?: import('../engine/types').ActiveDeployable[];
   sw: Shockwave[];
   hz: ActiveHazard[];
   dr: MidRoundDrop[];

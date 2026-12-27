@@ -98,6 +98,12 @@ function formatSpecialBadge(fighter: FighterConfig): string {
   if (sp.type === 'SKIP_CLASS') return '50/50 SKIP';
   if (sp.type === 'HOMING_BOTTLE') return `HOMING ${sp.damage}`;
   if (sp.type === 'PROTEST_DRIVEBY') return 'SIGN SWARM';
+  if (sp.type === 'MOTORCYCLE_BURNOUT') return 'BURNOUT';
+  if (sp.type === 'CONTRACTOR_TENT') return '5s TENT';
+  if (sp.type === 'FRC_BATTERY_TRAP') return '2s ZAP TRAP';
+  if (sp.type === 'OREO_MINES') return '4x MINES';
+  if (sp.type === 'INSOMNIA_TRASH_TALK') return 'ZZZ + ROAST';
+  if (sp.type === 'GLASSES_BLIND_THROW') return '10s 70% MISS';
   return `DMG ${sp.damage}`;
 }
 

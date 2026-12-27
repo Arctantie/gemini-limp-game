@@ -143,7 +143,7 @@ export class StageHazardManager {
         const endX = h.direction === 1 ? STAGE_RIGHT + 18 : STAGE_LEFT - 18;
         h.x = startX + (endX - startX) * h.progress;
         h.y = GROUND_Y;
-      } else if (h.kind === 'TEXTBOOK_DROP' || h.kind === 'SANDBAG_DROP') {
+      } else if (h.kind === 'TEXTBOOK_DROP' || h.kind === 'SANDBAG_DROP' || h.kind === 'PASTRY_DROP') {
         const dropT = Math.min(1, h.progress * 2.3);
         h.y = 50 + (GROUND_Y - 50) * (dropT * dropT);
       } else if (h.kind === 'LUNCH_TRAY') {
@@ -151,9 +151,19 @@ export class StageHazardManager {
         const endX = h.direction === 1 ? STAGE_RIGHT + 20 : STAGE_LEFT - 20;
         h.x = startX + (endX - startX) * h.progress;
         h.y = GROUND_Y - 38 + Math.sin(h.progress * Math.PI * 4) * 5;
-      } else if (h.kind === 'FOOD_CART') {
+      } else if (h.kind === 'FOOD_CART' || h.kind === 'SHOPPING_CART') {
         const startX = h.direction === 1 ? STAGE_LEFT - 26 : STAGE_RIGHT + 26;
         const endX = h.direction === 1 ? STAGE_RIGHT + 26 : STAGE_LEFT - 26;
+        h.x = startX + (endX - startX) * h.progress;
+        h.y = GROUND_Y;
+      } else if (h.kind === 'DELIVERY_SCOOTER') {
+        const startX = h.direction === 1 ? STAGE_LEFT - 34 : STAGE_RIGHT + 34;
+        const endX = h.direction === 1 ? STAGE_RIGHT + 34 : STAGE_LEFT - 34;
+        h.x = startX + (endX - startX) * h.progress;
+        h.y = GROUND_Y;
+      } else if (h.kind === 'SPEEDING_CAR') {
+        const startX = h.direction === 1 ? STAGE_LEFT - 68 : STAGE_RIGHT + 68;
+        const endX = h.direction === 1 ? STAGE_RIGHT + 68 : STAGE_LEFT - 68;
         h.x = startX + (endX - startX) * h.progress;
         h.y = GROUND_Y;
       } else if (h.kind === 'MIC_FEEDBACK') {
@@ -222,6 +232,21 @@ export class StageHazardManager {
       case 'PATROL_FLASHLIGHT':
         // High sweeping light cone — standing fighters get hit; ducking/blocking avoids it!
         return { x: h.x - 22, y: GROUND_Y - 58, w: 44, h: 22 };
+      case 'OVEN_HEAT': {
+        const sx = h.direction === 1 ? STAGE_LEFT : STAGE_RIGHT - h.width;
+        return { x: sx, y: GROUND_Y - 46, w: h.width, h: 42 };
+      }
+      case 'DELIVERY_SCOOTER':
+        return { x: h.x - 24, y: GROUND_Y - 34, w: 48, h: 34 };
+      case 'PASTRY_DROP':
+        if (h.progress > 0.74) return null;
+        return { x: h.x - 16, y: h.y - 24, w: 32, h: 24 };
+      case 'SPEEDING_CAR':
+        return { x: h.x - 42, y: GROUND_Y - 32, w: 84, h: 32 };
+      case 'SHOPPING_CART':
+        return { x: h.x - 20, y: GROUND_Y - 30, w: 40, h: 30 };
+      case 'LAMP_BUZZ':
+        return { x: h.x - h.width / 2, y: GROUND_Y - 125, w: h.width, h: 125 };
     }
   }
 
@@ -394,6 +419,66 @@ export class StageHazardManager {
             label: 'CAUGHT!',
             color: '#fde047',
           };
+        case 'OVEN_HEAT':
+          return {
+            hazard: h,
+            damage: h.damage,
+            knockbackX: h.direction * 4.8,
+            knockbackY: -2.0,
+            stunFrames: 14,
+            label: 'OVEN BLAST!',
+            color: '#fb923c',
+          };
+        case 'DELIVERY_SCOOTER':
+          return {
+            hazard: h,
+            damage: h.damage,
+            knockbackX: h.direction * 5.6,
+            knockbackY: -3.2,
+            stunFrames: 18,
+            label: 'BEEP BEEP!',
+            color: '#f59e0b',
+          };
+        case 'PASTRY_DROP':
+          return {
+            hazard: h,
+            damage: h.damage,
+            knockbackX: pushDir * 2.8,
+            knockbackY: -2.0,
+            stunFrames: 16,
+            label: 'HOT PITA!',
+            color: '#fdba74',
+          };
+        case 'SPEEDING_CAR':
+          return {
+            hazard: h,
+            damage: h.damage,
+            knockbackX: h.direction * 7.2,
+            knockbackY: -4.0,
+            stunFrames: 22,
+            label: 'WHOA!!',
+            color: '#ef4444',
+          };
+        case 'SHOPPING_CART':
+          return {
+            hazard: h,
+            damage: h.damage,
+            knockbackX: h.direction * 5.0,
+            knockbackY: -2.8,
+            stunFrames: 16,
+            label: 'CARTED!',
+            color: '#38bdf8',
+          };
+        case 'LAMP_BUZZ':
+          return {
+            hazard: h,
+            damage: h.damage,
+            knockbackX: pushDir * 2.6,
+            knockbackY: -1.6,
+            stunFrames: 16,
+            label: 'ZAP!',
+            color: '#fde047',
+          };
         default:
           return null;
       }
@@ -523,6 +608,41 @@ export class StageHazardManager {
         y = GROUND_Y - 48;
         width = STAGE_RIGHT - STAGE_LEFT;
         height = 96;
+        break;
+      case 'OVEN_HEAT':
+        x = dir === 1 ? STAGE_LEFT : STAGE_RIGHT;
+        width = 210;
+        height = 42;
+        break;
+      case 'DELIVERY_SCOOTER':
+        x = dir === 1 ? STAGE_LEFT : STAGE_RIGHT;
+        y = GROUND_Y;
+        width = 48;
+        height = 34;
+        break;
+      case 'PASTRY_DROP':
+        x = STAGE_LEFT + 76 + Math.random() * (STAGE_RIGHT - STAGE_LEFT - 152);
+        y = 50;
+        width = 32;
+        height = 24;
+        break;
+      case 'SPEEDING_CAR':
+        x = dir === 1 ? STAGE_LEFT : STAGE_RIGHT;
+        y = GROUND_Y;
+        width = 84;
+        height = 32;
+        break;
+      case 'SHOPPING_CART':
+        x = dir === 1 ? STAGE_LEFT : STAGE_RIGHT;
+        y = GROUND_Y;
+        width = 40;
+        height = 30;
+        break;
+      case 'LAMP_BUZZ':
+        x = [centerX - 160, centerX, centerX + 160][Math.floor(Math.random() * 3)];
+        y = GROUND_Y;
+        width = 62;
+        height = 125;
         break;
     }
 

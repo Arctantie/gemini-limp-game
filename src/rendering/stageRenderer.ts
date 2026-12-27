@@ -42,6 +42,12 @@ export function renderStage(ctx: CanvasRenderingContext2D, stageId: StageId, fra
     case 'smoking_area':
       renderSmokingArea(ctx, frameTick);
       break;
+    case 'abulafia':
+      renderAbulafia(ctx, frameTick);
+      break;
+    case 'tiv_taam':
+      renderTivTaam(ctx, frameTick);
+      break;
   }
 
   const stage = getStageConfig(stageId);
@@ -1293,6 +1299,276 @@ function renderSmokingArea(ctx: CanvasRenderingContext2D, frameTick: number): vo
   ctx.fillRect(0, GROUND_Y + 2.5, STAGE_WIDTH, 2);
 }
 
+/**
+ * Stage 7: "Abulafia" — Nighttime street sidewalk outside the famous Kfar Saba bakery hangout.
+ * Warmly lit storefront, glowing pastry display windows, bakery signage, streetlights,
+ * hangout bench, and parked moped under a dark starry night sky.
+ */
+function renderAbulafia(ctx: CanvasRenderingContext2D, frameTick: number): void {
+  // 1. Dark night sky with stars
+  const skyGrad = ctx.createLinearGradient(0, 0, 0, 120);
+  skyGrad.addColorStop(0, '#070b18');
+  skyGrad.addColorStop(1, '#172038');
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(0, 0, STAGE_WIDTH, 120);
+
+  for (let i = 0; i < 24; i++) {
+    const sx = (i * 53 + 17) % STAGE_WIDTH;
+    const sy = 14 + ((i * 29) % 58);
+    const twinkle = (frameTick + i * 11) % 60 < 12;
+    ctx.fillStyle = twinkle ? '#fef08a' : 'rgba(226, 232, 240, 0.72)';
+    ctx.fillRect(sx, sy, twinkle ? 2 : 1.5, twinkle ? 2 : 1.5);
+  }
+  // Moon
+  ctx.fillStyle = '#fef9c3';
+  ctx.beginPath();
+  ctx.arc(540, 34, 13, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#0c1326';
+  ctx.beginPath();
+  ctx.arc(545, 31, 11, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 2. Warm stone storefront facade
+  ctx.fillStyle = '#3b2b20';
+  ctx.fillRect(42, 74, STAGE_WIDTH - 84, 130);
+  ctx.fillStyle = '#4e3828';
+  ctx.fillRect(42, 74, STAGE_WIDTH - 84, 14);
+  // Subtle brick lines
+  ctx.fillStyle = 'rgba(20, 12, 8, 0.25)';
+  for (let by = 92; by < 200; by += 12) {
+    ctx.fillRect(42, by, STAGE_WIDTH - 84, 1);
+  }
+
+  // Awning stripes (warm terracotta & cream)
+  for (let ax = 54; ax < STAGE_WIDTH - 54; ax += 24) {
+    ctx.fillStyle = ((ax - 54) / 24) % 2 === 0 ? '#b91c1c' : '#fef3c7';
+    ctx.fillRect(ax, 108, 24, 18);
+    ctx.fillStyle = 'rgba(0,0,0,0.22)';
+    ctx.fillRect(ax, 122, 24, 4);
+  }
+
+  // Glowing "ABULAFIA" bakery sign above awning
+  ctx.fillStyle = '#1c110a';
+  ctx.fillRect(202, 78, 220, 26);
+  ctx.strokeStyle = '#f59e0b';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(204, 80, 216, 22);
+  ctx.font = 'bold 11px "Press Start 2P", monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#fde68a';
+  ctx.fillText('ABULAFIA', 312, 91);
+
+  // Glowing bakery display windows with pixel pastries/pitas
+  const winXs = [78, 396];
+  for (const wx of winXs) {
+    const wGrad = ctx.createLinearGradient(wx, 130, wx, 186);
+    wGrad.addColorStop(0, '#fef08a');
+    wGrad.addColorStop(0.5, '#f59e0b');
+    wGrad.addColorStop(1, '#92400e');
+    ctx.fillStyle = wGrad;
+    ctx.fillRect(wx, 130, 148, 56);
+    ctx.strokeStyle = '#1c110a';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(wx, 130, 148, 56);
+    // Display shelves stacked with breads/pastries
+    ctx.fillStyle = '#78350f';
+    ctx.fillRect(wx + 4, 154, 140, 3);
+    ctx.fillRect(wx + 4, 172, 140, 3);
+    for (let px = wx + 12; px < wx + 136; px += 18) {
+      ctx.fillStyle = '#d97706';
+      ctx.fillRect(px, 146, 12, 8);
+      ctx.fillStyle = '#fde68a';
+      ctx.fillRect(px + 2, 147, 8, 3);
+      ctx.fillStyle = '#b45309';
+      ctx.fillRect(px + 2, 165, 11, 7);
+    }
+  }
+
+  // Central warmly glowing entrance doors
+  ctx.fillStyle = '#fde68a';
+  ctx.fillRect(274, 130, 76, 74);
+  ctx.fillStyle = '#7c2d12';
+  ctx.fillRect(270, 126, 84, 5);
+  ctx.fillRect(270, 126, 5, 78);
+  ctx.fillRect(349, 126, 5, 78);
+  ctx.fillRect(310, 130, 4, 74);
+
+  // Soft warm streetlamps casting light pools
+  for (const lx of [28, 596]) {
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(lx - 3, 52, 6, 154);
+    ctx.fillStyle = '#fef08a';
+    ctx.fillRect(lx - 8, 48, 16, 7);
+    const pool = ctx.createRadialGradient(lx, 56, 4, lx, 150, 96);
+    pool.addColorStop(0, 'rgba(254, 240, 138, 0.28)');
+    pool.addColorStop(1, 'rgba(254, 240, 138, 0)');
+    ctx.fillStyle = pool;
+    ctx.fillRect(lx - 96, 48, 192, 180);
+  }
+
+  // Hangout wooden bench (left) & parked moped (right)
+  ctx.fillStyle = '#78350f';
+  ctx.fillRect(108, 182, 58, 7);
+  ctx.fillRect(114, 189, 5, 15);
+  ctx.fillRect(155, 189, 5, 15);
+
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(468, 188, 14, 14);
+  ctx.fillRect(496, 188, 14, 14);
+  ctx.fillStyle = '#dc2626';
+  ctx.fillRect(470, 178, 36, 12);
+  ctx.fillRect(498, 166, 6, 14);
+  ctx.fillStyle = '#fef08a';
+  ctx.fillRect(504, 168, 4, 5);
+
+  // 3. FIGHT PLANE: Warmly lit sidewalk pavement
+  const floorGrad = ctx.createLinearGradient(0, 202, 0, GROUND_Y);
+  floorGrad.addColorStop(0, '#574b42');
+  floorGrad.addColorStop(1, '#362e29');
+  ctx.fillStyle = floorGrad;
+  ctx.fillRect(0, 202, STAGE_WIDTH, GROUND_Y - 202);
+  ctx.fillStyle = 'rgba(251, 191, 36, 0.14)';
+  ctx.fillRect(250, 202, 124, GROUND_Y - 202);
+
+  // Sidewalk curb
+  ctx.fillStyle = '#1c1816';
+  ctx.fillRect(0, GROUND_Y, STAGE_WIDTH, WORLD_BOTTOM - GROUND_Y);
+  ctx.fillStyle = '#f59e0b';
+  ctx.fillRect(0, GROUND_Y, STAGE_WIDTH, 2.5);
+}
+
+/**
+ * Stage 8: "Outside Tiv Taam" — Late-night 24/7 supermarket parking lot in Ra'anana.
+ * Bright fluorescent storefront, glowing "TIV TAAM 24/7" sign, sliding glass doors,
+ * parking space lines, streetlamps, parked cars, and shopping-cart corral.
+ */
+function renderTivTaam(ctx: CanvasRenderingContext2D, frameTick: number): void {
+  // 1. Late-night sky with subtle stars
+  const skyGrad = ctx.createLinearGradient(0, 0, 0, 108);
+  skyGrad.addColorStop(0, '#040712');
+  skyGrad.addColorStop(1, '#0f172a');
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(0, 0, STAGE_WIDTH, 108);
+
+  for (let i = 0; i < 20; i++) {
+    const sx = (i * 61 + 23) % STAGE_WIDTH;
+    const sy = 10 + ((i * 23) % 48);
+    ctx.fillStyle = (frameTick + i * 7) % 50 < 8 ? '#7dd3fc' : 'rgba(226, 232, 240, 0.65)';
+    ctx.fillRect(sx, sy, 1.5, 1.5);
+  }
+
+  // 2. Supermarket facade (cool bright white/slate)
+  ctx.fillStyle = '#cbd5e1';
+  ctx.fillRect(36, 72, STAGE_WIDTH - 72, 118);
+  ctx.fillStyle = '#1e3a8a';
+  ctx.fillRect(36, 72, STAGE_WIDTH - 72, 32);
+  ctx.fillStyle = '#0284c7';
+  ctx.fillRect(36, 100, STAGE_WIDTH - 72, 4);
+
+  // Glowing "TIV TAAM 24/7" sign
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(156, 76, 312, 22);
+  ctx.strokeStyle = '#38bdf8';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(158, 78, 308, 18);
+  ctx.font = 'bold 9.5px "Press Start 2P", monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#38bdf8';
+  ctx.fillText('TIV TAAM 24/7', 312, 87);
+
+  // Bright fluorescent glass storefront windows & automatic sliding doors
+  for (const wx of [58, 392]) {
+    ctx.fillStyle = '#e0f2fe';
+    ctx.fillRect(wx, 116, 174, 62);
+    ctx.fillStyle = 'rgba(14, 165, 233, 0.18)';
+    ctx.fillRect(wx, 116, 174, 24);
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(wx, 116, 174, 62);
+    for (let mx = wx + 44; mx < wx + 170; mx += 44) {
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(mx, 116, 2.5, 62);
+    }
+  }
+  // Sliding glass entrance doors
+  ctx.fillStyle = '#bae6fd';
+  ctx.fillRect(262, 118, 100, 72);
+  ctx.strokeStyle = '#1e293b';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(262, 118, 100, 72);
+  ctx.fillStyle = '#1e293b';
+  ctx.fillRect(310, 118, 3, 72);
+  ctx.fillStyle = '#ef4444';
+  ctx.fillRect(294, 108, 36, 9);
+  ctx.font = 'bold 5px "Press Start 2P", monospace';
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText('OPEN', 312, 113);
+
+  // Parked cars in background (left & right edges)
+  const cars = [
+    { x: 64, color: '#dc2626' },
+    { x: 500, color: '#64748b' },
+  ];
+  for (const car of cars) {
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(car.x, 168, 58, 22);
+    ctx.fillStyle = car.color;
+    ctx.fillRect(car.x + 2, 170, 54, 14);
+    ctx.fillRect(car.x + 12, 160, 34, 11);
+    ctx.fillStyle = '#bae6fd';
+    ctx.fillRect(car.x + 15, 162, 28, 7);
+    ctx.fillStyle = '#111827';
+    ctx.fillRect(car.x + 6, 184, 10, 8);
+    ctx.fillRect(car.x + 42, 184, 10, 8);
+  }
+
+  // Shopping-cart corral
+  ctx.strokeStyle = '#94a3b8';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(184, 170, 54, 20);
+  for (let cx = 190; cx < 230; cx += 14) {
+    ctx.strokeRect(cx, 174, 12, 12);
+  }
+
+  // Bright parking lot streetlamps
+  for (const lx of [152, 312, 472]) {
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(lx - 2, 36, 4, 154);
+    ctx.fillStyle = '#e0f2fe';
+    ctx.fillRect(lx - 9, 34, 18, 5);
+    const glow = ctx.createRadialGradient(lx, 42, 4, lx, 148, 86);
+    glow.addColorStop(0, 'rgba(224, 242, 254, 0.25)');
+    glow.addColorStop(1, 'rgba(224, 242, 254, 0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(lx - 86, 36, 172, 190);
+  }
+
+  // 3. FIGHT PLANE: Dark asphalt parking lot with yellow/white parking space lines
+  const lotGrad = ctx.createLinearGradient(0, 190, 0, GROUND_Y);
+  lotGrad.addColorStop(0, '#1e2430');
+  lotGrad.addColorStop(1, '#2b3242');
+  ctx.fillStyle = lotGrad;
+  ctx.fillRect(0, 190, STAGE_WIDTH, GROUND_Y - 190);
+
+  ctx.strokeStyle = 'rgba(250, 204, 21, 0.72)';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  for (let px = 62; px < STAGE_WIDTH; px += 92) {
+    ctx.moveTo(px, 190);
+    ctx.lineTo(px - 26, GROUND_Y);
+  }
+  ctx.stroke();
+
+  // Curb edge at GROUND_Y
+  ctx.fillStyle = '#0f141e';
+  ctx.fillRect(0, GROUND_Y, STAGE_WIDTH, WORLD_BOTTOM - GROUND_Y);
+  ctx.fillStyle = '#38bdf8';
+  ctx.fillRect(0, GROUND_Y, STAGE_WIDTH, 2.5);
+}
+
 /* ============================================================================
  * DATA-DRIVEN ONE-WAY PLATFORMS RENDERER (LAB SHELVES & INDUSTRIAL CATWALK)
  * ==========================================================================*/
@@ -1832,6 +2108,134 @@ export function renderStageHazards(
           ctx.fillRect(lx, ly, 4, 3);
         }
         ctx.restore();
+      }
+    } else if (h.kind === 'OVEN_HEAT') {
+      const sx = h.direction === 1 ? STAGE_LEFT : STAGE_RIGHT - h.width;
+      if (h.phase === 'TELEGRAPH') {
+        ctx.fillStyle = flash ? 'rgba(251, 146, 60, 0.34)' : 'rgba(251, 146, 60, 0.15)';
+        ctx.fillRect(sx, GROUND_Y - 46, h.width, 42);
+        drawWarningTag(ctx, sx + h.width / 2, GROUND_Y - 56, 'OVEN HEAT!', '#fb923c', flash);
+      } else {
+        const g = ctx.createLinearGradient(h.direction === 1 ? sx : sx + h.width, 0, h.direction === 1 ? sx + h.width : sx, 0);
+        g.addColorStop(0, 'rgba(249, 115, 22, 0.72)');
+        g.addColorStop(1, 'rgba(254, 240, 138, 0.1)');
+        ctx.fillStyle = g;
+        ctx.fillRect(sx, GROUND_Y - 46, h.width, 42);
+      }
+    } else if (h.kind === 'DELIVERY_SCOOTER') {
+      if (h.phase === 'TELEGRAPH') {
+        drawWarningTag(
+          ctx,
+          h.direction === 1 ? STAGE_LEFT + 34 : STAGE_RIGHT - 34,
+          GROUND_Y - 28,
+          h.direction === 1 ? 'SCOOTER >>' : '<< SCOOTER',
+          '#f59e0b',
+          flash
+        );
+      } else {
+        ctx.save();
+        ctx.translate(h.x, GROUND_Y);
+        ctx.scale(h.direction, 1);
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(-18, -10, 12, 10);
+        ctx.fillRect(10, -10, 12, 10);
+        ctx.fillStyle = '#ef4444';
+        ctx.fillRect(-18, -22, 36, 13);
+        ctx.fillRect(10, -34, 6, 14);
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillRect(-20, -32, 16, 12); // delivery box
+        ctx.fillStyle = '#fef08a';
+        ctx.fillRect(16, -26, 14, 7); // headlight glow
+        ctx.restore();
+      }
+    } else if (h.kind === 'PASTRY_DROP') {
+      if (h.phase === 'TELEGRAPH') {
+        ctx.fillStyle = flash ? 'rgba(253, 186, 116, 0.5)' : 'rgba(253, 186, 116, 0.25)';
+        ctx.fillRect(h.x - 18, GROUND_Y - 5, 36, 5);
+        drawWarningTag(ctx, h.x, GROUND_Y - 18, 'HOT PITA!', '#fdba74', flash);
+      } else {
+        ctx.fillStyle = '#9a3412';
+        ctx.fillRect(h.x - 16, h.y - 20, 32, 18);
+        ctx.fillStyle = '#fed7aa';
+        ctx.fillRect(h.x - 12, h.y - 16, 24, 10);
+      }
+    } else if (h.kind === 'SPEEDING_CAR') {
+      if (h.phase === 'TELEGRAPH') {
+        // Flashing headlight beams across parking lot!
+        const beamX = h.direction === 1 ? STAGE_LEFT : STAGE_RIGHT - 180;
+        ctx.fillStyle = flash ? 'rgba(254, 240, 138, 0.35)' : 'rgba(254, 240, 138, 0.14)';
+        ctx.fillRect(beamX, GROUND_Y - 32, 180, 32);
+        drawWarningTag(
+          ctx,
+          h.direction === 1 ? STAGE_LEFT + 44 : STAGE_RIGHT - 44,
+          GROUND_Y - 40,
+          h.direction === 1 ? 'CAR!! >>' : '<< CAR!!',
+          '#ef4444',
+          flash
+        );
+      } else {
+        ctx.save();
+        ctx.translate(h.x, GROUND_Y);
+        ctx.scale(h.direction, 1);
+        // Bright headlight cone
+        ctx.fillStyle = 'rgba(254, 240, 138, 0.4)';
+        ctx.beginPath();
+        ctx.moveTo(40, -16);
+        ctx.lineTo(106, -34);
+        ctx.lineTo(106, 0);
+        ctx.closePath();
+        ctx.fill();
+        // Car chassis
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(-42, -24, 84, 20);
+        ctx.fillStyle = '#ef4444';
+        ctx.fillRect(-40, -22, 80, 16);
+        ctx.fillRect(-22, -34, 44, 13);
+        ctx.fillStyle = '#bae6fd';
+        ctx.fillRect(-18, -31, 36, 8);
+        ctx.fillStyle = '#fef08a';
+        ctx.fillRect(36, -18, 6, 7);
+        ctx.fillStyle = '#111827';
+        ctx.fillRect(-28, -9, 13, 9);
+        ctx.fillRect(16, -9, 13, 9);
+        ctx.restore();
+      }
+    } else if (h.kind === 'SHOPPING_CART') {
+      if (h.phase === 'TELEGRAPH') {
+        drawWarningTag(
+          ctx,
+          h.direction === 1 ? STAGE_LEFT + 34 : STAGE_RIGHT - 34,
+          GROUND_Y - 26,
+          h.direction === 1 ? 'CART >>' : '<< CART',
+          '#38bdf8',
+          flash
+        );
+      } else {
+        ctx.save();
+        ctx.translate(h.x, GROUND_Y);
+        ctx.scale(h.direction, 1);
+        ctx.strokeStyle = '#e2e8f0';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(-16, -26, 28, 16);
+        ctx.fillStyle = '#ef4444';
+        ctx.fillRect(-20, -28, 5, 4);
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(-14, -7, 6, 7);
+        ctx.fillRect(6, -7, 6, 7);
+        ctx.restore();
+      }
+    } else if (h.kind === 'LAMP_BUZZ') {
+      if (h.phase === 'TELEGRAPH') {
+        ctx.fillStyle = flash ? 'rgba(253, 224, 71, 0.34)' : 'rgba(253, 224, 71, 0.14)';
+        ctx.fillRect(h.x - h.width / 2, GROUND_Y - 125, h.width, 125);
+        drawWarningTag(ctx, h.x, GROUND_Y - 134, 'LAMP BUZZ!', '#fde047', flash);
+      } else {
+        ctx.fillStyle = 'rgba(253, 224, 71, 0.35)';
+        ctx.fillRect(h.x - h.width / 2, GROUND_Y - 125, h.width, 125);
+        ctx.fillStyle = '#38bdf8';
+        for (let zy = GROUND_Y - 110; zy < GROUND_Y - 10; zy += 22) {
+          ctx.fillRect(h.x - 16 + ((frameTick * 7 + zy) % 30), zy, 6, 2.5);
+        }
       }
     }
   }

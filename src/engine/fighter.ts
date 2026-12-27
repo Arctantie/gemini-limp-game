@@ -123,6 +123,16 @@ export class Fighter {
   public coasterTrappedFrames = 0;
   /** Mild haze/slow timer when lingering in The Smoking Area's drifting smoke cloud */
   public smokeHazeFrames = 0;
+  /** Shahar Shoam's 10s (600f) vision debuff: 70% chance every attack misses! */
+  public glassesMissFrames = 0;
+  /** Per-target stun immunity cooldown so Yohan's FRC battery trap cannot infinitely re-stun */
+  public trapStunCooldownFrames = 0;
+  /** True strictly during wind-up i-frames of Sagi, Pinto, and Yanai specials for subtle outline flash */
+  public specialInvulnActive = false;
+  /** Pinto's active reused Toled screwdriver counter-attack frames when enemy intrudes inside tent */
+  public pintoDrillFrames = 0;
+  /** True while Sagi is actively executing the motorcycle burnout against a close enemy */
+  public motoBurnoutActive = false;
 
   /** Prevents the same attack swing from landing more than once */
   public attackHasConnected = false;
@@ -201,6 +211,11 @@ export class Fighter {
     this.coasterRidingWithEnemy = false;
     this.coasterTrappedFrames = 0;
     this.smokeHazeFrames = 0;
+    this.glassesMissFrames = 0;
+    this.trapStunCooldownFrames = 0;
+    this.specialInvulnActive = false;
+    this.pintoDrillFrames = 0;
+    this.motoBurnoutActive = false;
     this.glitchAnchorX = this.x;
     this.attackHasConnected = false;
     this.specialActionTriggered = false;
@@ -362,6 +377,10 @@ export class Fighter {
     }
     if (next === 'BLOCK') {
       this.blockHoldFrames = 0;
+    }
+    if (next !== 'SPECIAL') {
+      this.specialInvulnActive = false;
+      this.motoBurnoutActive = false;
     }
   }
 
@@ -595,6 +614,9 @@ export class Fighter {
     if (this.dashCooldownFrames > 0) this.dashCooldownFrames--;
     if (this.speedBoostFrames > 0) this.speedBoostFrames--;
     if (this.dropThroughFrames > 0) this.dropThroughFrames--;
+    if (this.glassesMissFrames > 0) this.glassesMissFrames--;
+    if (this.trapStunCooldownFrames > 0) this.trapStunCooldownFrames--;
+    if (this.pintoDrillFrames > 0) this.pintoDrillFrames--;
 
     if (this.state === 'BLOCK') {
       this.blockHoldFrames++;

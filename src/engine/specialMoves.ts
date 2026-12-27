@@ -1,6 +1,7 @@
 import { GROUND_Y, SPECIAL_METER_COST, STAGE_LEFT, STAGE_RIGHT } from './constants';
 import type { Fighter } from './fighter';
 import type {
+  ActiveDeployable,
   Afterimage,
   CalloutBanner,
   FloatingText,
@@ -32,6 +33,10 @@ export interface SpecialMoveContext {
   stepBeerSequence: (caster: Fighter) => boolean;
   stepRollerCoaster: (caster: Fighter) => boolean;
   executeDeadlockPullPunch: (caster: Fighter) => void;
+  spawnDeployable: (d: ActiveDeployable) => void;
+  trimOreoMines: (ownerIndex: 0 | 1) => void;
+  getOpponent: (caster: Fighter) => Fighter;
+  applyMotoBurnoutTick: (caster: Fighter, isFinalHit: boolean) => void;
 }
 
 export function createBurstParticles(
@@ -97,6 +102,12 @@ function createThemedSuperBurst(fighter: Fighter, ctx: SpecialMoveContext): void
     bottle: '#fde047',
     protest_sign: '#ef4444',
     protest_van: '#ef4444',
+    motorcycle: '#ef4444',
+    tent: '#facc15',
+    battery_trap: '#38bdf8',
+    oreo_mine: '#38bdf8',
+    trash_talk: '#f472b6',
+    glasses: '#fde047',
   };
   ctx.triggerSuperFlash({
     x: cx,
@@ -1546,6 +1557,338 @@ export function updateSpecialMove(fighter: Fighter, ctx: SpecialMoveContext): bo
         ctx.spawnParticles(createBurstParticles(fighter.x + fighter.facing * 10, fighter.y - 44, sp.projectileColor, 7, 1.2, 3.8, 0.05, 'star'));
       }
       return f >= 24 && fighter.isGrounded;
+    }
+
+    case 'MOTORCYCLE_BURNOUT': {
+      // SAGI ("The Hummus Heir"): invincible mounting & revving motorcycle (f=1..26),
+      // then rips a multi-hit tire burnout if opponent is within short-to-medium range!
+      const isWindup = f <= 26;
+      if (isWindup) {
+        fighter.invulnerableFrames = Math.max(fighter.invulnerableFrames, 3);
+        fighter.specialInvulnActive = true;
+        fighter.vx = 0;
+        if (f === 6) {
+          ctx.playSound('dash');
+          ctx.spawnFloatingText({
+            x: fighter.x,
+            y: fighter.y - 72,
+            vy: -0.65,
+            text: 'VROOM! VROOM!',
+            color: '#f59e0b',
+            life: 32,
+            maxLife: 32,
+          });
+        }
+        if (f % 4 === 0) {
+          ctx.spawnParticles(
+            createBurstParticles(fighter.x - fighter.facing * 20, fighter.y - 8, '#94a3b8', 4, 0.8, 2.4, -0.04, 'dust', '#f59e0b')
+          );
+        }
+        return false;
+      }
+
+      // Wind-up complete: clear invincibility immediately!
+      fighter.specialInvulnActive = false;
+      if (f === 27) {
+        const opp = ctx.getOpponent(fighter);
+        const dist = Math.abs(opp.x - fighter.x);
+        if (dist <= 118 && opp.state !== 'KO') {
+          fighter.motoBurnoutActive = true;
+          fighter.facing = opp.x >= fighter.x ? 1 : -1;
+          ctx.playSound('slam');
+          ctx.spawnFloatingText({
+            x: fighter.x,
+            y: fighter.y - 72,
+            vy: -0.7,
+            text: 'TIRE BURNOUT!',
+            color: '#ef4444',
+            life: 36,
+            maxLife: 36,
+          });
+        } else {
+          fighter.motoBurnoutActive = false;
+          ctx.spawnFloatingText({
+            x: fighter.x,
+            y: fighter.y - 68,
+            vy: -0.6,
+            text: 'OUT OF RANGE',
+            color: '#cbd5e1',
+            life: 24,
+            maxLife: 24,
+          });
+        }
+      }
+
+      if (fighter.motoBurnoutActive) {
+        // Multi-hit tire burnout friction damage (f=28..58), heavy knockback on final hit (f=56)
+        if (f % 3 === 0) {
+          ctx.spawnParticles(
+            createBurstParticles(fighter.x + fighter.facing * 12, fighter.y - 7, '#cbd5e1', 7, 1.4, 3.8, -0.06, 'dust', '#f59e0b')
+          );
+        }
+        if (f === 30 || f === 37 || f === 44 || f === 51 || f === 56) {
+          const isFinal = f === 56;
+          ctx.applyMotoBurnoutTick(fighter, isFinal);
+          ctx.playSound(isFinal ? 'uppercut' : 'slam');
+          ctx.triggerScreenShake(isFinal ? 8 : 3.5);
+        }
+        return f >= 66;
+      }
+      return f >= 38;
+    }
+
+    case 'CONTRACTOR_TENT': {
+      // PINTO ("The Contractor"): invincible while pitching a large 5s tent on the floor!
+      if (f <= 24) {
+        fighter.invulnerableFrames = Math.max(fighter.invulnerableFrames, 3);
+        fighter.specialInvulnActive = true;
+        fighter.vx = 0;
+        if (f === 6) {
+          ctx.playSound('slam');
+          ctx.spawnFloatingText({
+            x: fighter.x,
+            y: fighter.y - 70,
+            vy: -0.65,
+            text: 'PITCHING TENT!',
+            color: '#fb923c',
+            life: 32,
+            maxLife: 32,
+          });
+        }
+        if (f % 5 === 0) {
+          ctx.spawnParticles(
+            createBurstParticles(fighter.x, fighter.y - 16, '#fbbf24', 5, 1.0, 2.8, 0.1, 'dust', '#f97316')
+          );
+        }
+        return false;
+      }
+
+      // Tent finished building — clear invincibility immediately!
+      fighter.specialInvulnActive = false;
+      if (f === 25 && !fighter.specialActionTriggered) {
+        fighter.specialActionTriggered = true;
+        ctx.spawnDeployable({
+          id: ctx.nextProjectileId(),
+          kind: 'tent',
+          ownerIndex: fighter.playerIndex,
+          x: fighter.x,
+          y: GROUND_Y,
+          width: 96,
+          height: 68,
+          lifeFrames: 300, // 5.0 seconds
+          maxLifeFrames: 300,
+          tickCooldown: 18,
+          intruderActive: false,
+        });
+        ctx.playSound('uppercut');
+        ctx.triggerScreenShake(5);
+        ctx.spawnRing({
+          x: fighter.x,
+          y: GROUND_Y - 24,
+          radius: 8,
+          maxRadius: 68,
+          color: '#f97316',
+          lineWidth: 3,
+          life: 16,
+          maxLife: 16,
+        });
+      }
+      return f >= 32;
+    }
+
+    case 'FRC_BATTERY_TRAP': {
+      // YOHAN ("Electronics Lead"): deploys two chunky FRC batteries linked by a sparking wire!
+      if (f === 12 && !fighter.specialActionTriggered) {
+        fighter.specialActionTriggered = true;
+        const trapX = Math.max(
+          STAGE_LEFT + 48,
+          Math.min(STAGE_RIGHT - 48, fighter.x + fighter.facing * 54)
+        );
+        ctx.spawnDeployable({
+          id: ctx.nextProjectileId(),
+          kind: 'battery_trap',
+          ownerIndex: fighter.playerIndex,
+          x: trapX,
+          y: GROUND_Y,
+          width: 84,
+          height: 28,
+          lifeFrames: 360, // 6.0 seconds active trap
+          maxLifeFrames: 360,
+          tickCooldown: 0,
+        });
+        ctx.playSound('projectile');
+        ctx.spawnFloatingText({
+          x: trapX,
+          y: GROUND_Y - 38,
+          vy: -0.6,
+          text: '12V LIVE WIRE!',
+          color: '#fde047',
+          life: 36,
+          maxLife: 36,
+        });
+        ctx.spawnParticles(
+          createBurstParticles(trapX, GROUND_Y - 8, '#fde047', 16, 1.4, 4.2, 0.08, 'spark', '#38bdf8')
+        );
+      }
+      return f >= 26;
+    }
+
+    case 'OREO_MINES': {
+      // ALON PATT ("The Oreo Prince"): tosses 4 small-to-medium pixel Oreo mines in a spread arc!
+      if (f === 10 && !fighter.specialActionTriggered) {
+        fighter.specialActionTriggered = true;
+        // Enforce cap by cleaning up previous mines from the same owner
+        ctx.trimOreoMines(fighter.playerIndex);
+        const spreads = [1.8, 3.0, 4.2, 5.4];
+        const vyArcs = [-3.8, -4.4, -5.0, -5.4];
+        const mineDmg = Math.max(8, Math.round(sp.damage * fighter.specialDamageMultiplier));
+        for (let idx = 0; idx < 4; idx++) {
+          ctx.spawnProjectile({
+            id: ctx.nextProjectileId(),
+            ownerIndex: fighter.playerIndex,
+            x: fighter.x + fighter.facing * 12,
+            y: fighter.y - 32,
+            vx: fighter.facing * spreads[idx],
+            vy: vyArcs[idx],
+            width: 18,
+            height: 14,
+            damage: mineDmg,
+            knockbackX: 4.0,
+            knockbackY: -3.0,
+            color: '#ffffff',
+            effectStyle: 'oreo_mine',
+            behavior: 'oreo_mine',
+            gravity: 0.28,
+            armed: false,
+            lifeFrames: 420, // 7.0s mine lifetime
+            maxLifeFrames: 420,
+            facing: fighter.facing,
+            isSpecial: true,
+          });
+        }
+        ctx.playSound('projectile');
+        ctx.spawnFloatingText({
+          x: fighter.x,
+          y: fighter.y - 68,
+          vy: -0.7,
+          text: 'OREO MINES!',
+          color: '#ffffff',
+          life: 32,
+          maxLife: 32,
+        });
+      }
+      return f >= 24;
+    }
+
+    case 'INSOMNIA_TRASH_TALK': {
+      // YANAI ("The Clone"): invincible while trying to sleep (f=1..28),
+      // then snaps awake frustrated firing flying pixel text-box projectiles!
+      if (f <= 28) {
+        fighter.invulnerableFrames = Math.max(fighter.invulnerableFrames, 3);
+        fighter.specialInvulnActive = true;
+        fighter.vx = 0;
+        if (f === 8) {
+          ctx.spawnFloatingText({
+            x: fighter.x,
+            y: fighter.y - 72,
+            vy: -0.5,
+            text: 'Zzz...',
+            color: '#c084fc',
+            life: 24,
+            maxLife: 24,
+          });
+        }
+        return false;
+      }
+
+      // Snap awake! Clear invincibility immediately.
+      fighter.specialInvulnActive = false;
+      if (f === 29) {
+        ctx.spawnFloatingText({
+          x: fighter.x,
+          y: fighter.y - 74,
+          vy: -0.75,
+          text: 'CAN\'T SLEEP!!',
+          color: '#f472b6',
+          life: 32,
+          maxLife: 32,
+        });
+        ctx.triggerScreenShake(4.5);
+      }
+
+      const fireFrames = [31, 39, 47, 55, 63];
+      const roasts = ['SKILL ISSUE', 'GO TO SLEEP', 'L RATIO', 'FREE WIN', 'MID', 'BRO IS LOST'];
+      const rIdx = fireFrames.indexOf(f);
+      if (rIdx !== -1) {
+        const yOff = [36, 26, 42, 30, 34][rIdx];
+        const msg = roasts[(rIdx + Math.floor(Math.random() * 2)) % roasts.length];
+        ctx.spawnProjectile({
+          id: ctx.nextProjectileId(),
+          ownerIndex: fighter.playerIndex,
+          x: fighter.x + fighter.facing * 24,
+          y: fighter.y - yOff,
+          vx: fighter.facing * (6.2 + (rIdx % 2) * 0.8),
+          vy: 0,
+          width: 48,
+          height: 16,
+          damage: Math.max(4, Math.round(sp.damage * fighter.specialDamageMultiplier)),
+          knockbackX: 3.1,
+          knockbackY: -1.4,
+          color: '#c084fc',
+          effectStyle: 'trash_talk',
+          behavior: 'trash_talk',
+          signLabel: msg,
+          lifeFrames: 82,
+          maxLifeFrames: 82,
+          facing: fighter.facing,
+          isSpecial: true,
+        });
+        ctx.playSound('projectile');
+      }
+      return f >= 72;
+    }
+
+    case 'GLASSES_BLIND_THROW': {
+      // SHAHAR SHOAM ("Basketball Monster"): throws his glasses;
+      // on hit applies a 10s (600f) vision debuff giving 70% chance attacks MISS!
+      if (f === 10 && !fighter.specialActionTriggered) {
+        fighter.specialActionTriggered = true;
+        ctx.spawnProjectile({
+          id: ctx.nextProjectileId(),
+          ownerIndex: fighter.playerIndex,
+          x: fighter.x + fighter.facing * 22,
+          y: fighter.y - 38,
+          vx: fighter.facing * 7.8,
+          vy: 0,
+          width: 24,
+          height: 14,
+          damage: Math.max(5, Math.round(sp.damage * fighter.specialDamageMultiplier)),
+          knockbackX: 3.2,
+          knockbackY: -1.6,
+          color: '#38bdf8',
+          effectStyle: 'glasses',
+          behavior: 'glasses',
+          lifeFrames: 84,
+          maxLifeFrames: 84,
+          facing: fighter.facing,
+          isSpecial: true,
+          statusEffect: {
+            kind: 'GLASSES_MISS',
+            durationFrames: 600, // 10.0 seconds!
+          },
+        });
+        ctx.playSound('projectile');
+        ctx.spawnFloatingText({
+          x: fighter.x,
+          y: fighter.y - 68,
+          vy: -0.7,
+          text: 'NO GLASSES!',
+          color: '#fdba74',
+          life: 32,
+          maxLife: 32,
+        });
+      }
+      return f >= 26;
     }
   }
 }

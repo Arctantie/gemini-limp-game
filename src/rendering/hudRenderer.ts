@@ -458,6 +458,13 @@ function drawStatusPills(
       fg: '#e0f2fe',
     });
   }
+  if (fighter.glassesMissFrames > 0) {
+    pills.push({
+      label: `70% MISS ${(fighter.glassesMissFrames / FIXED_FPS).toFixed(1)}s`,
+      bg: '#0c4a6e',
+      fg: '#7dd3fc',
+    });
+  }
   if (fighter.beerLureFrames > 0) {
     pills.push({
       label: 'BEER LURE',

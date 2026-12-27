@@ -229,6 +229,10 @@ function serializeFighter(f: Fighter): FighterSnapshot {
     cstr: f.coasterRidingWithEnemy,
     cstt: f.coasterTrappedFrames,
     smk: f.smokeHazeFrames,
+    glmf: f.glassesMissFrames,
+    sinv: f.specialInvulnActive,
+    pdrl: f.pintoDrillFrames,
+    mburn: f.motoBurnoutActive,
     cc: f.comboCount,
     gnd: f.isGrounded,
     op: f.isOnPlatform,
@@ -315,6 +319,7 @@ export class HostSnapshotBuilder {
         vx: round1(p.vx),
         vy: round1(p.vy),
       })),
+      dp: match.deployables.map((d) => ({ ...d, x: round1(d.x), y: round1(d.y) })),
       sw: match.shockwaves.map((s) => ({ ...s, x: round1(s.x), y: round1(s.y) })),
       hz: match.hazardManager.hazards.map((h) => ({
         ...h,
@@ -565,6 +570,10 @@ export class GuestMatchSyncer {
       f.coasterRidingWithEnemy = Boolean(fs.cstr);
       f.coasterTrappedFrames = fs.cstt ?? 0;
       f.smokeHazeFrames = fs.smk ?? 0;
+      f.glassesMissFrames = fs.glmf ?? 0;
+      f.specialInvulnActive = Boolean(fs.sinv);
+      f.pintoDrillFrames = fs.pdrl ?? 0;
+      f.motoBurnoutActive = Boolean(fs.mburn);
       f.comboCount = fs.cc;
       f.applyNetGrounding(fs.gnd, fs.op);
 
@@ -582,6 +591,7 @@ export class GuestMatchSyncer {
     }
 
     match.projectiles = snap.pr.map((p) => ({ ...p }));
+    match.deployables = (snap.dp ?? []).map((d) => ({ ...d }));
     match.shockwaves = snap.sw.map((s) => ({ ...s }));
     match.hazardManager.hazards = snap.hz.map((h) => ({
       ...h,

@@ -24,7 +24,15 @@ export type HazardKind =
   // The Smoking Area
   | 'PATROL_FLASHLIGHT'
   | 'SMOKE_CLOUD'
-  | 'OUTDOOR_GUST';
+  | 'OUTDOOR_GUST'
+  // Abulafia (Nighttime Kfar Saba Bakery)
+  | 'OVEN_HEAT'
+  | 'DELIVERY_SCOOTER'
+  | 'PASTRY_DROP'
+  // Outside Tiv Taam (Nighttime 24/7 Parking Lot)
+  | 'SPEEDING_CAR'
+  | 'SHOPPING_CART'
+  | 'LAMP_BUZZ';
 
 export interface StageHazardDescriptor {
   kind: HazardKind;
@@ -39,7 +47,15 @@ export interface StageConfig {
   name: string;
   subtitle: string;
   accentColor: string;
-  floorTheme: 'lab_table' | 'workshop' | 'classroom' | 'cafeteria' | 'auditorium' | 'smoking_area';
+  floorTheme:
+    | 'lab_table'
+    | 'workshop'
+    | 'classroom'
+    | 'cafeteria'
+    | 'auditorium'
+    | 'smoking_area'
+    | 'abulafia'
+    | 'tiv_taam';
   hazardSummary: string;
   hazards: StageHazardDescriptor[];
   /**
@@ -139,6 +155,34 @@ export const STAGES: StageConfig[] = [
       { kind: 'PATROL_FLASHLIGHT', name: 'TEACHER FLASHLIGHT', telegraphFrames: 72, activeFrames: 110, damage: 7 },
       { kind: 'SMOKE_CLOUD', name: 'SMOKE CLOUD HAZE', telegraphFrames: 62, activeFrames: 260, damage: 0 },
       { kind: 'OUTDOOR_GUST', name: 'OUTDOOR WIND GUST', telegraphFrames: 68, activeFrames: 130, damage: 0 },
+    ],
+    platforms: [],
+  },
+  {
+    id: 'abulafia',
+    name: 'ABULAFIA',
+    subtitle: 'Nighttime Kfar Saba Bakery',
+    accentColor: '#fb923c',
+    floorTheme: 'abulafia',
+    hazardSummary: 'Oven Heat • Delivery Scooter • Pita Drop',
+    hazards: [
+      { kind: 'OVEN_HEAT', name: 'OVEN HEAT WAVE', telegraphFrames: 68, activeFrames: 56, damage: 7 },
+      { kind: 'DELIVERY_SCOOTER', name: 'DELIVERY SCOOTER', telegraphFrames: 72, activeFrames: 108, damage: 9 },
+      { kind: 'PASTRY_DROP', name: 'HOT PITA DROP', telegraphFrames: 74, activeFrames: 46, damage: 8 },
+    ],
+    platforms: [],
+  },
+  {
+    id: 'tiv_taam',
+    name: 'OUTSIDE TIV TAAM',
+    subtitle: '24/7 Parking Lot • Night',
+    accentColor: '#38bdf8',
+    floorTheme: 'tiv_taam',
+    hazardSummary: 'Speeding Car • Cart • Lamp Buzz',
+    hazards: [
+      { kind: 'SPEEDING_CAR', name: 'CRAZY LOT DRIVER', telegraphFrames: 76, activeFrames: 92, damage: 11 },
+      { kind: 'SHOPPING_CART', name: 'RUNAWAY CART', telegraphFrames: 68, activeFrames: 112, damage: 8 },
+      { kind: 'LAMP_BUZZ', name: 'STREETLIGHT BUZZ', telegraphFrames: 74, activeFrames: 54, damage: 7 },
     ],
     platforms: [],
   },

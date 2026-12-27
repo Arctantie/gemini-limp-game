@@ -44,6 +44,12 @@ const ARCHETYPE_EFFECT_STYLE: Record<SpecialMoveType, EffectStyle> = {
   SKIP_CLASS: 'deadlock',
   HOMING_BOTTLE: 'bottle',
   PROTEST_DRIVEBY: 'protest_sign',
+  MOTORCYCLE_BURNOUT: 'motorcycle',
+  CONTRACTOR_TENT: 'tent',
+  FRC_BATTERY_TRAP: 'battery_trap',
+  OREO_MINES: 'oreo_mine',
+  INSOMNIA_TRASH_TALK: 'trash_talk',
+  GLASSES_BLIND_THROW: 'glasses',
 };
 
 /**

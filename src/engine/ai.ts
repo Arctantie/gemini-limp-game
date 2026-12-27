@@ -330,9 +330,20 @@ export class FighterAI {
       case 'SKIP_CLASS':
       case 'PROTEST_DRIVEBY':
       case 'HOMING_BOTTLE':
+      case 'CONTRACTOR_TENT':
+      case 'FRC_BATTERY_TRAP':
+      case 'OREO_MINES':
         return { readyNow: true, shouldApproach: false, shouldBackOff: false };
 
+      case 'MOTORCYCLE_BURNOUT':
+        return {
+          readyNow: sameHeight && dist <= 110,
+          shouldApproach: dist > 110,
+          shouldBackOff: false,
+        };
+
       case 'BEER_SCREWDRIVER':
+      case 'INSOMNIA_TRASH_TALK':
         return {
           readyNow: dist <= 340,
           shouldApproach: dist > 340,
@@ -368,6 +379,7 @@ export class FighterAI {
       case 'VIBECODE_GLITCH':
       case 'GUITAR_NOTES':
       case 'OREO_BOOMERANG':
+      case 'GLASSES_BLIND_THROW':
         return {
           readyNow: sameHeight && dist >= 44 && dist <= 430,
           shouldApproach: dist > 430,
