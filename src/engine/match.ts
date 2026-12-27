@@ -3047,7 +3047,7 @@ export class MatchEngine {
               x: target.x,
               y: target.y - 64,
               vy: -0.7,
-              text: 'CARD 21! NO ATK!',
+              text: 'PROFILE 21! NO ATK!',
               color: '#ffd166',
               life: 42,
               maxLife: 42,

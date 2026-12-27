@@ -390,7 +390,7 @@ function drawStatusPills(
   }
   if (fighter.bananaBuffFrames > 0) {
     pills.push({
-      label: `BANANA ${(fighter.bananaBuffFrames / FIXED_FPS).toFixed(1)}s`,
+      label: `PEARL BUFF ${(fighter.bananaBuffFrames / FIXED_FPS).toFixed(1)}s`,
       bg: '#8b5a2b',
       fg: '#ffe680',
     });

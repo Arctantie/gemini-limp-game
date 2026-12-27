@@ -938,22 +938,36 @@ select {
   border-radius: 12px;
 }
 
-/* --- RIGHT: ALWAYS-VISIBLE GRAB PILL & ENLARGED ERGONOMIC ARC ACTION BUTTONS --- */
+/* --- RIGHT: ALWAYS-VISIBLE DASH + GRAB PILLS & ENLARGED ERGONOMIC ARC ACTION BUTTONS --- */
 .touch-grab-row {
   display: flex;
   justify-content: flex-end;
-  padding-right: 14px;
+  gap: 8px;
+  padding-right: 10px;
   min-height: 36px;
   margin-bottom: 4px;
 }
 
+.touch-btn-dash {
+  width: auto !important;
+  min-width: 92px;
+  height: 36px !important;
+  padding: 0 13px;
+  flex-direction: row !important;
+  gap: 5px;
+  border-color: rgba(56, 189, 248, 0.92);
+  background: rgba(12, 74, 110, 0.78);
+  border-radius: 999px;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.42);
+}
+
 .touch-btn-grab {
   width: auto !important;
-  min-width: 106px;
+  min-width: 96px;
   height: 36px !important;
-  padding: 0 14px;
+  padding: 0 13px;
   flex-direction: row !important;
-  gap: 6px;
+  gap: 5px;
   border-color: rgba(251, 146, 60, 0.88);
   background: rgba(154, 52, 18, 0.72);
   border-radius: 999px;
@@ -2640,4 +2654,38 @@ select {
   .controls-mobile-grid {
     grid-template-columns: 1fr;
   }
+}
+
+/* ================= MESSAGE THE CREATOR MODAL ================= */
+.message-modal-card {
+  max-width: 560px;
+}
+
+.message-setup-steps {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-family: var(--font-body);
+  font-size: 17px;
+  line-height: 1.25;
+  color: #e2e8f0;
+}
+
+.message-setup-steps kbd {
+  font-family: var(--font-arcade);
+  font-size: 8px;
+  background: #1c2a48;
+  border: 1px solid #3f588a;
+  color: var(--gold-light);
+  padding: 2px 6px;
+}
+
+.message-modal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 4px;
 }

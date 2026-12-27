@@ -138,7 +138,7 @@ export function openControlsModal(opts: ControlsModalOptions): { element: HTMLDi
       statusEl.textContent = 'NO CONTROLLER DETECTED';
       statusEl.classList.remove('is-connected');
       metaEl.textContent =
-        'Connect your DualSense via USB or Bluetooth, then press any button on it once to wake Chrome.';
+        'Plug in DualSense via USB or Bluetooth, click inside the game, and press any button once. If Chrome still shows 0 pads on Windows 10, close Steam / DS4Windows or try a data-capable USB-C cable (charge-only cables will not send input).';
       rawEl.textContent = 'Buttons: none • Axes: —';
       for (const pill of pills) pill.classList.remove('is-on');
       return;
@@ -147,10 +147,19 @@ export function openControlsModal(opts: ControlsModalOptions): { element: HTMLDi
     const p = pads[0];
     const layoutText = p.layout === 'dualsense-raw' ? 'DUALSENSE RAW (WIN/BT)' : 'STANDARD';
     statusEl.textContent =
-      pads.length > 1 ? `CONNECTED (${pads.length} PADS)` : 'CONNECTED (P1)';
+      pads.length > 1 ? `CONNECTED (${pads.length} PADS)` : `CONNECTED (SLOT #${p.index})`;
     statusEl.classList.add('is-connected');
-    metaEl.textContent = `${p.id} • mapping: ${p.mapping} • profile: ${layoutText}`;
-    rawEl.textContent = `Buttons: ${p.pressedButtons.length ? p.pressedButtons.join(', ') : 'none'} • Axes: [${p.axes.join(', ')}]`;
+    metaEl.textContent = pads
+      .map(
+        (gp) =>
+          `[#${gp.index}] ${gp.id} • mapping: ${gp.mapping} • profile: ${
+            gp.layout === 'dualsense-raw' ? 'DUALSENSE RAW' : 'STANDARD'
+          }`
+      )
+      .join(' | ');
+    rawEl.textContent = `Active [#${p.index}] ${layoutText} • Buttons: ${
+      p.pressedButtons.length ? p.pressedButtons.join(', ') : 'none'
+    } • Axes: [${p.axes.join(', ')}]`;
 
     const m = p.mapped;
     for (const pill of pills) {

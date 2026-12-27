@@ -3,11 +3,12 @@ import type { InputManager, VirtualAction } from '../input/inputManager';
 export type TouchMoveMode = 'joystick' | 'dpad';
 
 const TOUCH_MOVE_MODE_KEY = 'aviv_showdown_touch_move_mode';
-const DOUBLE_FLICK_WINDOW_MS = 300;
-const JOYSTICK_DEADZONE = 0.24;
+const DOUBLE_FLICK_WINDOW_MS = 460;
+const JOYSTICK_DEADZONE = 0.22;
 const JOYSTICK_JUMP_THRESHOLD = -0.46;
 const JOYSTICK_DOWN_THRESHOLD = 0.52;
-const JOYSTICK_FLICK_THRESHOLD = 0.48;
+const JOYSTICK_FLICK_THRESHOLD = 0.36;
+const JOYSTICK_FLICK_RESET = 0.30;
 
 export function getSavedTouchMoveMode(): TouchMoveMode {
   try {
@@ -148,6 +149,9 @@ export class TouchControls {
 
     const grabRow = document.createElement('div');
     grabRow.className = 'touch-grab-row';
+    grabRow.appendChild(
+      this.createButton('dash', '»', 'DASH', 'touch-btn touch-btn-dash')
+    );
     this.grabButton = this.createButton('grab', '⚡', 'GRAB', 'touch-btn touch-btn-grab');
     grabRow.appendChild(this.grabButton);
 
@@ -294,7 +298,7 @@ export class TouchControls {
     this.input.setVirtualAction('jump', jumpActive);
     this.input.setVirtualAction('down', downActive);
 
-    // Double-swipe / double-flick horizontal Dash detection (~300ms window)
+    // Double-swipe / double-flick horizontal Dash detection (~460ms forgiving window)
     const flickDir: -1 | 0 | 1 =
       nx <= -JOYSTICK_FLICK_THRESHOLD ? -1 : nx >= JOYSTICK_FLICK_THRESHOLD ? 1 : 0;
 
@@ -310,7 +314,7 @@ export class TouchControls {
         this.lastStickFlickMs = now;
       }
       this.stickFlickZone = flickDir;
-    } else if (Math.abs(nx) < JOYSTICK_DEADZONE * 0.85) {
+    } else if (Math.abs(nx) < JOYSTICK_FLICK_RESET) {
       this.stickFlickZone = 0;
     }
   }

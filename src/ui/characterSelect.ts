@@ -36,6 +36,7 @@ export interface CharacterSelectCallbacks {
   onToggleHouseRule: (rule: keyof HouseRules) => void;
   onToggleMute: () => void;
   onOpenControls: () => void;
+  onMessageCreator: () => void;
   onChangeTouchMoveMode: (mode: TouchMoveMode) => void;
   onOpenQuickAdd: () => void;
   onDeleteCustom: (fighterId: string) => void;
@@ -182,6 +183,10 @@ export function renderCharacterSelect(
 
           <button type="button" id="open-controls-btn" class="arcade-btn arcade-btn-ghost" aria-label="View Controls">
             🎮 CONTROLS
+          </button>
+
+          <button type="button" id="message-creator-btn" class="arcade-btn arcade-btn-ghost" aria-label="Message the Creator">
+            ✉ MESSAGE CREATOR
           </button>
 
           <button type="button" id="select-mute-btn" class="arcade-btn arcade-btn-ghost" aria-label="Toggle Sound">
@@ -412,6 +417,7 @@ export function renderCharacterSelect(
   container.querySelector('#move-mode-dpad-btn')?.addEventListener('click', () => cb.onChangeTouchMoveMode('dpad'));
   container.querySelector('#open-quick-add-btn')?.addEventListener('click', cb.onOpenQuickAdd);
   container.querySelector('#open-controls-btn')?.addEventListener('click', cb.onOpenControls);
+  container.querySelector('#message-creator-btn')?.addEventListener('click', cb.onMessageCreator);
   container.querySelector('#select-mute-btn')?.addEventListener('click', cb.onToggleMute);
   container.querySelector('#randomize-btn')?.addEventListener('click', cb.onRandomize);
   container.querySelector('#next-stage-btn')?.addEventListener('click', cb.onProceedToStageSelect);

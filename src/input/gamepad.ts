@@ -154,6 +154,7 @@ export class GamepadManager {
   private menuPrev: PadPrevState = emptyPrev();
   private connectedSlots: [boolean, boolean] = [false, false];
   private rawTriggerAxesActive = new Map<number, { l2: boolean; r2: boolean }>();
+  private preferredP1Index: number | null = null;
   private onConnectionChange?: (message: string, slots: [boolean, boolean]) => void;
 
   constructor(onConnectionChange?: (message: string, slots: [boolean, boolean]) => void) {
@@ -179,31 +180,9 @@ export class GamepadManager {
     return p1 || p2;
   }
 
-  public getDebugInfo(): GamepadDebugInfo[] {
-    const [p1, p2] = this.getActivePads();
-    const out: GamepadDebugInfo[] = [];
-    for (const pad of [p1, p2]) {
-      if (!pad) continue;
-      const pressedButtons: number[] = [];
-      for (let i = 0; i < pad.buttons.length; i++) {
-        if (readButton(pad, i)) pressedButtons.push(i);
-      }
-      out.push({
-        index: pad.index,
-        id: pad.id || 'Unknown Gamepad',
-        mapping: pad.mapping || '(raw/empty)',
-        layout: isSonyRawPad(pad) ? 'dualsense-raw' : 'standard',
-        pressedButtons,
-        axes: Array.from(pad.axes, (v) => Math.round(v * 100) / 100),
-        mapped: this.readPadState(pad),
-      });
-    }
-    return out;
-  }
-
-  private getActivePads(): [Gamepad | null, Gamepad | null] {
+  private getAllConnectedPads(): Gamepad[] {
     if (typeof navigator === 'undefined' || typeof navigator.getGamepads !== 'function') {
-      return [null, null];
+      return [];
     }
     const raw = navigator.getGamepads();
     const list: Gamepad[] = [];
@@ -213,7 +192,68 @@ export class GamepadManager {
         list.push(gp);
       }
     }
-    return [list[0] ?? null, list[1] ?? null];
+    return list;
+  }
+
+  private hasAnyActivity(pad: Gamepad): boolean {
+    for (let i = 0; i < pad.buttons.length; i++) {
+      if (readButton(pad, i)) return true;
+    }
+    if (Math.abs(pad.axes[0] ?? 0) >= STICK_DEADZONE) return true;
+    if (Math.abs(pad.axes[1] ?? 0) >= STICK_DEADZONE) return true;
+    if (isSonyRawPad(pad)) {
+      const hat = decodeHatSwitch(pad.axes[9]);
+      if (hat.up || hat.down || hat.left || hat.right) return true;
+    }
+    return false;
+  }
+
+  public getDebugInfo(): GamepadDebugInfo[] {
+    const pads = this.getAllConnectedPads();
+    return pads.map((pad) => {
+      const pressedButtons: number[] = [];
+      for (let i = 0; i < pad.buttons.length; i++) {
+        if (readButton(pad, i)) pressedButtons.push(i);
+      }
+      return {
+        index: pad.index,
+        id: pad.id || 'Unknown Gamepad',
+        mapping: pad.mapping || '(raw/empty)',
+        layout: isSonyRawPad(pad) ? 'dualsense-raw' : 'standard',
+        pressedButtons,
+        axes: Array.from(pad.axes, (v) => Math.round(v * 100) / 100),
+        mapped: this.readPadState(pad),
+      };
+    });
+  }
+
+  private getActivePads(): [Gamepad | null, Gamepad | null] {
+    const list = this.getAllConnectedPads();
+    if (list.length === 0) {
+      this.preferredP1Index = null;
+      return [null, null];
+    }
+    if (list.length === 1) {
+      this.preferredP1Index = list[0].index;
+      return [list[0], null];
+    }
+
+    // On Windows 10, virtual drivers (Steam/vJoy/headsets) sometimes occupy index 0.
+    // Prefer a Sony/Xbox/standard pad OR whichever pad has live button/stick activity.
+    if (
+      this.preferredP1Index === null ||
+      !list.some((p) => p.index === this.preferredP1Index)
+    ) {
+      const active = list.find((p) => this.hasAnyActivity(p));
+      const realBrand = list.find((p) =>
+        /dualsense|dualshock|wireless controller|xbox|xinput|054c|045e|057e/i.test(p.id)
+      );
+      this.preferredP1Index = (active ?? realBrand ?? list[0]).index;
+    }
+
+    const p1 = list.find((p) => p.index === this.preferredP1Index) ?? list[0];
+    const p2 = list.find((p) => p.index !== p1.index) ?? null;
+    return [p1, p2];
   }
 
   private syncConnectedSlots(emit = true): void {

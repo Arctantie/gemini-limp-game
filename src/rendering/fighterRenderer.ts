@@ -1127,22 +1127,115 @@ function renderSpecialProp(
   animTick: number
 ): void {
   const type = fighter.config.specialMove.type;
-  if (type === 'BANANA_BUFF' && stateFrame < 22) {
-    const bitesTaken = stateFrame < 9 ? 0 : stateFrame < 15 ? 1 : 2;
-    const h = 16 - bitesTaken * 4.5;
-    const bx = 13;
-    const by = -55 + bitesTaken * 3;
-    ctx.fillStyle = 'rgba(255, 214, 102, 0.45)';
-    ctx.fillRect(bx - 3, by - 3, 13, h + 6);
-    ctx.fillStyle = '#12121a';
-    ctx.fillRect(bx - 1, by - 1, 9, h + 2);
-    ctx.fillStyle = '#8b5a2b';
-    ctx.fillRect(bx, by, 7, h);
-    ctx.fillStyle = '#b07b42';
-    ctx.fillRect(bx + 1, by + 1, 3.5, Math.max(2, h - 2));
-    ctx.fillStyle = '#4a2c12';
-    ctx.fillRect(bx + 4, by + 2.5, 2, 2.5);
-    if (h > 7) ctx.fillRect(bx + 1.5, by + 7, 2.5, 2);
+  if (type === 'BANANA_BUFF' && stateFrame < 26) {
+    // 3 dramatic chomps bringing the peeled brown, cracked banana right to his mouth!
+    const bitesTaken = stateFrame < 9 ? 0 : stateFrame < 17 ? 1 : 2;
+    const chompBob = Math.sin(stateFrame * 0.95) * 2.5;
+    const handX = 11 - (bitesTaken === 1 ? 2 : bitesTaken === 2 ? 3.5 : 0);
+    const handY = -50 + chompBob - (stateFrame % 8 < 4 ? 2 : 0);
+
+    ctx.save();
+    ctx.translate(handX, handY);
+    ctx.rotate(-0.35 + chompBob * 0.03);
+
+    // Subtle golden aura behind the banana
+    ctx.fillStyle = 'rgba(255, 198, 70, 0.36)';
+    ctx.beginPath();
+    ctx.ellipse(2, -6, 11, 15, 0.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Curved peeled brown banana (shortens with each bite taken!)
+    const bananaLen = bitesTaken === 0 ? 22 : bitesTaken === 1 ? 15 : 9;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    // Dark pixel outline
+    ctx.strokeStyle = '#1b1008';
+    ctx.lineWidth = 10;
+    ctx.beginPath();
+    ctx.moveTo(0, 6);
+    ctx.quadraticCurveTo(9, 6 - bananaLen * 0.5, 2, 6 - bananaLen);
+    ctx.stroke();
+
+    // Base bruised brown flesh
+    ctx.strokeStyle = '#7c4a1d';
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.moveTo(0, 6);
+    ctx.quadraticCurveTo(9, 6 - bananaLen * 0.5, 2, 6 - bananaLen);
+    ctx.stroke();
+
+    // Warm lighter brown ridge highlight
+    ctx.strokeStyle = '#a96e35';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(-1, 5);
+    ctx.quadraticCurveTo(6.5, 5 - bananaLen * 0.5, 1, 5 - bananaLen + 1);
+    ctx.stroke();
+
+    // Jagged dark cracks / split lines across the brown banana
+    ctx.strokeStyle = '#2d1607';
+    ctx.lineWidth = 1.4;
+    if (bananaLen >= 9) {
+      ctx.beginPath();
+      ctx.moveTo(2, 1);
+      ctx.lineTo(6.5, -1);
+      ctx.lineTo(4, -3);
+      ctx.stroke();
+    }
+    if (bananaLen >= 15) {
+      ctx.beginPath();
+      ctx.moveTo(1.5, -5);
+      ctx.lineTo(7, -7);
+      ctx.lineTo(5, -9.5);
+      ctx.stroke();
+    }
+    if (bananaLen >= 21) {
+      ctx.beginPath();
+      ctx.moveTo(1, -12);
+      ctx.lineTo(5.5, -13.5);
+      ctx.stroke();
+    }
+
+    // Bite-mark top edge (pale mashed banana cross-section when chomped)
+    if (bitesTaken > 0) {
+      ctx.fillStyle = '#d6b482';
+      ctx.beginPath();
+      ctx.ellipse(2, 6 - bananaLen, 4, 2.2, -0.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#3b210e';
+      ctx.fillRect(0, 5 - bananaLen, 1.5, 1.5);
+      ctx.fillRect(2.5, 5 - bananaLen, 1.5, 1.5);
+    }
+
+    // Hand gripping the bottom of the banana
+    ctx.fillStyle = fighter.config.palette.skin ?? '#e8baa0';
+    ctx.strokeStyle = '#0e111b';
+    ctx.lineWidth = 1.2;
+    ctx.fillRect(-3.5, 3, 8, 6.5);
+    ctx.strokeRect(-3.5, 3, 8, 6.5);
+    ctx.restore();
+
+    // Flying brown banana crumbs on each chomp
+    if ((stateFrame >= 8 && stateFrame <= 12) || (stateFrame >= 16 && stateFrame <= 20) || (stateFrame >= 22 && stateFrame <= 25)) {
+      ctx.fillStyle = '#8b5a2b';
+      const p = stateFrame % 5;
+      ctx.fillRect(8 + p * 2.2, -55 + p * 2, 2.5, 2.5);
+      ctx.fillRect(14 + p * 1.5, -60 - p * 1.4, 2, 2);
+      ctx.fillStyle = '#d6b482';
+      ctx.fillRect(10 - p * 1.6, -52 + p * 1.8, 2, 2);
+    }
+
+    // Comic CHOMP! / MUNCH! / PEARL BUFF! pop text right above Haitin
+    ctx.save();
+    ctx.font = 'bold 6.5px "Press Start 2P", monospace';
+    ctx.textAlign = 'center';
+    const label = bitesTaken === 0 ? 'CHOMP!' : bitesTaken === 1 ? 'MUNCH!' : 'PEARL BUFF!';
+    ctx.fillStyle = '#0e111b';
+    ctx.fillText(label, 6, -77);
+    ctx.fillStyle = '#ffd166';
+    ctx.fillText(label, 5, -78);
+    ctx.restore();
   } else if (type === 'PHONE_VIDEO') {
     const px = stateFrame >= 17 ? 18 : 13;
     const py = -47;

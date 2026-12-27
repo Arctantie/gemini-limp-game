@@ -36,6 +36,7 @@ import { getStageConfig, STAGES } from '../stages/stages';
 import { renderCharacterSelect } from './characterSelect';
 import { openControlsModal } from './controlsModal';
 import { renderCpuDifficultySelect } from './cpuDifficultySelect';
+import { openMessageCreatorAction } from './messageCreatorModal';
 import { renderOnlineLobby } from './onlineLobby';
 import { openQuickAddModal } from './quickAddModal';
 import { renderStageSelect } from './stageSelect';
@@ -780,6 +781,13 @@ export class AvivShowdownApp {
           this.renderSelectScreen();
         },
         onOpenControls: () => this.openControlsPage(),
+        onMessageCreator: () => {
+          this.sound.unlock();
+          this.sound.playMenuBlip();
+          openMessageCreatorAction({
+            onClose: () => this.sound.playMenuBlip(),
+          });
+        },
         onChangeTouchMoveMode: (mode) => {
           this.sound.unlock();
           this.sound.playMenuBlip();

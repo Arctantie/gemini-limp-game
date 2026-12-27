@@ -53,8 +53,8 @@ export const SPECIAL_MOVE_ARCHETYPES: Record<
     defaultCooldownMs: 12000,
   },
   CARD_21_SILENCE: {
-    label: 'Card 21 Silence',
-    defaultDescription: 'Flashes the 21 card so the enemy cannot attack for 4.5 seconds (Parry only!).',
+    label: 'Profile 21 Silence',
+    defaultDescription: 'Flashes the Profile 21 card so the enemy cannot attack for 4.5 seconds (Parry only!).',
     defaultDamage: 8,
     defaultCooldownMs: 12000,
   },
@@ -211,9 +211,9 @@ export const ROSTER: FighterConfig[] = [
       health: 8,
     },
     specialMove: {
-      name: 'BROWN BANANA',
+      name: 'PEARL BUFF',
       type: 'BANANA_BUFF',
-      description: 'Pulls out a peeled brown banana and eats it for 5s of health regen + extra damage.',
+      description: 'Eats a peeled brown, cracked banana for 5s of health regen + extra damage.',
       damage: 24,
       cooldownMs: 12000,
       projectileColor: '#c98a2c',
@@ -222,12 +222,12 @@ export const ROSTER: FighterConfig[] = [
     introLine: 'All aboard! The Captain is about to serve a brown banana beatdown.',
     introLines: [
       'All aboard! The Captain is about to serve a brown banana beatdown.',
-      'Hope you brought snacks—once I peel this banana, it is game over!',
+      'Hope you brought snacks—once I pop Pearl Buff, it is game over!',
     ],
     rivalIntros: {
       nadav: ['Put the phone away, Nadav—the Captain is talking.', 'Smile for the clip, Haitin! This is going viral.'],
-      milstein: ['Doc, tell me—is a brown banana medically approved?', 'Absolutely not. I am writing you a prescription.'],
-      filus: ['Rizz will not save you from Captain power.', 'Just wait till you see Card 21, Cap.'],
+      milstein: ['Doc, tell me—is a brown, cracked banana medically approved?', 'Absolutely not. I am writing you a prescription.'],
+      filus: ['Rizz will not save you from Captain power, Fellus.', 'Just wait till you see Profile 21, Cap.'],
       eitan: ['Did you buff yourself in the code, Eitan?', 'Strictly balanced. Now hold still while I vibecode.'],
     },
   },
@@ -271,7 +271,7 @@ export const ROSTER: FighterConfig[] = [
     rivalIntros: {
       haitin: ['Let us get this Captain takedown in 4K!', 'One brown banana and your phone is toast.'],
       milstein: ['Any medical cure for getting ratioed, Doc?', 'Yes—a heavy dose of Rx Overdose.'],
-      filus: ['Your rizz is about to get exposed on camera!', 'Flash all the clips you want, Card 21 wins.'],
+      filus: ['Your rizz is about to get exposed on camera!', 'Flash all the clips you want, Profile 21 wins.'],
       eitan: ['Hope your server can handle this viral blast.', 'I will patch you out in real time.'],
     },
   },
@@ -320,7 +320,7 @@ export const ROSTER: FighterConfig[] = [
   },
   {
     id: 'filus',
-    name: 'FILUS',
+    name: 'FELLUS',
     tagline: 'The Rizz Master',
     spriteUrl: 'characters/filus.png',
     spriteMode: 'head',
@@ -342,22 +342,22 @@ export const ROSTER: FighterConfig[] = [
       health: 7,
     },
     specialMove: {
-      name: 'CARD 21',
+      name: 'PROFILE 21',
       type: 'CARD_21_SILENCE',
-      description: 'Flashes a glowing 21 card—locks enemy attacks for 4.5s (Parry only!).',
+      description: 'Flashes a glowing Profile 21 card—locks enemy attacks for 4.5s (Parry only!).',
       damage: 8,
       cooldownMs: 12000,
       projectileColor: '#ffd166',
       effectStyle: 'card21',
     },
-    introLine: 'Unmatched rizz, Card 21 in pocket—you cannot even touch me.',
+    introLine: 'Unmatched rizz, Profile 21 in pocket—you cannot even touch me.',
     introLines: [
-      'Unmatched rizz, Card 21 in pocket—you cannot even touch me.',
-      'Check the card: 21 means you do not even get to swing!',
+      'Unmatched rizz, Profile 21 in pocket—you cannot even touch me.',
+      'Check the card: Profile 21 means you do not even get to swing!',
     ],
     rivalIntros: {
       eitan: ['Can Gemini generate rizz like this?', 'Let us see your rizz survive 999ms ping.'],
-      nadav: ['Careful who you film—Card 21 is loaded.', 'Parry timing ready. Bring it!'],
+      nadav: ['Careful who you film—Profile 21 is loaded.', 'Parry timing ready. Bring it!'],
     },
   },
   {
@@ -399,7 +399,7 @@ export const ROSTER: FighterConfig[] = [
     ],
     rivalIntros: {
       haitin: ['I built this arena, Captain—I know every pixel.', 'Then you should have nerfed the brown banana!'],
-      filus: ['Watch what happens when I vibecode your hitbox.', 'Card 21 says you cannot even type.'],
+      filus: ['Watch what happens when I vibecode your hitbox.', 'Profile 21 says you cannot even type.'],
       shahar: ['Rule one of Fight Club: do not break my server!', 'Rule one is actually: freeze and take the L.'],
     },
   },
@@ -612,7 +612,7 @@ export const ROSTER: FighterConfig[] = [
       'Careful where you stand, my girlfriend handles air support!',
     ],
     rivalIntros: {
-      filus: ['All that rizz and you still do not have air support, Filus.', 'Card 21 will ground that plane before takeoff!'],
+      filus: ['All that rizz and you still do not have air support, Fellus.', 'Profile 21 will ground that plane before takeoff!'],
       wajchberg: ['Even a Canadian flashbang cannot stop Lian in the sky!', 'Good luck aiming bombs when your screen is pure white!'],
     },
   },
