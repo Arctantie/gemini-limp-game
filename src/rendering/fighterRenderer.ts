@@ -83,7 +83,9 @@ export function renderFighter(
   const wScale = config.build?.widthScale ?? 1.0;
 
   const glitchJitterX =
-    fighter.isGlitched && animTick % 3 === 0 ? (Math.random() - 0.5) * 6 : 0;
+    (fighter.isGlitched && animTick % 3 === 0) || (fighter.isFrozen && animTick % 4 === 0)
+      ? (Math.random() - 0.5) * 5
+      : 0;
 
   const rx = x + glitchJitterX;
   const ry = y;
@@ -91,7 +93,8 @@ export function renderFighter(
   // Ground shadow
   const heightAboveGround = Math.max(0, GROUND_Y - y);
   const shadowScale = Math.max(0.42, 1 - heightAboveGround / 145);
-  const shadowW = 34 * wScale * shadowScale;
+  const gorillaShadowBoost = fighter.hasGorillaMode ? 1.38 : 1;
+  const shadowW = 34 * wScale * gorillaShadowBoost * shadowScale;
   ctx.fillStyle = 'rgba(6, 9, 18, 0.52)';
   ctx.beginPath();
   ctx.ellipse(rx, GROUND_Y, shadowW / 2, 3.4 * shadowScale, 0, 0, Math.PI * 2);
@@ -155,6 +158,26 @@ export function renderFighter(
     ctx.restore();
   }
 
+  // === SHAKED'S HULK GORILLA MODE RAGE AURA ===
+  if (fighter.hasGorillaMode) {
+    ctx.save();
+    const pulse = Math.sin(animTick * 0.35) * 5;
+    const auraGrad = ctx.createRadialGradient(0, -44, 6, 0, -44, 48 + pulse);
+    auraGrad.addColorStop(0, 'rgba(74, 222, 128, 0.52)');
+    auraGrad.addColorStop(0.55, 'rgba(34, 197, 94, 0.28)');
+    auraGrad.addColorStop(1, 'rgba(34, 197, 94, 0)');
+    ctx.fillStyle = auraGrad;
+    ctx.fillRect(-52, -98, 104, 100);
+
+    // Rising emerald Hulk power flames
+    ctx.fillStyle = 'rgba(74, 222, 128, 0.48)';
+    for (let i = -2; i <= 2; i++) {
+      const fh = 22 + ((animTick * 2 + Math.abs(i) * 9) % 18);
+      ctx.fillRect(i * 10 - 2.5, -18 - fh, 5, fh);
+    }
+    ctx.restore();
+  }
+
   // === BEHIND-BODY SPECIAL HOLOGRAMS ===
   if (state === 'SPECIAL') {
     renderBehindSpecialAura(ctx, config.specialMove.type, config.specialMove.projectileColor, stateFrame, animTick);
@@ -191,6 +214,33 @@ export function renderFighter(
   ctx.restore();
 
   const topOfHeadY = ry + topOfHeadLocalY;
+
+  // === FROZEN (EPILEPSY ATTACK) ELECTRIC STATIC RING & OVERHEAD BADGE ===
+  if (fighter.isFrozen) {
+    ctx.save();
+    ctx.strokeStyle = animTick % 12 < 6 ? '#e879f9' : '#38bdf8';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(rx, ry - 34, 24 + Math.sin(animTick * 0.22) * 2.5, 40, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    for (let i = 0; i < 3; i++) {
+      const a = animTick * 0.16 + (i * Math.PI * 2) / 3;
+      const sx = rx + Math.cos(a) * 16;
+      const sy = topOfHeadY - 4 + Math.sin(a) * 4.5;
+      ctx.fillStyle = i % 2 === 0 ? '#e879f9' : '#38bdf8';
+      ctx.fillRect(sx - 2.5, sy - 2.5, 5, 5);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(sx - 1, sy - 1, 2, 2);
+    }
+    ctx.font = 'bold 6px "Press Start 2P", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#0e111b';
+    ctx.fillText('FROZEN!', rx + 1, topOfHeadY - 12);
+    ctx.fillStyle = '#f5d0fe';
+    ctx.fillText('FROZEN!', rx, topOfHeadY - 13);
+    ctx.restore();
+  }
 
   // === GUARD BREAK DIZZY STARS OVER HEAD ===
   if (fighter.isGuardBroken) {
@@ -484,22 +534,27 @@ function renderHeadBodyMode(
   wScale: number
 ): number {
   const { state, stateFrame, animTick, config } = fighter;
-  const { shirt, outfit, accent } = config.palette;
-  const shoes = config.palette.shoes ?? accent;
-  const shirtDark = darken(shirt, 0.74);
-  const shirtLight = lighten(shirt, 1.15);
+  const isGorilla = fighter.hasGorillaMode;
+  const effH = isGorilla ? hScale * 1.24 : hScale;
+  const effW = isGorilla ? wScale * 1.54 : wScale;
+  const shirt = isGorilla ? '#272a30' : config.palette.shirt;
+  const outfit = isGorilla ? '#181a1f' : config.palette.outfit;
+  const accent = isGorilla ? '#22c55e' : config.palette.accent;
+  const shoes = isGorilla ? '#111318' : config.palette.shoes ?? accent;
+  const shirtDark = isGorilla ? '#14161a' : darken(shirt, 0.74);
+  const shirtLight = isGorilla ? '#64748b' : lighten(shirt, 1.15);
   const outfitDark = darken(outfit, 0.72);
-  const skin = config.palette.skin ?? '#f1c29b';
+  const skin = isGorilla ? '#2c3038' : config.palette.skin ?? '#f1c29b';
   const outline = '#0e111b';
 
-  const spriteScale = config.spriteScale ?? 1;
+  const spriteScale = (config.spriteScale ?? 1) * (isGorilla ? 1.12 : 1);
   const offsetX = config.spriteOffset?.x ?? 0;
   const offsetY = config.spriteOffset?.y ?? 0;
   const spriteMirror = config.facing === 'left' ? -1 : 1;
 
-  const legH = Math.round(16 * hScale);
-  const torsoH = Math.round(22 * hScale);
-  const torsoW = Math.round(19 * wScale);
+  const legH = Math.round(16 * effH);
+  const torsoH = Math.round(22 * effH);
+  const torsoW = Math.round(19 * effW);
   const shoulderY = -(legH + torsoH);
 
   // Preserve natural aspect ratio of the transparent head PNG
@@ -1056,6 +1111,68 @@ function renderSpecialProp(
     ctx.lineTo(lx + 10, ly + 8);
     ctx.closePath();
     ctx.fill();
+  } else if (type === 'GUITAR_NOTES') {
+    // Eilam's detailed 8-bit Rock Guitar held diagonally with glowing strummed strings!
+    ctx.save();
+    const strumKick = (stateFrame === 9 || stateFrame === 17 || stateFrame === 25) ? -0.14 : 0;
+    ctx.translate(4, -30);
+    ctx.rotate(-0.42 + strumKick);
+
+    // Guitar wooden/sunburst body
+    ctx.fillStyle = '#0e111b';
+    ctx.fillRect(-13, -8, 17, 15);
+    ctx.fillStyle = '#b45309';
+    ctx.fillRect(-12, -7, 15, 13);
+    ctx.fillStyle = '#fb923c';
+    ctx.fillRect(-10, -5, 11, 9);
+    // Soundhole / pickguard
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(-6, -3, 5, 5);
+    // Fretboard neck & headstock
+    ctx.fillStyle = '#0e111b';
+    ctx.fillRect(3, -3.5, 22, 6);
+    ctx.fillStyle = '#78350f';
+    ctx.fillRect(4, -2.5, 20, 4);
+    ctx.fillStyle = '#f59e0b';
+    ctx.fillRect(22, -4, 6, 7);
+    // Glowing strummed strings
+    ctx.fillStyle = animTick % 4 < 2 ? '#fde047' : '#ffffff';
+    ctx.fillRect(-8, -1.5, 30, 1);
+    ctx.fillRect(-8, 0.5, 30, 1);
+    ctx.restore();
+  } else if (type === 'EPILEPSY_FREEZE' && stateFrame < 22) {
+    // Shahar Mizrahi conjuring the neon-electric Freeze Pulse orb
+    ctx.save();
+    const r = 6 + Math.min(10, stateFrame * 0.8);
+    ctx.strokeStyle = animTick % 6 < 3 ? '#e879f9' : '#38bdf8';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(18, -34, r, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = '#fde047';
+    ctx.fillRect(15, -37, 6, 6);
+    ctx.restore();
+  } else if (type === 'GORILLA_MODE') {
+    // Shaked Hulk-Gorilla transformation emerald energy pillar
+    const pillarW = stateFrame >= 18 ? 58 : 26 + stateFrame * 1.4;
+    const grad = ctx.createLinearGradient(0, 0, 0, -155);
+    grad.addColorStop(0, 'rgba(34, 197, 94, 0.72)');
+    grad.addColorStop(0.55, 'rgba(250, 204, 21, 0.35)');
+    grad.addColorStop(1, 'rgba(34, 197, 94, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(-pillarW / 2, -155, pillarW, 155);
+  } else if (type === 'BILBO_CHARGE' && stateFrame < 20) {
+    // Mantsour's golden whistle sound-rings calling Bilbo!
+    ctx.save();
+    ctx.fillStyle = '#22d3ee';
+    ctx.fillRect(11, -46, 7, 4);
+    ctx.strokeStyle = '#fbbf24';
+    ctx.lineWidth = 1.8;
+    const wR = 6 + (stateFrame % 10) * 2.2;
+    ctx.beginPath();
+    ctx.arc(19, -44, wR, -0.7, 0.7);
+    ctx.stroke();
+    ctx.restore();
   }
 }
 

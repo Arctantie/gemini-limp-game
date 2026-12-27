@@ -391,6 +391,20 @@ function drawStatusPills(
       fg: '#ffe680',
     });
   }
+  if (fighter.gorillaModeFrames > 0) {
+    pills.push({
+      label: `GORILLA ${(fighter.gorillaModeFrames / FIXED_FPS).toFixed(1)}s`,
+      bg: '#14532d',
+      fg: '#4ade80',
+    });
+  }
+  if (fighter.freezeFrames > 0) {
+    pills.push({
+      label: `FROZEN ${(fighter.freezeFrames / FIXED_FPS).toFixed(1)}s`,
+      bg: '#701a75',
+      fg: '#f5d0fe',
+    });
+  }
   if (fighter.poisonFrames > 0) {
     pills.push({
       label: `RX DOT ${(fighter.poisonFrames / FIXED_FPS).toFixed(1)}s`,

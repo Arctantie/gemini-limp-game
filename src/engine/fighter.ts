@@ -83,6 +83,10 @@ export class Fighter {
   public glitchTickDamage = 3;
   /** Mid-Round Drop Speed Boost remaining frames (6.0s = 360 frames) */
   public speedBoostFrames = 0;
+  /** Epilepsy Attack Freeze remaining frames (4.0s = 240 frames: completely frozen!) */
+  public freezeFrames = 0;
+  /** Shaked's Gorilla Mode remaining frames (5.5s = 330 frames: 1.5x dmg + pierces shields!) */
+  public gorillaModeFrames = 0;
 
   /** Prevents the same attack swing from landing more than once */
   public attackHasConnected = false;
@@ -133,6 +137,8 @@ export class Fighter {
     this.silenceFrames = 0;
     this.glitchFrames = 0;
     this.speedBoostFrames = 0;
+    this.freezeFrames = 0;
+    this.gorillaModeFrames = 0;
     this.glitchAnchorX = this.x;
     this.attackHasConnected = false;
     this.specialActionTriggered = false;
@@ -168,8 +174,16 @@ export class Fighter {
     return this.glitchFrames > 0;
   }
 
+  public get isFrozen(): boolean {
+    return this.freezeFrames > 0;
+  }
+
   public get hasBananaBuff(): boolean {
     return this.bananaBuffFrames > 0;
+  }
+
+  public get hasGorillaMode(): boolean {
+    return this.gorillaModeFrames > 0;
   }
 
   public get hasSpeedBoost(): boolean {
@@ -179,18 +193,22 @@ export class Fighter {
   public get moveSpeed(): number {
     let speed = 1.55 + this.config.stats.speed * 0.19;
     if (this.speedBoostFrames > 0) speed *= 1.38;
+    if (this.gorillaModeFrames > 0) speed *= 1.12;
     if (this.glitchFrames > 0) speed *= 0.58;
     return speed;
   }
 
   public get powerMultiplier(): number {
-    const base = 0.72 + this.config.stats.power * 0.052;
-    return this.bananaBuffFrames > 0 ? base * 1.38 : base;
+    let mult = 0.72 + this.config.stats.power * 0.052;
+    if (this.bananaBuffFrames > 0) mult *= 1.38;
+    if (this.gorillaModeFrames > 0) mult *= 1.5;
+    return mult;
   }
 
   public canUseSpecial(meterCost: number): boolean {
     return (
       !this.isSilenced &&
+      !this.isFrozen &&
       this.specialMeter >= meterCost &&
       this.specialCooldownMs <= 0 &&
       (this.state === 'IDLE' || this.state === 'WALK' || this.state === 'JUMP')
@@ -199,6 +217,7 @@ export class Fighter {
 
   public canDash(): boolean {
     return (
+      !this.isFrozen &&
       this.dashCooldownFrames <= 0 &&
       (this.state === 'IDLE' || this.state === 'WALK' || this.state === 'JUMP' || this.state === 'BLOCK')
     );

@@ -179,6 +179,179 @@ export function renderProjectiles(
       continue;
     }
 
+    if (p.effectStyle === 'epilepsy') {
+      // Chaotic hypnotic neon-electric freeze pulse (comfortable pulse rate, unmistakable visual!)
+      ctx.save();
+      const glow = ctx.createRadialGradient(px, py, 3, px, py, 30);
+      glow.addColorStop(0, 'rgba(232, 121, 249, 0.88)');
+      glow.addColorStop(0.55, 'rgba(56, 189, 248, 0.45)');
+      glow.addColorStop(1, 'rgba(232, 121, 249, 0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(px - 30, py - 30, 60, 60);
+
+      ctx.translate(px, py);
+      ctx.rotate(frameTick * 0.16 * p.facing);
+      ctx.strokeStyle = '#e879f9';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, 14 + pulse, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 9, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Electric bolt zigzag core
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath();
+      ctx.moveTo(-3, -10);
+      ctx.lineTo(5, -2);
+      ctx.lineTo(0, -1);
+      ctx.lineTo(4, 10);
+      ctx.lineTo(-5, 2);
+      ctx.lineTo(0, 1);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+      continue;
+    }
+
+    if (p.effectStyle === 'guitar') {
+      // Wide glowing electric-rock Musical Note + Soundwave Arcs!
+      ctx.save();
+      const glow = ctx.createRadialGradient(px, py, 4, px, py, 30);
+      glow.addColorStop(0, p.color);
+      glow.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(px - 30, py - 30, 60, 60);
+
+      ctx.translate(px, py);
+      // Leading soundwave arcs
+      ctx.strokeStyle = p.color;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(p.facing * 4, 0, 15 + pulse, p.facing === 1 ? -0.9 : Math.PI - 0.9, p.facing === 1 ? 0.9 : Math.PI + 0.9);
+      ctx.stroke();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(p.facing * 2, 0, 11, p.facing === 1 ? -0.8 : Math.PI - 0.8, p.facing === 1 ? 0.8 : Math.PI + 0.8);
+      ctx.stroke();
+
+      // Bold 8-bit beamed double musical note (♫)
+      ctx.fillStyle = '#0e111b';
+      ctx.fillRect(-10, -13, 20, 6);
+      ctx.fillRect(-9, -11, 4, 18);
+      ctx.fillRect(5, -11, 4, 16);
+      ctx.fillStyle = p.color;
+      ctx.fillRect(-9, -12, 18, 4);
+      ctx.fillRect(-8, -10, 2.5, 16);
+      ctx.fillRect(6, -10, 2.5, 14);
+      // Note heads
+      ctx.fillStyle = '#0e111b';
+      ctx.beginPath();
+      ctx.ellipse(-10, 6, 5.5, 4, -0.25, 0, Math.PI * 2);
+      ctx.ellipse(4, 4, 5.5, 4, -0.25, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.ellipse(-10, 6, 4, 2.6, -0.25, 0, Math.PI * 2);
+      ctx.ellipse(4, 4, 4, 2.6, -0.25, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      continue;
+    }
+
+    if (p.effectStyle === 'bilbo') {
+      // BILBO!! Mantsour's adorable, chonky fat pixel-art dog stampeding across the floor!
+      ctx.save();
+      const bounce = Math.abs(Math.sin(frameTick * 0.48)) * 3.5;
+      const legSwing = Math.sin(frameTick * 0.55) * 4.5;
+      ctx.translate(px, py - bounce);
+      ctx.scale(p.facing, 1);
+
+      // Floor shadow under chonky Bilbo
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+      ctx.beginPath();
+      ctx.ellipse(0, 14 + bounce, 24, 3.8, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Speedlines behind Bilbo
+      ctx.fillStyle = 'rgba(251, 191, 36, 0.65)';
+      ctx.fillRect(-34, -4, 12, 2.5);
+      ctx.fillRect(-30, 3, 10, 2);
+
+      // Wagging stubby tail
+      const wag = Math.sin(frameTick * 0.7) * 3;
+      ctx.fillStyle = '#0e111b';
+      ctx.fillRect(-25, -8 + wag, 8, 5);
+      ctx.fillStyle = '#b45309';
+      ctx.fillRect(-24, -7 + wag, 6, 3);
+
+      // Stubby running paws
+      ctx.fillStyle = '#0e111b';
+      ctx.fillRect(-15 - legSwing, 7, 7, 8);
+      ctx.fillRect(-5 + legSwing, 7, 7, 8);
+      ctx.fillRect(6 - legSwing, 7, 7, 8);
+      ctx.fillRect(14 + legSwing, 7, 7, 8);
+      ctx.fillStyle = '#fde68a';
+      ctx.fillRect(-14 - legSwing, 8, 5, 6);
+      ctx.fillRect(-4 + legSwing, 8, 5, 6);
+      ctx.fillRect(7 - legSwing, 8, 5, 6);
+      ctx.fillRect(15 + legSwing, 8, 5, 6);
+
+      // Extra-CHONKY round fat dog torso!
+      ctx.fillStyle = '#0e111b';
+      ctx.beginPath();
+      ctx.ellipse(-2, -1, 22, 13.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#d97706';
+      ctx.beginPath();
+      ctx.ellipse(-2, -1, 20.5, 12, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Cream chubby belly patch
+      ctx.fillStyle = '#fef3c7';
+      ctx.beginPath();
+      ctx.ellipse(-1, 5, 15, 5.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Cute brown saddle spot on back
+      ctx.fillStyle = '#92400e';
+      ctx.fillRect(-10, -11, 13, 6);
+
+      // Cyan collar (matching Mantsour's shirt!)
+      ctx.fillStyle = '#22d3ee';
+      ctx.fillRect(12, -9, 4, 15);
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(14, 3, 3.5, 3.5);
+
+      // Dog head + floppy ear + snout + happy panting tongue!
+      ctx.fillStyle = '#0e111b';
+      ctx.fillRect(13, -15, 15, 15);
+      ctx.fillStyle = '#f59e0b';
+      ctx.fillRect(14, -14, 13, 13);
+      // Floppy dark ear
+      ctx.fillStyle = '#78350f';
+      ctx.fillRect(13, -12, 5, 8);
+      // Snout & black nose
+      ctx.fillStyle = '#fef3c7';
+      ctx.fillRect(23, -8, 7, 6);
+      ctx.fillStyle = '#0e111b';
+      ctx.fillRect(27, -9, 3.5, 3);
+      // Eye
+      ctx.fillStyle = '#0e111b';
+      ctx.fillRect(21, -12, 2.5, 2.5);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(21, -12, 1, 1);
+      // Panting pink tongue
+      ctx.fillStyle = '#fb7185';
+      ctx.fillRect(25, -2, 3.5, 4 + (frameTick % 6 < 3 ? 1 : 0));
+
+      ctx.restore();
+      continue;
+    }
+
     // Classic glowing energy fireball comet
     ctx.save();
     const glow = ctx.createRadialGradient(px, py, 2, px, py, 20);
@@ -256,6 +429,13 @@ export function renderParticles(ctx: CanvasRenderingContext2D, particles: Partic
       ctx.fillStyle = '#f5b700';
       ctx.fillRect(pt.x - 2.5, pt.y - 3.5, 5, 1.2);
       ctx.fillRect(pt.x - 2.5, pt.y + 2.3, 5, 1.2);
+    } else if (shape === 'note') {
+      // Floating 8-bit musical note particle
+      ctx.font = 'bold 7px "Press Start 2P", monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = pt.color;
+      ctx.fillText(pt.text ?? '♪', pt.x, pt.y);
     } else if (shape === 'code') {
       ctx.font = 'bold 5.5px "Press Start 2P", monospace';
       ctx.textAlign = 'center';

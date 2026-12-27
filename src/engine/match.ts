@@ -964,6 +964,47 @@ export class MatchEngine {
         }
       }
     }
+
+    // 5. Shaked's Gorilla Mode (5.5s Hulk-Ape form: 1.5x damage + shield-piercing melee!)
+    if (fighter.gorillaModeFrames > 0) {
+      fighter.gorillaModeFrames--;
+      if (fighter.gorillaModeFrames % 5 === 0) {
+        this.particles.push({
+          x: fighter.x + (Math.random() - 0.5) * 34,
+          y: fighter.y - 6 - Math.random() * 54,
+          vx: (Math.random() - 0.5) * 0.6,
+          vy: -1.4 - Math.random() * 0.9,
+          size: 3.5,
+          color: fighter.gorillaModeFrames % 10 === 0 ? '#22c55e' : '#facc15',
+          life: 16,
+          maxLife: 16,
+          gravity: -0.02,
+          shape: fighter.gorillaModeFrames % 15 === 0 ? 'star' : 'spark',
+        });
+      }
+    }
+
+    // 6. Shahar Mizrahi's Epilepsy Attack Freeze (4.0s complete immobilization!)
+    if (fighter.freezeFrames > 0) {
+      fighter.freezeFrames--;
+      if (fighter.freezeFrames % 6 === 0) {
+        this.particles.push({
+          x: fighter.x + (Math.random() - 0.5) * 28,
+          y: fighter.y - 10 - Math.random() * 48,
+          vx: (Math.random() - 0.5) * 1.4,
+          vy: -0.6 - Math.random() * 0.8,
+          size: 3,
+          color: fighter.freezeFrames % 12 === 0 ? '#e879f9' : '#38bdf8',
+          life: 16,
+          maxLife: 16,
+          gravity: 0,
+          shape: fighter.freezeFrames % 18 === 0 ? 'star' : 'spark',
+        });
+      }
+      if (fighter.freezeFrames === 0 && fighter.state === 'HITSTUN' && fighter.isGrounded) {
+        fighter.setState('IDLE');
+      }
+    }
   }
 
   private triggerKo(defender: Fighter, knockbackX: number, attackerIndex?: 0 | 1): void {
@@ -1156,6 +1197,15 @@ export class MatchEngine {
 
   private updateFighterFsm(fighter: Fighter, opponent: Fighter, input: InputState): void {
     if (fighter.state === 'KO') return;
+
+    // Completely frozen during Shahar Mizrahi's Epilepsy Attack (4.0s immobilization!)
+    if (fighter.isFrozen) {
+      fighter.vx *= 0.65;
+      if (fighter.state !== 'HITSTUN') {
+        fighter.setState('HITSTUN');
+      }
+      return;
+    }
 
     if (
       fighter.isGrounded &&
@@ -1527,8 +1577,9 @@ export class MatchEngine {
       screenShake: hitbox.screenShake,
       isHeavy: hitbox.isHeavy,
       isSpecial: hitbox.isSpecial,
+      pierceBlock: attacker.hasGorillaMode,
       isMelee: true,
-      color: hitbox.color,
+      color: attacker.hasGorillaMode ? '#22c55e' : hitbox.color,
       hitX,
       hitY,
     });
@@ -1537,7 +1588,7 @@ export class MatchEngine {
   /**
    * Resolves hit impact with Perfect Block (Parry), Unblockable Specials rule
    * (specials can ONLY be blocked with a timed Parry, never regular Block!),
-   * and Block Fatigue. Returns `'PARRY' | 'BLOCK' | 'HIT'`.
+   * Shaked's shield-piercing Gorilla Mode, and Block Fatigue.
    */
   private applyDamage(
     attacker: Fighter,
@@ -1551,21 +1602,22 @@ export class MatchEngine {
       screenShake: number;
       isHeavy: boolean;
       isSpecial?: boolean;
+      pierceBlock?: boolean;
       isMelee?: boolean;
       color: string;
       hitX: number;
       hitY: number;
     }
   ): 'PARRY' | 'BLOCK' | 'HIT' {
-    // 1. PERFECT BLOCK (PARRY): negates ALL damage — including SPECIALS!
+    // 1. PERFECT BLOCK (PARRY): negates ALL damage — including SPECIALS and Gorilla Mode!
     if (!this.suddenDeathActive && defender.isInParryWindow) {
       this.triggerParry(defender, hit.isMelee ? attacker : null, hit.hitX, hit.hitY);
       return 'PARRY';
     }
 
-    // 2. SPECIAL ATTACKS CANNOT BE REGULARLY BLOCKED (Parry only!)
+    // 2. SPECIAL ATTACKS & GORILLA MODE PIERCE REGULAR SHIELDS (Parry only!)
     const regularBlockAttempt = !this.suddenDeathActive && defender.state === 'BLOCK';
-    if (regularBlockAttempt && !hit.isSpecial) {
+    if (regularBlockAttempt && !hit.isSpecial && !hit.pierceBlock) {
       const chip = Math.max(1, Math.round(hit.damage * 0.22));
       const guardDrain = hit.isHeavy ? 26 : 14;
       defender.health = Math.max(0, defender.health - chip);
@@ -1619,13 +1671,15 @@ export class MatchEngine {
       return 'BLOCK';
     }
 
-    // 3. CLEAN HIT (or Special blasting straight through a regular Block!)
-    const piercedRegularBlock = regularBlockAttempt && Boolean(hit.isSpecial);
+    // 3. CLEAN HIT (or Special / Gorilla Mode blasting straight through a regular Block!)
+    const piercedBySpecial = regularBlockAttempt && Boolean(hit.isSpecial);
+    const piercedByGorilla = regularBlockAttempt && Boolean(hit.pierceBlock) && !hit.isSpecial;
 
     defender.health = Math.max(0, defender.health - hit.damage);
     this.stats[attacker.playerIndex].damageDealt += hit.damage;
-    defender.vx = hit.knockbackX;
-    defender.vy = hit.knockbackY;
+    // Frozen enemies absorb hits with minimal knockback so they stay locked in place!
+    defender.vx = defender.isFrozen ? hit.knockbackX * 0.25 : hit.knockbackX;
+    defender.vy = defender.isFrozen ? 0 : hit.knockbackY;
     defender.hitFlashFrames = 8;
     defender.hitstunFrames = hit.hitstunFrames;
     defender.setState('HITSTUN');
@@ -1680,14 +1734,26 @@ export class MatchEngine {
         hit.isHeavy ? 'star' : 'spark'
       )
     );
+    const hitText = piercedByGorilla
+      ? `SHIELD CRUSH! -${hit.damage}`
+      : piercedBySpecial
+        ? `UNBLOCKABLE! -${hit.damage}`
+        : `-${hit.damage}`;
+    const hitColor = piercedByGorilla
+      ? '#4ade80'
+      : piercedBySpecial
+        ? '#ff4d5a'
+        : hit.isHeavy
+          ? '#ffb703'
+          : '#ffffff';
     this.floatingTexts.push({
       x: hit.hitX,
       y: hit.hitY - 10,
       vy: -0.95,
-      text: piercedRegularBlock ? `UNBLOCKABLE! -${hit.damage}` : `-${hit.damage}`,
-      color: piercedRegularBlock ? '#ff4d5a' : hit.isHeavy ? '#ffb703' : '#ffffff',
-      life: piercedRegularBlock ? 34 : 28,
-      maxLife: piercedRegularBlock ? 34 : 28,
+      text: hitText,
+      color: hitColor,
+      life: piercedBySpecial || piercedByGorilla ? 34 : 28,
+      maxLife: piercedBySpecial || piercedByGorilla ? 34 : 28,
     });
 
     if (defender.health <= 0) {
@@ -1745,6 +1811,47 @@ export class MatchEngine {
             shape: p.lifeFrames % 4 === 0 ? 'code' : 'spark',
             text: p.lifeFrames % 8 === 0 ? '1' : '0',
           });
+        } else if (p.effectStyle === 'epilepsy') {
+          this.particles.push({
+            x: p.x - p.facing * 10,
+            y: p.y + (Math.random() - 0.5) * 20,
+            vx: -p.vx * 0.15,
+            vy: (Math.random() - 0.5) * 1.6,
+            size: 3.5,
+            color: p.lifeFrames % 4 === 0 ? '#e879f9' : '#38bdf8',
+            life: 14,
+            maxLife: 14,
+            gravity: 0,
+            shape: p.lifeFrames % 6 === 0 ? 'star' : 'spark',
+          });
+        } else if (p.effectStyle === 'guitar') {
+          this.particles.push({
+            x: p.x - p.facing * 10,
+            y: p.y + (Math.random() - 0.5) * 18,
+            vx: -p.vx * 0.15,
+            vy: -0.5 + (Math.random() - 0.5) * 0.7,
+            size: 3,
+            color: p.lifeFrames % 4 === 0 ? p.color : '#ffffff',
+            life: 16,
+            maxLife: 16,
+            gravity: -0.02,
+            shape: p.lifeFrames % 4 === 0 ? 'note' : 'star',
+            text: p.lifeFrames % 8 === 0 ? '♪' : '♫',
+          });
+        } else if (p.effectStyle === 'bilbo') {
+          // Fat Bilbo kicks up dust puffs as he stampedes across the floor!
+          this.particles.push({
+            x: p.x - p.facing * 18,
+            y: GROUND_Y - 3,
+            vx: -p.facing * (0.8 + Math.random() * 1.4),
+            vy: -0.7 - Math.random() * 1.0,
+            size: 4,
+            color: p.lifeFrames % 4 === 0 ? '#e2e8f0' : '#fbbf24',
+            life: 16,
+            maxLife: 16,
+            gravity: 0.06,
+            shape: 'dust',
+          });
         } else {
           this.particles.push({
             x: p.x - p.facing * 6,
@@ -1773,7 +1880,7 @@ export class MatchEngine {
           knockbackY: p.knockbackY,
           hitstunFrames: 20,
           hitstopFrames: 7,
-          screenShake: 7,
+          screenShake: p.effectStyle === 'bilbo' ? 11 : 7,
           isHeavy: true,
           isSpecial: p.isSpecial ?? true,
           isMelee: false,
@@ -1792,6 +1899,18 @@ export class MatchEngine {
           life: 18,
           maxLife: 18,
         });
+
+        if (outcome === 'HIT' && p.effectStyle === 'bilbo' && target.health > 0) {
+          this.floatingTexts.push({
+            x: target.x,
+            y: target.y - 68,
+            vy: -0.85,
+            text: 'BILBO SMASH!',
+            color: '#fbbf24',
+            life: 40,
+            maxLife: 40,
+          });
+        }
 
         // Parrying a special projectile negates its status effect completely!
         if (outcome === 'HIT' && p.statusEffect && target.health > 0) {
@@ -1835,6 +1954,20 @@ export class MatchEngine {
               life: 40,
               maxLife: 40,
             });
+          } else if (p.statusEffect.kind === 'FREEZE') {
+            target.freezeFrames = dur;
+            target.vx = 0;
+            target.setState('HITSTUN');
+            this.particles.push(...createBurstParticles(p.x, p.y, '#e879f9', 26, 1.8, 5.8, 0.02, 'spark', '#38bdf8'));
+            this.floatingTexts.push({
+              x: target.x,
+              y: target.y - 68,
+              vy: -0.75,
+              text: 'FROZEN 4s!',
+              color: '#f5d0fe',
+              life: 46,
+              maxLife: 46,
+            });
           }
         }
 
@@ -1842,7 +1975,7 @@ export class MatchEngine {
         continue;
       }
 
-      if (p.lifeFrames <= 0 || p.x < STAGE_LEFT - 30 || p.x > STAGE_RIGHT + 30) {
+      if (p.lifeFrames <= 0 || p.x < STAGE_LEFT - 55 || p.x > STAGE_RIGHT + 55) {
         this.projectiles.splice(i, 1);
       }
     }

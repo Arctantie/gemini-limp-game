@@ -64,6 +64,15 @@ function renderPortraitIntoCanvas(
   );
 }
 
+function formatSpecialBadge(fighter: FighterConfig): string {
+  const sp = fighter.specialMove;
+  if (sp.type === 'BANANA_BUFF') return '5s BUFF';
+  if (sp.type === 'GORILLA_MODE') return '5.5s HULK';
+  if (sp.type === 'EPILEPSY_FREEZE') return '4s FREEZE';
+  if (sp.type === 'GUITAR_NOTES') return `3x ${sp.damage} DMG`;
+  return `DMG ${sp.damage}`;
+}
+
 function buildStatBar(label: string, value: number): string {
   const pips = Array.from({ length: 10 }, (_, idx) =>
     `<span class="stat-pip ${idx < value ? 'is-filled' : ''}"></span>`
@@ -136,7 +145,7 @@ export function renderCharacterSelect(
           <div class="special-box">
             <div class="special-box-top">
               <span class="special-chip" style="background:${p1.specialMove.projectileColor};color:#0d1424">${SPECIAL_MOVE_ARCHETYPES[p1.specialMove.type].label}</span>
-              <span class="special-dmg">${p1.specialMove.type === 'BANANA_BUFF' ? '5s BUFF' : `DMG ${p1.specialMove.damage}`}</span>
+              <span class="special-dmg">${formatSpecialBadge(p1)}</span>
             </div>
             <div class="special-title">${p1.specialMove.name}</div>
             <p class="special-desc">${p1.specialMove.description}</p>
@@ -224,7 +233,7 @@ export function renderCharacterSelect(
           <div class="special-box">
             <div class="special-box-top">
               <span class="special-chip" style="background:${p2.specialMove.projectileColor};color:#0d1424">${SPECIAL_MOVE_ARCHETYPES[p2.specialMove.type].label}</span>
-              <span class="special-dmg">${p2.specialMove.type === 'BANANA_BUFF' ? '5s BUFF' : `DMG ${p2.specialMove.damage}`}</span>
+              <span class="special-dmg">${formatSpecialBadge(p2)}</span>
             </div>
             <div class="special-title">${p2.specialMove.name}</div>
             <p class="special-desc">${p2.specialMove.description}</p>

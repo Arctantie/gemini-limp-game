@@ -1,4 +1,4 @@
-import { SPECIAL_METER_COST } from './constants';
+import { GROUND_Y, SPECIAL_METER_COST, STAGE_LEFT, STAGE_RIGHT } from './constants';
 import type { Fighter } from './fighter';
 import type {
   Afterimage,
@@ -74,6 +74,10 @@ function createThemedSuperBurst(fighter: Fighter, ctx: SpecialMoveContext): void
     medicine: '#a8ff78',
     card21: '#ff6b9d',
     gemini: '#c084fc',
+    epilepsy: '#38bdf8',
+    gorilla: '#facc15',
+    guitar: '#fde047',
+    bilbo: '#fb923c',
   };
   ctx.triggerSuperFlash({
     x: cx,
@@ -137,6 +141,16 @@ function createThemedSuperBurst(fighter: Fighter, ctx: SpecialMoveContext): void
       });
     }
     ctx.spawnParticles(codeBurst);
+  } else if (sp.type === 'EPILEPSY_FREEZE') {
+    ctx.spawnParticles(createBurstParticles(cx, cy, '#e879f9', 22, 1.8, 5.6, 0.02, 'spark', '#38bdf8'));
+    ctx.spawnParticles(createBurstParticles(cx, cy, '#fde047', 12, 1.4, 4.2, 0.02, 'star', '#ffffff'));
+  } else if (sp.type === 'GORILLA_MODE') {
+    ctx.spawnParticles(createBurstParticles(cx, cy, '#22c55e', 28, 2.0, 6.2, 0.06, 'spark', '#facc15'));
+    ctx.spawnParticles(createBurstParticles(cx, cy, '#4ade80', 14, 1.6, 4.6, -0.04, 'star', '#ffffff'));
+  } else if (sp.type === 'GUITAR_NOTES') {
+    ctx.spawnParticles(createBurstParticles(cx, cy, '#fb923c', 18, 1.5, 4.8, -0.02, 'note', '#fde047'));
+  } else if (sp.type === 'BILBO_CHARGE') {
+    ctx.spawnParticles(createBurstParticles(cx, cy, '#fbbf24', 20, 1.6, 5.0, 0.08, 'star', '#ffffff'));
   } else {
     ctx.spawnParticles(createBurstParticles(cx, cy, sp.projectileColor, 20, 1.8, 5.2, 0.04, 'spark'));
   }
@@ -172,16 +186,20 @@ export function activateSpecialMove(
 
   switch (sp.type) {
     case 'BANANA_BUFF':
+    case 'GORILLA_MODE':
       fighter.vx = 0;
-      fighter.invulnerableFrames = 24;
+      fighter.invulnerableFrames = 26;
       break;
     case 'PHONE_VIDEO':
+    case 'GUITAR_NOTES':
+    case 'BILBO_CHARGE':
       fighter.vx = 0;
       fighter.invulnerableFrames = 12;
       break;
     case 'MEDICINE_DOT':
     case 'CARD_21_SILENCE':
     case 'VIBECODE_GLITCH':
+    case 'EPILEPSY_FREEZE':
       fighter.vx = -fighter.facing * 0.5;
       break;
     case 'PROJECTILE':
@@ -525,6 +543,229 @@ export function updateSpecialMove(fighter: Fighter, ctx: SpecialMoveContext): bo
         ctx.spawnParticles(createBurstParticles(fighter.x + fighter.facing * 22, fighter.y - 34, '#38bdf8', 22, 1.8, 5.6, 0.02, 'star', '#c084fc'));
       }
       return f >= 36;
+    }
+
+    case 'EPILEPSY_FREEZE': {
+      // Shahar Mizrahi fires a chaotic neon-static freeze pulse that immobilizes the enemy for 4.0s!
+      if (f === 6 || f === 10) {
+        ctx.spawnRing({
+          x: fighter.x + fighter.facing * 16,
+          y: fighter.y - 34,
+          radius: 4,
+          maxRadius: 42,
+          color: f === 6 ? '#e879f9' : '#38bdf8',
+          lineWidth: 2.5,
+          life: 12,
+          maxLife: 12,
+        });
+      }
+      if (f === 13 && !fighter.specialActionTriggered) {
+        fighter.specialActionTriggered = true;
+        ctx.spawnProjectile({
+          id: ctx.nextProjectileId(),
+          ownerIndex: fighter.playerIndex,
+          x: fighter.x + fighter.facing * 22,
+          y: fighter.y - 34,
+          vx: fighter.facing * 6.8,
+          vy: 0,
+          width: 30,
+          height: 34,
+          damage: sp.damage,
+          knockbackX: 1.5,
+          knockbackY: 0,
+          color: sp.projectileColor,
+          effectStyle: 'epilepsy',
+          lifeFrames: 82,
+          maxLifeFrames: 82,
+          facing: fighter.facing,
+          isSpecial: true,
+          statusEffect: {
+            kind: 'FREEZE',
+            durationFrames: 240, // 4.0 seconds completely frozen!
+          },
+        });
+        ctx.playSound('projectile');
+        ctx.triggerScreenShake(7);
+        ctx.spawnRing({
+          x: fighter.x + fighter.facing * 22,
+          y: fighter.y - 34,
+          radius: 6,
+          maxRadius: 66,
+          color: '#e879f9',
+          lineWidth: 3.5,
+          life: 18,
+          maxLife: 18,
+        });
+        ctx.spawnParticles(createBurstParticles(fighter.x + fighter.facing * 22, fighter.y - 34, '#e879f9', 22, 1.8, 5.6, 0.02, 'spark', '#38bdf8'));
+      }
+      return f >= 32;
+    }
+
+    case 'GORILLA_MODE': {
+      // Shaked pounds his chest and hulk-transforms into Gorilla Mode for 5.5s (1.5x dmg + shield-piercing)!
+      if (f === 8 || f === 14) {
+        ctx.playSound('slam');
+        ctx.triggerScreenShake(6);
+        ctx.spawnRing({
+          x: fighter.x,
+          y: fighter.y - 32,
+          radius: 6,
+          maxRadius: 56,
+          color: '#22c55e',
+          lineWidth: 3,
+          life: 14,
+          maxLife: 14,
+        });
+        ctx.spawnParticles(createBurstParticles(fighter.x, fighter.y - 32, '#22c55e', 14, 1.8, 5.2, 0.08, 'spark', '#facc15'));
+      }
+      if (f === 20 && !fighter.specialActionTriggered) {
+        fighter.specialActionTriggered = true;
+        fighter.gorillaModeFrames = 330; // 5.5 seconds of Gorilla Mode!
+        ctx.playSound('uppercut');
+        ctx.triggerScreenShake(11);
+        ctx.spawnRing({
+          x: fighter.x,
+          y: fighter.y - 28,
+          radius: 10,
+          maxRadius: 108,
+          color: '#22c55e',
+          lineWidth: 4.5,
+          life: 24,
+          maxLife: 24,
+        });
+        ctx.spawnRing({
+          x: fighter.x,
+          y: fighter.y - 28,
+          radius: 6,
+          maxRadius: 74,
+          color: '#facc15',
+          lineWidth: 3,
+          life: 18,
+          maxLife: 18,
+        });
+        ctx.spawnParticles(createBurstParticles(fighter.x, fighter.y - 30, '#22c55e', 34, 2.2, 7.0, 0.06, 'spark', '#facc15'));
+        ctx.spawnFloatingText({
+          x: fighter.x,
+          y: fighter.y - 72,
+          vy: -0.75,
+          text: 'GORILLA MODE!',
+          color: '#4ade80',
+          life: 48,
+          maxLife: 48,
+        });
+      }
+      return f >= 34;
+    }
+
+    case 'GUITAR_NOTES': {
+      // Eilam pulls out his guitar and strums 3 wide soundwave note projectiles (medium dmg each)!
+      const strumFrames = [9, 17, 25];
+      const noteHeights = [30, 38, 26];
+      const noteColors = ['#fb923c', '#facc15', '#38bdf8'];
+      const idx = strumFrames.indexOf(f);
+      if (idx !== -1) {
+        ctx.spawnProjectile({
+          id: ctx.nextProjectileId(),
+          ownerIndex: fighter.playerIndex,
+          x: fighter.x + fighter.facing * 24,
+          y: fighter.y - noteHeights[idx],
+          vx: fighter.facing * 5.7,
+          vy: 0,
+          width: 34,
+          height: 30,
+          damage: sp.damage,
+          knockbackX: 4.2,
+          knockbackY: -2.0,
+          color: noteColors[idx],
+          effectStyle: 'guitar',
+          lifeFrames: 84,
+          maxLifeFrames: 84,
+          facing: fighter.facing,
+          isSpecial: true,
+        });
+        ctx.playSound(idx === 2 ? 'uppercut' : 'projectile');
+        ctx.triggerScreenShake(4.5);
+        ctx.spawnRing({
+          x: fighter.x + fighter.facing * 22,
+          y: fighter.y - noteHeights[idx],
+          radius: 4,
+          maxRadius: 42,
+          color: noteColors[idx],
+          lineWidth: 2.5,
+          life: 14,
+          maxLife: 14,
+        });
+        ctx.spawnParticles(
+          createBurstParticles(
+            fighter.x + fighter.facing * 22,
+            fighter.y - noteHeights[idx],
+            noteColors[idx],
+            12,
+            1.4,
+            4.2,
+            -0.02,
+            'note',
+            '#ffffff'
+          )
+        );
+      }
+      return f >= 36;
+    }
+
+    case 'BILBO_CHARGE': {
+      // Mantsour whistles and summons his chonky fat dog BILBO to stampede across the floor (jump to dodge!)
+      if (f === 7) {
+        ctx.spawnFloatingText({
+          x: fighter.x,
+          y: fighter.y - 66,
+          vy: -0.7,
+          text: 'COME BILBO!!',
+          color: '#fbbf24',
+          life: 36,
+          maxLife: 36,
+        });
+        ctx.spawnRing({
+          x: fighter.x + fighter.facing * 8,
+          y: fighter.y - 44,
+          radius: 3,
+          maxRadius: 34,
+          color: '#22d3ee',
+          lineWidth: 2,
+          life: 14,
+          maxLife: 14,
+        });
+      }
+      if (f === 13 && !fighter.specialActionTriggered) {
+        fighter.specialActionTriggered = true;
+        // Bilbo enters from behind Mantsour at floor height so opponents can jump cleanly over him!
+        const spawnX =
+          fighter.facing === 1
+            ? Math.max(STAGE_LEFT - 12, fighter.x - 44)
+            : Math.min(STAGE_RIGHT + 12, fighter.x + 44);
+        ctx.spawnProjectile({
+          id: ctx.nextProjectileId(),
+          ownerIndex: fighter.playerIndex,
+          x: spawnX,
+          y: GROUND_Y - 15,
+          vx: fighter.facing * 5.2,
+          vy: 0,
+          width: 44,
+          height: 28,
+          damage: sp.damage,
+          knockbackX: 7.5,
+          knockbackY: -5.4,
+          color: sp.projectileColor,
+          effectStyle: 'bilbo',
+          lifeFrames: 115,
+          maxLifeFrames: 115,
+          facing: fighter.facing,
+          isSpecial: true,
+        });
+        ctx.playSound('slam');
+        ctx.triggerScreenShake(8);
+        ctx.spawnParticles(createBurstParticles(spawnX, GROUND_Y - 10, '#e2e8f0', 18, 1.5, 4.6, 0.14, 'dust', '#fbbf24'));
+      }
+      return f >= 28;
     }
 
     case 'PROJECTILE': {

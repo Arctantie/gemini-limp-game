@@ -7,7 +7,11 @@ export type SpecialMoveType =
   | 'PHONE_VIDEO'
   | 'MEDICINE_DOT'
   | 'CARD_21_SILENCE'
-  | 'VIBECODE_GLITCH';
+  | 'VIBECODE_GLITCH'
+  | 'EPILEPSY_FREEZE'
+  | 'GORILLA_MODE'
+  | 'GUITAR_NOTES'
+  | 'BILBO_CHARGE';
 
 export type EffectStyle =
   | 'fire'
@@ -18,7 +22,11 @@ export type EffectStyle =
   | 'phone'
   | 'medicine'
   | 'card21'
-  | 'gemini';
+  | 'gemini'
+  | 'epilepsy'
+  | 'gorilla'
+  | 'guitar'
+  | 'bilbo';
 
 export interface FighterPalette {
   /** Primary torso / shirt hex color */
@@ -197,7 +205,7 @@ export interface LoadedFighterSprites {
   portraitLoaded: boolean;
 }
 
-export type StatusEffectKind = 'POISON' | 'SILENCE' | 'GLITCH';
+export type StatusEffectKind = 'POISON' | 'SILENCE' | 'GLITCH' | 'FREEZE';
 
 export type DropKind = 'HEAL' | 'FULL_METER' | 'SPEED_BOOST' | 'TRAP';
 
@@ -237,7 +245,7 @@ export interface Projectile {
   };
 }
 
-export type ParticleShape = 'square' | 'spark' | 'star' | 'plus' | 'pill' | 'card' | 'code' | 'dust';
+export type ParticleShape = 'square' | 'spark' | 'star' | 'plus' | 'pill' | 'card' | 'code' | 'dust' | 'note';
 
 export interface Particle {
   x: number;

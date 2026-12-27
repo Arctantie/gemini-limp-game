@@ -28,6 +28,10 @@ const ARCHETYPE_EFFECT_STYLE: Record<SpecialMoveType, EffectStyle> = {
   MEDICINE_DOT: 'medicine',
   CARD_21_SILENCE: 'card21',
   VIBECODE_GLITCH: 'gemini',
+  EPILEPSY_FREEZE: 'epilepsy',
+  GORILLA_MODE: 'gorilla',
+  GUITAR_NOTES: 'guitar',
+  BILBO_CHARGE: 'bilbo',
 };
 
 /**
