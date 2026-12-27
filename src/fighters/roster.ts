@@ -184,11 +184,11 @@ export const ROSTER: FighterConfig[] = [
     tagline: 'The Creator',
     photoUrl: './characters/eitan.png',
     palette: {
-      shirt: '#1c2f52', // Deep Gemini tech navy
-      outfit: '#242938',
+      shirt: '#454b56', // Charcoal slate tee from photo
+      outfit: '#232836',
       accent: '#38bdf8', // Electric Gemini sky-cyan
-      skin: '#ecc0a4',
-      hair: '#2b1f18',
+      skin: '#f0cdb8',
+      hair: '#3a291f',
     },
     stats: {
       speed: 7,
