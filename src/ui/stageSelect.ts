@@ -29,6 +29,7 @@ export interface StageSelectCallbacks {
   onConfirmStage: () => void;
   onBack: () => void;
   onToggleMute: () => void;
+  onOpenControls: () => void;
   onDisconnectOnline?: () => void;
 }
 
@@ -119,6 +120,9 @@ export function renderStageSelect(
                 ? '1P VS CPU'
                 : 'LOCAL 2P'
           }</span>
+          <button type="button" id="stage-controls-btn" class="arcade-btn arcade-btn-ghost" aria-label="View Controls">
+            🎮 CONTROLS
+          </button>
           <button type="button" id="stage-mute-btn" class="arcade-btn arcade-btn-ghost">
             ${state.muted ? 'SFX: OFF' : 'SFX: ON'}
           </button>
@@ -211,6 +215,7 @@ export function renderStageSelect(
     }
   });
 
+  container.querySelector('#stage-controls-btn')?.addEventListener('click', cb.onOpenControls);
   container.querySelector('#stage-mute-btn')?.addEventListener('click', cb.onToggleMute);
   container.querySelector('#stage-disconnect-btn')?.addEventListener('click', () => cb.onDisconnectOnline?.());
 

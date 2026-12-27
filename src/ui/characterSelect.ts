@@ -35,6 +35,7 @@ export interface CharacterSelectCallbacks {
   onChangeMode: (mode: MatchMode) => void;
   onToggleHouseRule: (rule: keyof HouseRules) => void;
   onToggleMute: () => void;
+  onOpenControls: () => void;
   onChangeTouchMoveMode: (mode: TouchMoveMode) => void;
   onOpenQuickAdd: () => void;
   onDeleteCustom: (fighterId: string) => void;
@@ -178,6 +179,10 @@ export function renderCharacterSelect(
             <button type="button" id="move-mode-joystick-btn" class="mode-btn ${state.touchMoveMode === 'joystick' ? 'is-active' : ''}">JOYSTICK</button>
             <button type="button" id="move-mode-dpad-btn" class="mode-btn ${state.touchMoveMode === 'dpad' ? 'is-active' : ''}">D-PAD</button>
           </div>
+
+          <button type="button" id="open-controls-btn" class="arcade-btn arcade-btn-ghost" aria-label="View Controls">
+            🎮 CONTROLS
+          </button>
 
           <button type="button" id="select-mute-btn" class="arcade-btn arcade-btn-ghost" aria-label="Toggle Sound">
             ${state.muted ? 'SFX: OFF' : 'SFX: ON'}
@@ -406,6 +411,7 @@ export function renderCharacterSelect(
   container.querySelector('#move-mode-joystick-btn')?.addEventListener('click', () => cb.onChangeTouchMoveMode('joystick'));
   container.querySelector('#move-mode-dpad-btn')?.addEventListener('click', () => cb.onChangeTouchMoveMode('dpad'));
   container.querySelector('#open-quick-add-btn')?.addEventListener('click', cb.onOpenQuickAdd);
+  container.querySelector('#open-controls-btn')?.addEventListener('click', cb.onOpenControls);
   container.querySelector('#select-mute-btn')?.addEventListener('click', cb.onToggleMute);
   container.querySelector('#randomize-btn')?.addEventListener('click', cb.onRandomize);
   container.querySelector('#next-stage-btn')?.addEventListener('click', cb.onProceedToStageSelect);

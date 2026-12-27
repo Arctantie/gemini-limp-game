@@ -80,6 +80,16 @@ export function emptyGamepadCombat(): GamepadCombatSnapshot {
   };
 }
 
+export interface GamepadDebugInfo {
+  index: number;
+  id: string;
+  mapping: string;
+  layout: 'standard' | 'dualsense-raw';
+  pressedButtons: number[];
+  axes: number[];
+  mapped: PadPrevState;
+}
+
 const STICK_DEADZONE = 0.28;
 const TRIGGER_THRESHOLD = 0.45;
 const DOUBLE_TAP_WINDOW_MS = 280;
@@ -92,14 +102,49 @@ function readButton(pad: Gamepad, idx: number): boolean {
 }
 
 /**
+ * Returns true when a Sony DualSense / DualShock controller is exposed
+ * with raw DirectInput/HID mapping (common on Windows 10 Chrome over Bluetooth).
+ */
+function isSonyRawPad(pad: Gamepad): boolean {
+  if (pad.mapping === 'standard') return false;
+  return /dualsense|dualshock|wireless controller|054c|0ce6|0df2|09cc|05c4/i.test(pad.id);
+}
+
+/**
+ * Decodes Windows DirectInput/HID hat-switch value on axes[9] into D-Pad directions.
+ * Neutral is typically > 1.1 (e.g., 1.2857 or 3.2857).
+ */
+function decodeHatSwitch(hat: number | undefined): {
+  up: boolean;
+  right: boolean;
+  down: boolean;
+  left: boolean;
+} {
+  if (hat === undefined || Number.isNaN(hat) || hat > 1.1 || hat < -1.1) {
+    return { up: false, right: false, down: false, left: false };
+  }
+  const near = (target: number) => Math.abs(hat - target) <= 0.16;
+  return {
+    up: near(-1.0) || near(-0.714) || near(1.0),
+    right: near(-0.714) || near(-0.429) || near(-0.143),
+    down: near(-0.143) || near(0.143) || near(0.429),
+    left: near(0.429) || near(0.714) || near(1.0),
+  };
+}
+
+/**
  * Native browser Gamepad API manager with zero external dependencies.
- * Follows the W3C "standard" controller mapping:
- *   Move: L-Stick (0.28 deadzone) or D-Pad (12..15)
- *   Jump: Up or A/Cross (0)
- *   Light: X/Square (2)    | Heavy: Y/Triangle (3)
- *   Special: B/Circle (1)  | Block/Parry: LB (4) / LT (6)
- *   Grab/Throw: RB (5)     | Dash: RT (7) or double-tap L/R
- *   Pause/Skip: Start (9)
+ * Supports:
+ *   1) W3C "standard" controllers (Xbox, PlayStation USB, Switch Pro, Steam Input)
+ *   2) Raw HID Sony DualSense / DualShock on Windows 10 Chrome (Bluetooth / DirectInput),
+ *      where Square/Cross/Circle/Triangle shift indices and D-Pad reports on hat-switch axes[9].
+ *
+ * Normalized combat controls (DualSense labels):
+ *   Move: L-Stick (0.28 deadzone) or D-Pad
+ *   Jump: Up or Cross (×)    | Light: Square (□)
+ *   Heavy: Triangle (△)      | Special: Circle (○)
+ *   Block/Parry: L1 / L2     | Grab/Throw: R1
+ *   Dash: R2 or 2× L/R       | Pause/Skip: Options
  */
 export class GamepadManager {
   private prevStates: [PadPrevState, PadPrevState] = [emptyPrev(), emptyPrev()];
@@ -108,13 +153,14 @@ export class GamepadManager {
   private lastMenuRepeatMs = 0;
   private menuPrev: PadPrevState = emptyPrev();
   private connectedSlots: [boolean, boolean] = [false, false];
+  private rawTriggerAxesActive = new Map<number, { l2: boolean; r2: boolean }>();
   private onConnectionChange?: (message: string, slots: [boolean, boolean]) => void;
 
   constructor(onConnectionChange?: (message: string, slots: [boolean, boolean]) => void) {
     this.onConnectionChange = onConnectionChange;
     window.addEventListener('gamepadconnected', this.handleConnected);
     window.addEventListener('gamepaddisconnected', this.handleDisconnected);
-    this.syncConnectedSlots();
+    this.syncConnectedSlots(false);
   }
 
   public setConnectionListener(
@@ -124,13 +170,35 @@ export class GamepadManager {
   }
 
   public getConnectedSlots(): [boolean, boolean] {
-    this.syncConnectedSlots();
+    this.syncConnectedSlots(true);
     return [this.connectedSlots[0], this.connectedSlots[1]];
   }
 
   public hasAnyConnected(): boolean {
     const [p1, p2] = this.getConnectedSlots();
     return p1 || p2;
+  }
+
+  public getDebugInfo(): GamepadDebugInfo[] {
+    const [p1, p2] = this.getActivePads();
+    const out: GamepadDebugInfo[] = [];
+    for (const pad of [p1, p2]) {
+      if (!pad) continue;
+      const pressedButtons: number[] = [];
+      for (let i = 0; i < pad.buttons.length; i++) {
+        if (readButton(pad, i)) pressedButtons.push(i);
+      }
+      out.push({
+        index: pad.index,
+        id: pad.id || 'Unknown Gamepad',
+        mapping: pad.mapping || '(raw/empty)',
+        layout: isSonyRawPad(pad) ? 'dualsense-raw' : 'standard',
+        pressedButtons,
+        axes: Array.from(pad.axes, (v) => Math.round(v * 100) / 100),
+        mapped: this.readPadState(pad),
+      });
+    }
+    return out;
   }
 
   private getActivePads(): [Gamepad | null, Gamepad | null] {
@@ -148,28 +216,96 @@ export class GamepadManager {
     return [list[0] ?? null, list[1] ?? null];
   }
 
-  private syncConnectedSlots(): void {
+  private syncConnectedSlots(emit = true): void {
     const [p1, p2] = this.getActivePads();
-    this.connectedSlots = [Boolean(p1), Boolean(p2)];
+    const next: [boolean, boolean] = [Boolean(p1), Boolean(p2)];
+    if (emit && this.onConnectionChange) {
+      if (next[0] !== this.connectedSlots[0]) {
+        this.connectedSlots[0] = next[0];
+        this.onConnectionChange(
+          next[0] ? 'P1 Controller Connected' : 'P1 Controller Disconnected',
+          [next[0], next[1]]
+        );
+      }
+      if (next[1] !== this.connectedSlots[1]) {
+        this.connectedSlots[1] = next[1];
+        this.onConnectionChange(
+          next[1] ? 'P2 Controller Connected' : 'P2 Controller Disconnected',
+          [next[0], next[1]]
+        );
+      }
+    }
+    this.connectedSlots = next;
   }
 
   private handleConnected = (e: GamepadEvent): void => {
-    this.syncConnectedSlots();
-    const slot = this.connectedSlots[1] && e.gamepad.index > 0 ? 'P2' : 'P1';
-    this.onConnectionChange?.(`${slot} Controller Connected`, [...this.connectedSlots] as [boolean, boolean]);
+    const prev0 = this.connectedSlots[0];
+    const prev1 = this.connectedSlots[1];
+    this.syncConnectedSlots(false);
+    const isSlot2 = this.connectedSlots[1] && e.gamepad.index > 0 && prev0;
+    const slot = isSlot2 ? 'P2' : 'P1';
+    if ((slot === 'P1' && !prev0) || (slot === 'P2' && !prev1)) {
+      this.onConnectionChange?.(
+        `${slot} Controller Connected`,
+        [...this.connectedSlots] as [boolean, boolean]
+      );
+    }
   };
 
   private handleDisconnected = (e: GamepadEvent): void => {
-    const wasSlot2 = e.gamepad.index > 0 && this.connectedSlots[1];
-    this.syncConnectedSlots();
+    const prev0 = this.connectedSlots[0];
+    const prev1 = this.connectedSlots[1];
+    const wasSlot2 = e.gamepad.index > 0 && prev1;
+    this.rawTriggerAxesActive.delete(e.gamepad.index);
+    this.syncConnectedSlots(false);
     const slot = wasSlot2 ? 'P2' : 'P1';
     this.prevStates[wasSlot2 ? 1 : 0] = emptyPrev();
-    this.onConnectionChange?.(`${slot} Controller Disconnected`, [...this.connectedSlots] as [boolean, boolean]);
+    if ((slot === 'P1' && prev0) || (slot === 'P2' && prev1)) {
+      this.onConnectionChange?.(
+        `${slot} Controller Disconnected`,
+        [...this.connectedSlots] as [boolean, boolean]
+      );
+    }
   };
 
   private readPadState(pad: Gamepad): PadPrevState {
     const axX = pad.axes[0] ?? 0;
     const axY = pad.axes[1] ?? 0;
+
+    if (isSonyRawPad(pad)) {
+      const hat = decodeHatSwitch(pad.axes[9]);
+      // On Windows DualSense raw HID, analog triggers can report on axes[3]/axes[4]
+      // resting at -1. Only treat an axis as a trigger once we've seen it < -0.5
+      // so a right stick resting near 0 never causes false Block/Dash presses.
+      let trig = this.rawTriggerAxesActive.get(pad.index);
+      if (!trig) {
+        trig = { l2: false, r2: false };
+        this.rawTriggerAxesActive.set(pad.index, trig);
+      }
+      if ((pad.axes[3] ?? 0) < -0.5) trig.l2 = true;
+      if ((pad.axes[4] ?? 0) < -0.5) trig.r2 = true;
+
+      const l2AxisPressed = trig.l2 && (pad.axes[3] ?? -1) > 0.15;
+      const r2AxisPressed = trig.r2 && (pad.axes[4] ?? -1) > 0.15;
+
+      return {
+        left: axX <= -STICK_DEADZONE || hat.left || readButton(pad, 14),
+        right: axX >= STICK_DEADZONE || hat.right || readButton(pad, 15),
+        up: axY <= -STICK_DEADZONE || hat.up || readButton(pad, 12),
+        down: axY >= STICK_DEADZONE || hat.down || readButton(pad, 13),
+        // DualSense raw HID face buttons: 0=Square, 1=Cross, 2=Circle, 3=Triangle
+        a: readButton(pad, 1), // Cross
+        b: readButton(pad, 2), // Circle
+        x: readButton(pad, 0), // Square
+        y: readButton(pad, 3), // Triangle
+        lb: readButton(pad, 4), // L1
+        rb: readButton(pad, 5), // R1
+        lt: readButton(pad, 6) || l2AxisPressed, // L2
+        rt: readButton(pad, 7) || r2AxisPressed, // R2
+        start: readButton(pad, 9), // Options
+      };
+    }
+
     return {
       left: axX <= -STICK_DEADZONE || readButton(pad, 14),
       right: axX >= STICK_DEADZONE || readButton(pad, 15),
@@ -189,6 +325,7 @@ export class GamepadManager {
 
   /** Polls both gamepad slots (0 -> P1, 1 -> P2) once per 60 FPS simulation tick. */
   public pollCombat(): [GamepadCombatSnapshot, GamepadCombatSnapshot] {
+    this.syncConnectedSlots(true);
     const [p1Pad, p2Pad] = this.getActivePads();
     return [this.pollSingleCombat(0, p1Pad), this.pollSingleCombat(1, p2Pad)];
   }

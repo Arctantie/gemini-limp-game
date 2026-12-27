@@ -19,6 +19,7 @@ export interface CpuDifficultySelectCallbacks {
   onSelectDifficulty: (difficulty: CpuDifficulty) => void;
   onBack: () => void;
   onToggleMute: () => void;
+  onOpenControls: () => void;
 }
 
 const TIERS: readonly CpuDifficulty[] = ['easy', 'medium', 'hard'];
@@ -82,6 +83,9 @@ export function renderCpuDifficultySelect(
 
         <div class="header-controls">
           <span class="match-stage-pill">${stage.name}</span>
+          <button type="button" id="cpu-diff-controls-btn" class="arcade-btn arcade-btn-ghost" aria-label="View Controls">
+            🎮 CONTROLS
+          </button>
           <button type="button" id="cpu-diff-mute-btn" class="arcade-btn arcade-btn-ghost">
             ${state.muted ? 'SFX: OFF' : 'SFX: ON'}
           </button>
@@ -150,6 +154,7 @@ export function renderCpuDifficultySelect(
 
   container.querySelector('#cpu-diff-back-btn')?.addEventListener('click', cb.onBack);
   container.querySelector('#cpu-diff-back-footer-btn')?.addEventListener('click', cb.onBack);
+  container.querySelector('#cpu-diff-controls-btn')?.addEventListener('click', cb.onOpenControls);
   container.querySelector('#cpu-diff-mute-btn')?.addEventListener('click', cb.onToggleMute);
 
   container.querySelectorAll<HTMLButtonElement>('button[data-cpu-diff]').forEach((btn) => {

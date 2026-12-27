@@ -34,6 +34,7 @@ import {
 } from '../rendering/spriteLoader';
 import { getStageConfig, STAGES } from '../stages/stages';
 import { renderCharacterSelect } from './characterSelect';
+import { openControlsModal } from './controlsModal';
 import { renderCpuDifficultySelect } from './cpuDifficultySelect';
 import { renderOnlineLobby } from './onlineLobby';
 import { openQuickAddModal } from './quickAddModal';
@@ -129,6 +130,7 @@ export class AvivShowdownApp {
   private gamepadToastEl: HTMLDivElement | null = null;
   private gamepadToastTimer: number | null = null;
   private pauseToggleFn: ((open: boolean) => void) | null = null;
+  private controlsModalClose: (() => void) | null = null;
 
   constructor(root: HTMLElement) {
     this.root = root;
@@ -253,10 +255,32 @@ export class AvivShowdownApp {
     }
   }
 
+  private openControlsPage(): void {
+    this.sound.unlock();
+    this.sound.playMenuBlip();
+    if (this.controlsModalClose) return;
+    const modal = openControlsModal({
+      gamepads: this.input.gamepads,
+      onClose: () => {
+        this.controlsModalClose = null;
+        this.input.gamepads.syncMenuPrev();
+        this.sound.playMenuBlip();
+      },
+    });
+    this.controlsModalClose = modal.close;
+    document.body.appendChild(modal.element);
+  }
+
   private startGamepadMenuPoller(): void {
     if (this.gamepadRafId !== null) return;
     const tick = () => {
       this.gamepadRafId = window.requestAnimationFrame(tick);
+      if (this.controlsModalClose) {
+        // Keep the live tester free to read every button (including Circle/B & Options)
+        // without accidentally triggering menu navigation behind the modal.
+        this.input.gamepads.syncMenuPrev();
+        return;
+      }
       const inActiveCombat =
         this.screen === 'MATCH' && !this.isPaused && this.match?.phase !== 'MATCH_OVER';
       if (inActiveCombat) {
@@ -755,6 +779,7 @@ export class AvivShowdownApp {
           this.sound.toggleMute();
           this.renderSelectScreen();
         },
+        onOpenControls: () => this.openControlsPage(),
         onChangeTouchMoveMode: (mode) => {
           this.sound.unlock();
           this.sound.playMenuBlip();
@@ -912,6 +937,7 @@ export class AvivShowdownApp {
           this.sound.toggleMute();
           this.renderStageSelectScreen();
         },
+        onOpenControls: () => this.openControlsPage(),
         onDisconnectOnline: () => {
           this.sound.playMenuBlip();
           this.disconnectOnlineAndReturnToMenu();
@@ -966,6 +992,7 @@ export class AvivShowdownApp {
           this.sound.toggleMute();
           this.renderCpuDifficultyScreen();
         },
+        onOpenControls: () => this.openControlsPage(),
       }
     );
   }
@@ -1067,6 +1094,7 @@ export class AvivShowdownApp {
 
                 <div class="pause-actions">
                   <button type="button" id="pause-resume-btn" class="arcade-btn arcade-btn-primary">RESUME</button>
+                  <button type="button" id="pause-controls-btn" class="arcade-btn arcade-btn-secondary">🎮 CONTROLS</button>
                   ${
                     isOnline
                       ? `<button type="button" id="pause-disconnect-btn" class="arcade-btn arcade-btn-ghost">DISCONNECT</button>`
@@ -1261,6 +1289,9 @@ export class AvivShowdownApp {
     this.root.querySelector('#pause-resume-btn')?.addEventListener('click', () => {
       this.sound.playMenuBlip();
       setPauseOpen(false);
+    });
+    this.root.querySelector('#pause-controls-btn')?.addEventListener('click', () => {
+      this.openControlsPage();
     });
     this.root.querySelector('#pause-move-joystick-btn')?.addEventListener('click', () => {
       this.sound.playMenuBlip();
