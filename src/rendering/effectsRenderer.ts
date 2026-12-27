@@ -535,6 +535,139 @@ export function renderProjectiles(
       continue;
     }
 
+    if (p.effectStyle === 'bullet') {
+      // YONI'S M16 HIGH-VELOCITY TRACER BULLET!
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.scale(p.facing, 1);
+      // Glowing tracer streak behind bullet
+      ctx.fillStyle = 'rgba(251, 191, 36, 0.55)';
+      ctx.fillRect(-16, -1.5, 14, 3);
+      ctx.fillStyle = '#0e111b';
+      ctx.fillRect(-5, -3, 12, 6);
+      ctx.fillStyle = '#f59e0b';
+      ctx.fillRect(-4, -2, 7, 4);
+      ctx.fillStyle = '#fef08a';
+      ctx.fillRect(2, -2, 4, 4);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(4, -1, 2, 2);
+      ctx.restore();
+      continue;
+    }
+
+    if (p.effectStyle === 'bottle') {
+      // YAHEL'S 18+ HOMING GREEN GLASS BEER BOTTLE!
+      ctx.save();
+      const glow = ctx.createRadialGradient(px, py, 2, px, py, 22);
+      glow.addColorStop(0, 'rgba(16, 185, 129, 0.72)');
+      glow.addColorStop(1, 'rgba(16, 185, 129, 0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(px - 22, py - 22, 44, 44);
+
+      ctx.translate(px, py);
+      ctx.rotate(frameTick * 0.34 * p.facing);
+
+      // Bottle outline + green glass body + long neck + gold cap
+      ctx.fillStyle = '#0e111b';
+      ctx.fillRect(-6, -4, 12, 14);
+      ctx.fillRect(-3, -12, 6, 9);
+      ctx.fillStyle = '#059669';
+      ctx.fillRect(-5, -3, 10, 12);
+      ctx.fillRect(-2, -11, 4, 9);
+      // Glass highlight
+      ctx.fillStyle = '#6ee7b7';
+      ctx.fillRect(-4, -2, 2, 9);
+      // Gold cap & white/amber "18+" label
+      ctx.fillStyle = '#fbbf24';
+      ctx.fillRect(-2.5, -13, 5, 2.5);
+      ctx.fillStyle = '#fef3c7';
+      ctx.fillRect(-4.5, 0, 9, 6);
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(-3, 2, 6, 2);
+      ctx.restore();
+      continue;
+    }
+
+    if (p.effectStyle === 'protest_van') {
+      // ZIV GUY'S PROTEST SQUAD DRIVE-BY VAN!
+      ctx.save();
+      const bounce = Math.abs(Math.sin(frameTick * 0.5)) * 1.5;
+      ctx.translate(px, py - bounce);
+      ctx.scale(p.facing, 1);
+
+      // Exhaust puff
+      ctx.fillStyle = 'rgba(203, 213, 225, 0.55)';
+      ctx.fillRect(-38, 6, 10, 5);
+
+      // Roof megaphone & protest flag
+      ctx.fillStyle = '#0e111b';
+      ctx.fillRect(-6, -21, 14, 7);
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(-5, -20, 12, 5);
+      ctx.fillStyle = '#2563eb';
+      ctx.fillRect(-22, -24, 12, 8);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(-22, -21, 12, 2);
+
+      // Van chassis
+      ctx.fillStyle = '#0e111b';
+      ctx.fillRect(-28, -14, 56, 26);
+      ctx.fillStyle = '#1e3a8a';
+      ctx.fillRect(-27, -13, 54, 24);
+      // White stripe + protest banner text
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(-27, 0, 54, 7);
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(-27, 7, 54, 3);
+
+      // Windows with friends leaning out waving!
+      ctx.fillStyle = '#bae6fd';
+      ctx.fillRect(-22, -10, 14, 9);
+      ctx.fillRect(-4, -10, 14, 9);
+      ctx.fillRect(14, -10, 10, 9);
+      // Little silhouettes of protest friends inside windows
+      ctx.fillStyle = '#f1c29b';
+      ctx.fillRect(-17, -7, 5, 5);
+      ctx.fillRect(1, -7, 5, 5);
+      ctx.fillRect(17, -7, 5, 5);
+
+      // Spinning wheels
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(-20, 10, 10, 6);
+      ctx.fillRect(10, 10, 10, 6);
+      ctx.fillStyle = frameTick % 4 < 2 ? '#94a3b8' : '#e2e8f0';
+      ctx.fillRect(-17, 12, 4, 2);
+      ctx.fillRect(13, 12, 4, 2);
+      ctx.restore();
+      continue;
+    }
+
+    if (p.effectStyle === 'protest_sign') {
+      // SPINNING 8-BIT PROTEST SIGN PLACARD ON WOODEN STICK!
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(frameTick * 0.24 * p.facing);
+      // Wooden handle stick
+      ctx.fillStyle = '#78350f';
+      ctx.fillRect(-2, 4, 4, 10);
+      // Cardboard sign border & face
+      ctx.fillStyle = '#0e111b';
+      ctx.fillRect(-12, -11, 24, 16);
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(-11, -10, 22, 14);
+      ctx.fillStyle = p.color;
+      ctx.fillRect(-11, -10, 22, 3);
+      ctx.fillRect(-11, 1, 22, 3);
+      // Bold protest text on sign
+      ctx.font = 'bold 4.5px "Press Start 2P", monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#0f172a';
+      ctx.fillText((p.signLabel ?? 'NO!').slice(0, 4), 0, -2.5);
+      ctx.restore();
+      continue;
+    }
+
     // Classic glowing energy fireball comet
     ctx.save();
     const glow = ctx.createRadialGradient(px, py, 2, px, py, 20);
@@ -706,39 +839,61 @@ export function renderRainOverlay(
 }
 
 /**
- * Renders Wajchberg's Canadian Flashbang blinding pure-whiteout in screen space
- * (peaking bright white for ~1.5s then smoothly fading out over ~2.0s, zero strobing).
+ * Renders Wajchberg's Canadian Flashbang (3.5s) and Micha's Kipa Flashbang (2.0s)
+ * blinding pure-whiteout in screen space (smooth fade-out, zero strobing).
  */
 export function renderFlashbangOverlay(
   ctx: CanvasRenderingContext2D,
-  flashbangFrames: number
+  flashbangFrames: number,
+  source: 'canadian' | 'kipa' = 'canadian'
 ): void {
   if (flashbangFrames <= 0) return;
-  // Total duration = 210 frames (3.5s): solid blinding white for first 95 frames, smooth fade over last 115 frames
-  const alpha = flashbangFrames > 115 ? 0.97 : Math.max(0, (flashbangFrames / 115) * 0.97);
+  const fadeWindow = source === 'kipa' ? 55 : 115;
+  const alpha =
+    flashbangFrames > fadeWindow ? 0.97 : Math.max(0, (flashbangFrames / fadeWindow) * 0.97);
   ctx.save();
   ctx.fillStyle = `rgba(255, 255, 255, ${alpha.toFixed(3)})`;
   ctx.fillRect(0, HUD_HEIGHT, VIEW_WIDTH, VIEW_HEIGHT - HUD_HEIGHT);
 
-  // Subtle translucent Canadian Maple Leaf silhouette + playful label centered on viewport
   if (alpha > 0.25) {
     ctx.globalAlpha = Math.min(0.65, alpha * 0.55);
     const cx = VIEW_WIDTH / 2;
     const cy = 148;
-    ctx.fillStyle = '#dc2626';
-    // Stylized pixel Canadian maple leaf
-    ctx.fillRect(cx - 3, cy + 12, 6, 14);
-    ctx.fillRect(cx - 16, cy - 2, 32, 14);
-    ctx.fillRect(cx - 22, cy - 6, 12, 10);
-    ctx.fillRect(cx + 10, cy - 6, 12, 10);
-    ctx.fillRect(cx - 8, cy - 18, 16, 18);
-    ctx.fillRect(cx - 3, cy - 24, 6, 8);
 
-    ctx.font = 'bold 10px "Press Start 2P", monospace';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#991b1b';
-    ctx.fillText('CANADIAN FLASHBANG!', cx, cy + 40);
+    if (source === 'kipa') {
+      // Stylized Kipa shield emblem for Micha's flashbang!
+      ctx.fillStyle = '#0284c7';
+      ctx.beginPath();
+      ctx.arc(cx, cy + 4, 24, Math.PI, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(cx, cy + 4, 26, Math.PI, 0);
+      ctx.stroke();
+
+      ctx.font = 'bold 10px "Press Start 2P", monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#0369a1';
+      ctx.fillText('KIPA FLASHBANG!', cx, cy + 32);
+    } else {
+      ctx.fillStyle = '#dc2626';
+      // Stylized pixel Canadian maple leaf
+      ctx.fillRect(cx - 3, cy + 12, 6, 14);
+      ctx.fillRect(cx - 16, cy - 2, 32, 14);
+      ctx.fillRect(cx - 22, cy - 6, 12, 10);
+      ctx.fillRect(cx + 10, cy - 6, 12, 10);
+      ctx.fillRect(cx - 8, cy - 18, 16, 18);
+      ctx.fillRect(cx - 3, cy - 24, 6, 8);
+
+      ctx.font = 'bold 10px "Press Start 2P", monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#991b1b';
+      ctx.fillText('CANADIAN FLASHBANG!', cx, cy + 40);
+    }
   }
   ctx.restore();
 }

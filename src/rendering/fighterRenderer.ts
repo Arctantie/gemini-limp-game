@@ -212,6 +212,18 @@ export function renderFighter(
     ctx.restore();
   }
 
+  // === ASAF'S PERMANENT UNIVERSITY 1.4X DAMAGE BUFF AURA ===
+  if (fighter.universityBuff) {
+    ctx.save();
+    const uniGrad = ctx.createRadialGradient(0, -34, 4, 0, -34, 30);
+    uniGrad.addColorStop(0, 'rgba(253, 224, 71, 0.34)');
+    uniGrad.addColorStop(0.6, 'rgba(168, 85, 247, 0.22)');
+    uniGrad.addColorStop(1, 'rgba(168, 85, 247, 0)');
+    ctx.fillStyle = uniGrad;
+    ctx.fillRect(-32, -68, 64, 68);
+    ctx.restore();
+  }
+
   // === BEHIND-BODY SPECIAL HOLOGRAMS ===
   if (state === 'SPECIAL') {
     renderBehindSpecialAura(ctx, config.specialMove.type, config.specialMove.projectileColor, stateFrame, animTick);
@@ -240,17 +252,59 @@ export function renderFighter(
       ? renderFullBodyMode(ctx, fighter, sprites, isFlashing || fighter.hasWhiteGlow, hScale, accent)
       : renderHeadBodyMode(ctx, fighter, sprites, isFlashing || fighter.hasWhiteGlow, hScale, wScale);
 
+  // === OPPONENT DRINKING BEER MUG (DURING TOLED'S SPECIAL) ===
+  if (fighter.beerDrinkFrames > 0) {
+    const sip = Math.sin(animTick * 0.45) * 2.5;
+    drawPixelBeerMug(ctx, 13, -44 + sip);
+  }
+
   // === EXTRAVAGANT SPECIAL MOVE PROPS ===
   if (state === 'SPECIAL') {
-    renderSpecialProp(ctx, config.specialMove.type, stateFrame, animTick);
+    renderSpecialProp(ctx, fighter, stateFrame, animTick);
   }
 
   ctx.restore();
 
   const topOfHeadY = ry + topOfHeadLocalY;
 
-  // === HYPNOTIZED FLEE (EVYATAR'S STINKY RAIN) ===
-  if (fighter.isFleeing) {
+  // === TOLED BEER LURE / DRINK / DRILL & MATAN COASTER BADGES ===
+  if (fighter.beerLureFrames > 0) {
+    ctx.save();
+    ctx.font = 'bold 5.5px "Press Start 2P", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#0e111b';
+    ctx.fillText('BEER?!', rx + 1, topOfHeadY - 11);
+    ctx.fillStyle = '#fde047';
+    ctx.fillText('BEER?!', rx, topOfHeadY - 12);
+    ctx.restore();
+  } else if (fighter.beerDrinkFrames > 0) {
+    ctx.save();
+    ctx.font = 'bold 5.5px "Press Start 2P", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#0e111b';
+    ctx.fillText('CHUGGING!', rx + 1, topOfHeadY - 11);
+    ctx.fillStyle = '#fde047';
+    ctx.fillText('CHUGGING!', rx, topOfHeadY - 12);
+    ctx.restore();
+  } else if (fighter.beerDrillFrames > 0) {
+    ctx.save();
+    ctx.font = 'bold 5.5px "Press Start 2P", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#0e111b';
+    ctx.fillText('DRILLED!', rx + 1, topOfHeadY - 11);
+    ctx.fillStyle = '#fb923c';
+    ctx.fillText('DRILLED!', rx, topOfHeadY - 12);
+    ctx.restore();
+  } else if (fighter.isCoasterTrapped) {
+    ctx.save();
+    ctx.font = 'bold 5.5px "Press Start 2P", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#0e111b';
+    ctx.fillText('WOOAAH!', rx + 1, topOfHeadY - 11);
+    ctx.fillStyle = '#fbbf24';
+    ctx.fillText('WOOAAH!', rx, topOfHeadY - 12);
+    ctx.restore();
+  } else if (fighter.isFleeing) {
     ctx.save();
     ctx.strokeStyle = '#a3e635';
     ctx.lineWidth = 2;
@@ -1046,12 +1100,33 @@ function renderBehindSpecialAura(
   ctx.restore();
 }
 
+function drawPixelBeerMug(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+  ctx.save();
+  // Glass mug outline + golden beer + foamy white head + handle
+  ctx.fillStyle = '#0e111b';
+  ctx.fillRect(x - 1, y - 1, 12, 15);
+  ctx.fillRect(x + 10, y + 2, 4, 8);
+  ctx.fillStyle = '#f59e0b';
+  ctx.fillRect(x, y + 3, 10, 10);
+  ctx.fillStyle = '#fde047';
+  ctx.fillRect(x + 1, y + 4, 4, 8);
+  // Foamy white beer top
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(x - 1, y - 2, 12, 5);
+  ctx.fillRect(x + 1, y - 4, 7, 3);
+  // Handle cutout
+  ctx.fillStyle = '#1e293b';
+  ctx.fillRect(x + 11, y + 4, 2, 4);
+  ctx.restore();
+}
+
 function renderSpecialProp(
   ctx: CanvasRenderingContext2D,
-  type: string,
+  fighter: Fighter,
   stateFrame: number,
   animTick: number
 ): void {
+  const type = fighter.config.specialMove.type;
   if (type === 'BANANA_BUFF' && stateFrame < 22) {
     const bitesTaken = stateFrame < 9 ? 0 : stateFrame < 15 ? 1 : 2;
     const h = 16 - bitesTaken * 4.5;
@@ -1301,6 +1376,223 @@ function renderSpecialProp(
     ctx.fillRect(lx + 11, ly, 6, 2);
     ctx.fillStyle = '#f97316';
     ctx.fillRect(lx + 11, ly + 4, 9, 2);
+  } else if (type === 'M16_BARRAGE') {
+    // YONI'S M16 ASSAULT RIFLE (assembling frames 1..17, then nonstop muzzle-flashing fire for 3.0s!)
+    ctx.save();
+    const assembling = stateFrame < 18;
+    const kick = !assembling && (stateFrame - 18) % 10 < 3 ? -3.5 : 0;
+    const rx = 4 + kick;
+    const ry = -37;
+    if (assembling) {
+      // Snapping receiver & barrel parts together rapidly!
+      const gap = Math.max(0, 10 - stateFrame * 0.6);
+      ctx.fillStyle = '#0e111b';
+      ctx.fillRect(rx - 4 - gap, ry - 1, 14, 7);
+      ctx.fillRect(rx + 10 + gap, ry, 14, 5);
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(rx - 3 - gap, ry, 12, 5);
+      ctx.fillRect(rx + 11 + gap, ry + 1, 12, 3);
+    } else {
+      // Full 8-bit M16 Assault Rifle: stock, carry handle, curved mag, handguard & long barrel
+      ctx.fillStyle = '#0e111b';
+      ctx.fillRect(rx - 8, ry - 1, 34, 7); // main body
+      ctx.fillRect(rx + 2, ry - 5, 10, 5); // M16 carry handle
+      ctx.fillRect(rx + 8, ry + 5, 5, 8); // curved magazine
+      ctx.fillRect(rx + 22, ry + 1, 10, 3); // barrel
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(rx - 7, ry, 32, 5);
+      ctx.fillStyle = '#64748b';
+      ctx.fillRect(rx + 3, ry - 4, 8, 3);
+      ctx.fillRect(rx + 9, ry + 5, 3, 7);
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillRect(rx + 22, ry + 1.5, 9, 2);
+      // Blazing muzzle flash on every shot!
+      if ((stateFrame - 18) % 10 < 3) {
+        ctx.fillStyle = '#ef4444';
+        ctx.fillRect(rx + 31, ry - 4, 9, 12);
+        ctx.fillStyle = '#fef08a';
+        ctx.fillRect(rx + 32, ry - 2, 7, 8);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(rx + 32, ry, 4, 4);
+      }
+    }
+    ctx.restore();
+  } else if (type === 'BEER_SCREWDRIVER') {
+    // TOLED: foamy beer mug during LURE/DRINK -> spinning yellow/black power screwdriver during DRILL!
+    if (fighter.beerSeqPhase === 'DRILL') {
+      ctx.save();
+      const vib = animTick % 2 === 0 ? 1.2 : -1.2;
+      const dx = 10 + vib;
+      const dy = -38;
+      // Power screwdriver body (DeWalt-style yellow & black!)
+      ctx.fillStyle = '#0e111b';
+      ctx.fillRect(dx - 2, dy - 3, 14, 9);
+      ctx.fillRect(dx, dy + 5, 6, 8);
+      ctx.fillStyle = '#f59e0b';
+      ctx.fillRect(dx - 1, dy - 2, 12, 7);
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(dx + 1, dy + 5, 4, 7);
+      // Spinning steel screwdriver bit drilling into opponent!
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillRect(dx + 11, dy + 0.5, 13, 3);
+      ctx.fillStyle = animTick % 4 < 2 ? '#ffffff' : '#fde047';
+      ctx.fillRect(dx + 22, dy - 2, 5, 8);
+      ctx.restore();
+    } else {
+      const toastBob = Math.sin(animTick * 0.4) * 2.5;
+      drawPixelBeerMug(ctx, 13, -46 + toastBob);
+    }
+  } else if (type === 'ROLLER_COASTER') {
+    // MATAN'S 8-BIT RED & GOLD ROLLER COASTER CART (expands to 2-seater when enemy is caught!)
+    ctx.save();
+    const cartW = fighter.coasterRidingWithEnemy ? 58 : 42;
+    const startX = -19;
+    const bounce = Math.sin(animTick * 0.7) * 1.2;
+
+    // Steel coaster rail underneath wheels
+    ctx.fillStyle = '#64748b';
+    ctx.fillRect(startX - 8, -2, cartW + 16, 3);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillRect(startX - 6, -2, cartW + 12, 1);
+
+    // Cart body wrapping around Matan's lower half
+    ctx.fillStyle = '#0e111b';
+    ctx.fillRect(startX - 1, -26 + bounce, cartW + 2, 22);
+    ctx.fillStyle = '#e11d48';
+    ctx.fillRect(startX, -25 + bounce, cartW, 20);
+    // Racing gold & white stripe
+    ctx.fillStyle = '#fbbf24';
+    ctx.fillRect(startX, -15 + bounce, cartW, 4);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(startX + 2, -23 + bounce, cartW - 4, 2);
+    // Front aerodynamic nose bumper
+    ctx.fillStyle = '#0e111b';
+    ctx.fillRect(startX + cartW, -20 + bounce, 7, 15);
+    ctx.fillStyle = '#f43f5e';
+    ctx.fillRect(startX + cartW, -19 + bounce, 6, 13);
+    // Safety lap bar
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(startX + 6, -29 + bounce, cartW - 10, 3);
+
+    // Spinning steel coaster wheels
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(startX + 4, -6, 8, 6);
+    ctx.fillRect(startX + cartW - 12, -6, 8, 6);
+    ctx.fillStyle = animTick % 4 < 2 ? '#fbbf24' : '#e2e8f0';
+    ctx.fillRect(startX + 6, -4, 4, 2);
+    ctx.fillRect(startX + cartW - 10, -4, 4, 2);
+    ctx.restore();
+  } else if (type === 'KIPA_BASH') {
+    // MICHA'S ENLARGED GLOWING KIPA ENERGY SHIELD!
+    ctx.save();
+    const sx = 17;
+    const sy = -30;
+    const pulse = Math.sin(animTick * 0.5) * 2;
+    const glow = ctx.createRadialGradient(sx, sy, 4, sx, sy, 26);
+    glow.addColorStop(0, 'rgba(56, 189, 248, 0.8)');
+    glow.addColorStop(1, 'rgba(56, 189, 248, 0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(sx - 26, sy - 26, 52, 52);
+
+    // Giant curved black Kipa dome oriented forward as a glowing shield!
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath();
+    ctx.arc(sx - 6, sy, 18 + pulse * 0.4, -Math.PI / 2, Math.PI / 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(sx - 6, sy, 19 + pulse * 0.4, -Math.PI / 2, Math.PI / 2);
+    ctx.stroke();
+    // Bright white/blue decorative kipa rim pattern
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(sx - 6, sy, 14, -Math.PI / 2 + 0.2, Math.PI / 2 - 0.2);
+    ctx.stroke();
+    ctx.restore();
+  } else if (type === 'SKIP_CLASS') {
+    // ASAF'S 50/50 SKIP CLASS: Deadlock gaming laptop OR University notebook + scribbling pencil!
+    if (fighter.skipClassBranch === 'DEADLOCK') {
+      if (stateFrame < 120) {
+        // Purple/cyan gaming laptop playing Deadlock!
+        const lx = 9;
+        const ly = -41;
+        ctx.fillStyle = '#0e111b';
+        ctx.fillRect(lx - 1, ly + 8, 19, 5);
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(lx, ly + 9, 17, 3);
+        ctx.fillStyle = '#0e111b';
+        ctx.fillRect(lx + 9, ly - 7, 13, 17);
+        ctx.fillStyle = '#1e1b4b';
+        ctx.fillRect(lx + 10, ly - 6, 11, 15);
+        ctx.fillStyle = animTick % 6 < 3 ? '#a855f7' : '#38bdf8';
+        ctx.fillRect(lx + 12, ly - 3, 7, 9);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(lx + 14, ly, 3, 3);
+      } else {
+        // Deadlock glowing purple punch fist flare!
+        ctx.fillStyle = 'rgba(168, 85, 247, 0.72)';
+        ctx.beginPath();
+        ctx.arc(20, -34, 13, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(20, -34, 6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else {
+      // University branch: white notebook paper + scribbling yellow pencil!
+      const px = 11;
+      const py = -44;
+      const scribble = Math.sin(animTick * 0.7) * 3;
+      ctx.fillStyle = '#0e111b';
+      ctx.fillRect(px - 1, py - 1, 15, 19);
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(px, py, 13, 17);
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(px + 2, py + 3, 9, 1.5);
+      ctx.fillRect(px + 2, py + 7, 8, 1.5);
+      ctx.fillRect(px + 2, py + 11, 9, 1.5);
+      // Scribbling yellow pencil
+      ctx.fillStyle = '#0e111b';
+      ctx.fillRect(px + 5 + scribble, py + 2, 4, 10);
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(px + 6 + scribble, py + 3, 2, 7);
+    }
+  } else if (type === 'HOMING_BOTTLE' && stateFrame < 14) {
+    // YAHEL HOLDING HIS 18+ GREEN GLASS BEER BOTTLE RIGHT BEFORE THROWING!
+    ctx.save();
+    ctx.fillStyle = '#0e111b';
+    ctx.fillRect(12, -46, 10, 14);
+    ctx.fillRect(14.5, -53, 5, 8);
+    ctx.fillStyle = '#059669';
+    ctx.fillRect(13, -45, 8, 12);
+    ctx.fillRect(15.5, -52, 3, 8);
+    ctx.fillStyle = '#fbbf24';
+    ctx.fillRect(15, -54, 4, 2);
+    ctx.fillStyle = '#fef3c7';
+    ctx.fillRect(13.5, -42, 7, 5);
+    ctx.restore();
+  } else if (type === 'PROTEST_DRIVEBY' && stateFrame < 24) {
+    // ZIV GUY SHOUTING INTO A PROTEST MEGAPHONE TO CALL HIS SQUAD!
+    ctx.save();
+    ctx.fillStyle = '#0e111b';
+    ctx.fillRect(11, -46, 8, 7);
+    ctx.fillRect(18, -50, 8, 15);
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(12, -45, 6, 5);
+    ctx.fillStyle = '#2563eb';
+    ctx.fillRect(19, -49, 6, 13);
+    // Soundwave arcs blasting from megaphone
+    ctx.strokeStyle = '#60a5fa';
+    ctx.lineWidth = 1.8;
+    const waveR = 6 + (stateFrame % 10) * 2.2;
+    ctx.beginPath();
+    ctx.arc(26, -42.5, waveR, -0.75, 0.75);
+    ctx.stroke();
+    ctx.restore();
   }
 }
 

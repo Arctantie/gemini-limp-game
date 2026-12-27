@@ -73,7 +73,17 @@ export class FighterAI {
       case 'STINKY_RAIN':
       case 'CANADIAN_FLASHBANG':
       case 'FRC_AUTONOMOUS':
+      case 'SKIP_CLASS':
+      case 'PROTEST_DRIVEBY':
+      case 'HOMING_BOTTLE':
         return { readyNow: true, shouldApproach: false, shouldBackOff: false };
+
+      case 'BEER_SCREWDRIVER':
+        return {
+          readyNow: dist <= 340,
+          shouldApproach: dist > 340,
+          shouldBackOff: false,
+        };
 
       case 'EPILEPSY_FREEZE':
         return {
@@ -83,9 +93,18 @@ export class FighterAI {
         };
 
       case 'PHONE_VIDEO':
+      case 'M16_BARRAGE':
         return {
-          readyNow: sameHeight && dist <= 210,
-          shouldApproach: dist > 210,
+          readyNow: sameHeight && dist >= 45 && dist <= 360,
+          shouldApproach: dist > 360,
+          shouldBackOff: sameHeight && dist < 45,
+        };
+
+      case 'ROLLER_COASTER':
+      case 'KIPA_BASH':
+        return {
+          readyNow: sameHeight && dist >= 32 && dist <= 260,
+          shouldApproach: dist > 260,
           shouldBackOff: false,
         };
 

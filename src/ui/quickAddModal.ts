@@ -37,6 +37,13 @@ const ARCHETYPE_EFFECT_STYLE: Record<SpecialMoveType, EffectStyle> = {
   STINKY_RAIN: 'rain',
   CANADIAN_FLASHBANG: 'flashbang',
   FRC_AUTONOMOUS: 'frc_bot',
+  M16_BARRAGE: 'bullet',
+  BEER_SCREWDRIVER: 'beer',
+  ROLLER_COASTER: 'coaster',
+  KIPA_BASH: 'kipa',
+  SKIP_CLASS: 'deadlock',
+  HOMING_BOTTLE: 'bottle',
+  PROTEST_DRIVEBY: 'protest_sign',
 };
 
 /**

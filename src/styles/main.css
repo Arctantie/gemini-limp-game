@@ -444,8 +444,11 @@ select {
 
 .roster-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  gap: 6px;
+  max-height: 368px;
+  overflow-y: auto;
+  padding-right: 4px;
 }
 
 .roster-card-wrap {

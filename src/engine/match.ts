@@ -128,8 +128,9 @@ export class MatchEngine {
   public superFlash: SuperFlash | null = null;
   /** Map-wide rainstorm timer for Evyatar's Stinky Rain */
   public rainFrames = 0;
-  /** Blinding whiteout timer for Wajchberg's Canadian Flashbang */
+  /** Blinding whiteout timer for Wajchberg's Canadian Flashbang & Micha's Kipa Flashbang */
   public flashbangFrames = 0;
+  public flashbangSource: 'canadian' | 'kipa' = 'canadian';
 
   public readonly stats: [PlayerMatchStats, PlayerMatchStats] = [
     createEmptyPlayerStats(),
@@ -230,6 +231,7 @@ export class MatchEngine {
     this.superFlash = null;
     this.rainFrames = 0;
     this.flashbangFrames = 0;
+    this.flashbangSource = 'canadian';
     this.fighters[0].resetForRound(
       this.config.houseRules.oneHpSuddenDeath,
       this.config.houseRules.infiniteMeter
@@ -776,6 +778,10 @@ export class MatchEngine {
       playSound: (kind) => this.sound.playSpecial(kind),
       triggerStinkyRain: (caster) => this.executeStinkyRain(caster),
       triggerFlashbang: (caster) => this.executeCanadianFlashbang(caster),
+      triggerBeerInvite: (caster) => this.executeBeerInvite(caster),
+      stepBeerSequence: (caster) => this.stepBeerSequence(caster),
+      stepRollerCoaster: (caster) => this.stepRollerCoaster(caster),
+      executeDeadlockPullPunch: (caster) => this.executeDeadlockPullPunch(caster),
     };
   }
 
@@ -789,7 +795,7 @@ export class MatchEngine {
     if (target.state === 'KO' || target.invulnerableFrames > 0) return;
 
     const outcome = this.applyDamage(caster, target, {
-      damage: caster.config.specialMove.damage || 8,
+      damage: Math.round((caster.config.specialMove.damage || 8) * caster.specialDamageMultiplier),
       knockbackX: caster.facing * 2.4,
       knockbackY: -1.4,
       hitstunFrames: 12,
@@ -822,6 +828,7 @@ export class MatchEngine {
   private executeCanadianFlashbang(caster: Fighter): void {
     const target = this.fighters[caster.playerIndex === 0 ? 1 : 0];
     this.flashbangFrames = 210; // 3.5s blinding Canadian whiteout!
+    this.flashbangSource = 'canadian';
     caster.whiteGlowFrames = 210;
     this.sound.playParry();
     this.sound.playSpecial('uppercut');
@@ -830,7 +837,7 @@ export class MatchEngine {
     if (target.state === 'KO' || target.invulnerableFrames > 0) return;
 
     const outcome = this.applyDamage(caster, target, {
-      damage: caster.config.specialMove.damage || 10,
+      damage: Math.round((caster.config.specialMove.damage || 10) * caster.specialDamageMultiplier),
       knockbackX: caster.facing * 3.5,
       knockbackY: -2.0,
       hitstunFrames: 16,
@@ -854,6 +861,501 @@ export class MatchEngine {
         color: '#ffffff',
         life: 46,
         maxLife: 46,
+      });
+    }
+  }
+
+  private triggerKipaFlashbang(victim: Fighter): void {
+    if (victim.state === 'KO') return;
+    // Exact same blinding pure-whiteout flashbang as Wajchberg, lasting 2.0 seconds (120 frames)!
+    this.flashbangFrames = Math.max(this.flashbangFrames, 120);
+    this.flashbangSource = 'kipa';
+    victim.blindFrames = Math.max(victim.blindFrames, 120);
+    this.sound.playParry();
+    this.sound.playSpecial('uppercut');
+    this.screenShake = Math.max(this.screenShake, 8);
+    this.rings.push({
+      x: victim.x,
+      y: victim.y - 34,
+      radius: 8,
+      maxRadius: 96,
+      color: '#ffffff',
+      lineWidth: 4.5,
+      life: 18,
+      maxLife: 18,
+    });
+    this.particles.push(
+      ...createBurstParticles(victim.x, victim.y - 34, '#ffffff', 28, 2.0, 6.2, 0.02, 'star', '#38bdf8')
+    );
+    this.floatingTexts.push({
+      x: victim.x,
+      y: victim.y - 68,
+      vy: -0.75,
+      text: 'KIPA FLASHBANG! 2s',
+      color: '#ffffff',
+      life: 44,
+      maxLife: 44,
+    });
+  }
+
+  private executeBeerInvite(caster: Fighter): void {
+    const target = this.fighters[caster.playerIndex === 0 ? 1 : 0];
+    this.sound.playSpecial('projectile');
+    this.rings.push({
+      x: caster.x,
+      y: caster.y - 34,
+      radius: 6,
+      maxRadius: 88,
+      color: '#f59e0b',
+      lineWidth: 3,
+      life: 18,
+      maxLife: 18,
+    });
+
+    if (target.state === 'KO' || target.invulnerableFrames > 0) {
+      caster.beerSeqPhase = 'NONE';
+      return;
+    }
+
+    // Parrying the beer invite cleanly cancels Toled's hypnosis!
+    if (!this.suddenDeathActive && target.isInParryWindow) {
+      this.triggerParry(target, caster, target.x, target.y - 34);
+      caster.beerSeqPhase = 'NONE';
+      return;
+    }
+
+    target.beerLureFrames = 140;
+    target.vx = 0;
+    caster.beerSeqPhase = 'LURE';
+    caster.beerSeqTimer = 0;
+    this.particles.push(
+      ...createBurstParticles(target.x, target.y - 44, '#fde047', 16, 1.2, 3.8, -0.04, 'star', '#f59e0b')
+    );
+    this.floatingTexts.push({
+      x: target.x,
+      y: target.y - 68,
+      vy: -0.75,
+      text: 'HYPNOTIZED FOR BEER!',
+      color: '#fde047',
+      life: 44,
+      maxLife: 44,
+    });
+  }
+
+  private stepBeerSequence(caster: Fighter): boolean {
+    const target = this.fighters[caster.playerIndex === 0 ? 1 : 0];
+    if (target.state === 'KO' || caster.beerSeqPhase === 'NONE') {
+      target.beerLureFrames = 0;
+      target.beerDrinkFrames = 0;
+      target.beerDrillFrames = 0;
+      caster.beerSeqPhase = 'NONE';
+      return true;
+    }
+
+    caster.vx = 0;
+    caster.invulnerableFrames = Math.max(caster.invulnerableFrames, 3);
+    caster.beerSeqTimer++;
+
+    if (caster.beerSeqPhase === 'LURE') {
+      if (Math.abs(target.x - caster.x) > 4) {
+        caster.facing = target.x >= caster.x ? 1 : -1;
+      }
+      const dist = Math.abs(target.x - caster.x);
+      // Once the hypnotized enemy walks up to Toled (or max lure timer hits), begin 1.0s beer drinking!
+      if (dist <= 44 || caster.beerSeqTimer >= 120) {
+        target.x = Math.max(
+          this.activeStageLeft,
+          Math.min(this.activeStageRight, caster.x + caster.facing * 30)
+        );
+        target.y = caster.y;
+        target.vx = 0;
+        target.vy = 0;
+        target.facing = -caster.facing as 1 | -1;
+        target.beerLureFrames = 0;
+        target.beerDrinkFrames = 60; // 1.0 second drinking beer!
+        caster.beerSeqPhase = 'DRINK';
+        caster.beerSeqTimer = 0;
+        this.sound.playPickup();
+        this.rings.push({
+          x: (caster.x + target.x) / 2,
+          y: caster.y - 36,
+          radius: 4,
+          maxRadius: 38,
+          color: '#fde047',
+          lineWidth: 2.5,
+          life: 14,
+          maxLife: 14,
+        });
+        this.floatingTexts.push({
+          x: (caster.x + target.x) / 2,
+          y: caster.y - 68,
+          vy: -0.7,
+          text: 'CHEERS! 1s BEER',
+          color: '#fde047',
+          life: 44,
+          maxLife: 44,
+        });
+      }
+      return false;
+    }
+
+    if (caster.beerSeqPhase === 'DRINK') {
+      target.x = Math.max(
+        this.activeStageLeft,
+        Math.min(this.activeStageRight, caster.x + caster.facing * 30)
+      );
+      target.y = caster.y;
+      target.vx = 0;
+      target.beerDrinkFrames = Math.max(1, 60 - caster.beerSeqTimer);
+      if (caster.beerSeqTimer % 12 === 0) {
+        this.particles.push(
+          ...createBurstParticles(
+            (caster.x + target.x) / 2,
+            caster.y - 40,
+            '#fef3c7',
+            6,
+            0.8,
+            2.4,
+            -0.06,
+            'star',
+            '#f59e0b'
+          )
+        );
+      }
+      // After 1.0 second (60 frames) of beer drinking, Toled whips out the screwdriver for 2.0s!
+      if (caster.beerSeqTimer >= 60) {
+        target.beerDrinkFrames = 0;
+        target.beerDrillFrames = 120; // 2.0 seconds of screwdriver drilling!
+        caster.beerSeqPhase = 'DRILL';
+        caster.beerSeqTimer = 0;
+        this.sound.playSpecial('slam');
+        this.screenShake = Math.max(this.screenShake, 6);
+        this.floatingTexts.push({
+          x: target.x,
+          y: target.y - 68,
+          vy: -0.75,
+          text: 'SCREWDRIVER DRILL!',
+          color: '#f97316',
+          life: 46,
+          maxLife: 46,
+        });
+      }
+      return false;
+    }
+
+    if (caster.beerSeqPhase === 'DRILL') {
+      target.x = Math.max(
+        this.activeStageLeft,
+        Math.min(this.activeStageRight, caster.x + caster.facing * 26)
+      );
+      target.y = caster.y;
+      target.vx = 0;
+      target.beerDrillFrames = Math.max(1, 120 - caster.beerSeqTimer);
+
+      // Continuous metallic screwdriver drill sparks & vibration
+      if (caster.beerSeqTimer % 4 === 0) {
+        this.screenShake = Math.max(this.screenShake, 2.4);
+        this.particles.push(
+          ...createBurstParticles(
+            caster.x + caster.facing * 20,
+            caster.y - 34,
+            '#fde047',
+            5,
+            1.4,
+            4.2,
+            0.12,
+            'spark',
+            '#f97316'
+          )
+        );
+      }
+
+      // 6 ticks across 2.0 seconds (120 frames) -> ~28 medium total damage!
+      if (caster.beerSeqTimer % 20 === 0) {
+        const tickDmg = Math.max(
+          4,
+          Math.round((caster.config.specialMove.damage / 6) * caster.specialDamageMultiplier)
+        );
+        target.health = Math.max(0, target.health - tickDmg);
+        this.stats[caster.playerIndex].damageDealt += tickDmg;
+        target.hitFlashFrames = 6;
+        this.sound.playHit(false);
+        this.rings.push({
+          x: target.x,
+          y: target.y - 32,
+          radius: 3,
+          maxRadius: 24,
+          color: '#f59e0b',
+          lineWidth: 2,
+          life: 10,
+          maxLife: 10,
+        });
+        this.floatingTexts.push({
+          x: target.x + (Math.random() - 0.5) * 14,
+          y: target.y - 58,
+          vy: -0.85,
+          text: `-${tickDmg} DRILL!`,
+          color: '#fbbf24',
+          life: 24,
+          maxLife: 24,
+        });
+        if (target.health <= 0) {
+          target.beerDrillFrames = 0;
+          caster.beerSeqPhase = 'NONE';
+          this.triggerKo(target, caster.facing * 6.0, caster.playerIndex);
+          return true;
+        }
+      }
+
+      if (caster.beerSeqTimer >= 120) {
+        target.beerDrillFrames = 0;
+        target.vx = caster.facing * 5.8;
+        target.vy = -3.4;
+        target.hitstunFrames = 18;
+        target.setState('HITSTUN');
+        caster.beerSeqPhase = 'NONE';
+        this.sound.playHit(true);
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  private stepRollerCoaster(caster: Fighter): boolean {
+    const target = this.fighters[caster.playerIndex === 0 ? 1 : 0];
+    caster.coasterActive = true;
+
+    // Wheel rail sparks while riding!
+    if (caster.stateFrame % 3 === 0) {
+      this.particles.push(
+        ...createBurstParticles(
+          caster.x - caster.facing * 12,
+          caster.y - 3,
+          '#fbbf24',
+          4,
+          0.9,
+          2.8,
+          0.08,
+          'spark',
+          '#f43f5e'
+        )
+      );
+    }
+
+    if (!caster.coasterRidingWithEnemy) {
+      caster.vx = caster.facing * 6.8;
+      // Check if Matan scoops up the opponent into the cart!
+      if (target.state !== 'KO' && target.invulnerableFrames <= 0) {
+        const cartRect = {
+          x: caster.x - 20,
+          y: caster.y - 44,
+          w: 40,
+          h: 44,
+        };
+        if (rectsOverlap(cartRect, target.getHurtbox())) {
+          if (!this.suddenDeathActive && target.isInParryWindow) {
+            this.triggerParry(target, caster, target.x, target.y - 30);
+            caster.coasterActive = false;
+            caster.coasterRidingWithEnemy = false;
+            return true;
+          }
+          // Opponent didn't dodge — they hop right into the cart with Matan!
+          caster.coasterRidingWithEnemy = true;
+          target.coasterTrappedFrames = 140;
+          target.vx = 0;
+          target.vy = 0;
+          target.setState('HITSTUN');
+          this.sound.playThrow();
+          this.screenShake = Math.max(this.screenShake, 5);
+          this.rings.push({
+            x: caster.x,
+            y: caster.y - 26,
+            radius: 6,
+            maxRadius: 48,
+            color: '#f43f5e',
+            lineWidth: 3.5,
+            life: 14,
+            maxLife: 14,
+          });
+          this.floatingTexts.push({
+            x: target.x,
+            y: target.y - 68,
+            vy: -0.8,
+            text: 'CAUGHT IN CART!!',
+            color: '#fbbf24',
+            life: 38,
+            maxLife: 38,
+          });
+        }
+      }
+
+      const hitWallEmpty =
+        (caster.facing === 1 && caster.x >= this.activeStageRight - 8) ||
+        (caster.facing === -1 && caster.x <= this.activeStageLeft + 8);
+      if (hitWallEmpty || caster.stateFrame >= 92) {
+        caster.vx = -caster.facing * 1.4;
+        caster.coasterActive = false;
+        return true;
+      }
+      return false;
+    }
+
+    // Riding together straight into the stage wall!!
+    caster.vx = caster.facing * 8.4;
+    caster.invulnerableFrames = Math.max(caster.invulnerableFrames, 4);
+    target.coasterTrappedFrames = Math.max(target.coasterTrappedFrames, 6);
+    target.x = Math.max(
+      this.activeStageLeft,
+      Math.min(this.activeStageRight, caster.x + caster.facing * 14)
+    );
+    target.y = caster.y - 3;
+    target.vx = 0;
+    target.vy = 0;
+    target.facing = caster.facing;
+
+    const hitWall =
+      (caster.facing === 1 && caster.x >= this.activeStageRight - 10) ||
+      (caster.facing === -1 && caster.x <= this.activeStageLeft + 10);
+
+    if (hitWall || caster.stateFrame >= 150 || target.state === 'KO') {
+      target.coasterTrappedFrames = 0;
+      caster.coasterActive = false;
+      caster.coasterRidingWithEnemy = false;
+
+      if (target.state !== 'KO') {
+        const wallDmg = Math.max(
+          26,
+          Math.round(caster.config.specialMove.damage * caster.specialDamageMultiplier)
+        );
+        this.applyDamage(caster, target, {
+          damage: wallDmg,
+          knockbackX: -caster.facing * 6.4,
+          knockbackY: -5.4,
+          hitstunFrames: 28,
+          hitstopFrames: 11,
+          screenShake: 12,
+          isHeavy: true,
+          isSpecial: true,
+          isMelee: false,
+          color: '#f43f5e',
+          hitX: target.x,
+          hitY: target.y - 30,
+        });
+        this.sound.playSpecial('slam');
+        this.rings.push({
+          x: target.x,
+          y: target.y - 30,
+          radius: 10,
+          maxRadius: 96,
+          color: '#f43f5e',
+          lineWidth: 4.5,
+          life: 20,
+          maxLife: 20,
+        });
+        this.particles.push(
+          ...createBurstParticles(target.x, target.y - 28, '#fbbf24', 28, 2.2, 6.8, 0.14, 'spark', '#f43f5e')
+        );
+        this.floatingTexts.push({
+          x: target.x,
+          y: target.y - 70,
+          vy: -0.85,
+          text: `WALL CRASH! -${wallDmg}`,
+          color: '#f43f5e',
+          life: 44,
+          maxLife: 44,
+        });
+      }
+
+      caster.vx = -caster.facing * 3.0;
+      caster.vy = -2.4;
+      return true;
+    }
+
+    return false;
+  }
+
+  private executeDeadlockPullPunch(caster: Fighter): void {
+    const target = this.fighters[caster.playerIndex === 0 ? 1 : 0];
+    if (target.state === 'KO') return;
+
+    if (Math.abs(target.x - caster.x) > 2) {
+      caster.facing = target.x >= caster.x ? 1 : -1;
+    }
+
+    // Spirit-tether particle beam connecting opponent to Asaf!
+    const startX = target.x;
+    const startY = target.y - 32;
+    const destX = Math.max(
+      this.activeStageLeft,
+      Math.min(this.activeStageRight, caster.x + caster.facing * 26)
+    );
+    const destY = caster.y - 32;
+    for (let i = 0; i <= 10; i++) {
+      const t = i / 10;
+      this.particles.push({
+        x: startX + (destX - startX) * t,
+        y: startY + (destY - startY) * t,
+        vx: (Math.random() - 0.5) * 1.4,
+        vy: (Math.random() - 0.5) * 1.4,
+        size: 4,
+        color: i % 2 === 0 ? '#a855f7' : '#38bdf8',
+        life: 18,
+        maxLife: 18,
+        gravity: 0,
+        shape: 'star',
+      });
+    }
+
+    // Pull enemy straight to Asaf and deliver an automatic Deadlock power punch!
+    target.x = destX;
+    target.y = caster.y;
+    target.vx = 0;
+    target.vy = 0;
+    this.sound.playThrow();
+
+    this.slashes.push({
+      x: caster.x + caster.facing * 12,
+      y: caster.y - 34,
+      facing: caster.facing,
+      radius: 34,
+      startAngle: -1.2,
+      endAngle: 1.1,
+      color: '#a855f7',
+      coreColor: '#ffffff',
+      thickness: 6.5,
+      life: 12,
+      maxLife: 12,
+    });
+
+    const punchDmg = Math.max(
+      22,
+      Math.round(caster.config.specialMove.damage * caster.specialDamageMultiplier)
+    );
+    const outcome = this.applyDamage(caster, target, {
+      damage: punchDmg,
+      knockbackX: caster.facing * 7.6,
+      knockbackY: -4.2,
+      hitstunFrames: 26,
+      hitstopFrames: 10,
+      screenShake: 10,
+      isHeavy: true,
+      isSpecial: true,
+      isMelee: true,
+      color: '#a855f7',
+      hitX: target.x,
+      hitY: target.y - 34,
+    });
+
+    if (outcome === 'HIT') {
+      this.floatingTexts.push({
+        x: target.x,
+        y: target.y - 70,
+        vy: -0.85,
+        text: `DEADLOCK PUNCH! -${punchDmg}`,
+        color: '#c084fc',
+        life: 44,
+        maxLife: 44,
       });
     }
   }
@@ -1144,12 +1646,58 @@ export class MatchEngine {
       fighter.fleeFrames--;
     }
 
-    // 8. Wajchberg's Canadian Flashbang blindness & pure-white glow
+    // 8. Wajchberg's & Micha's Flashbang blindness & pure-white glow
     if (fighter.blindFrames > 0) {
       fighter.blindFrames--;
     }
     if (fighter.whiteGlowFrames > 0) {
       fighter.whiteGlowFrames--;
+    }
+
+    // 9. Micha's Kipa Shield Bash delayed 2s flashbang (fires right as the 1s stun finishes!)
+    if (fighter.pendingFlashbangFrames > 0) {
+      fighter.pendingFlashbangFrames--;
+      if (fighter.pendingFlashbangFrames === 0) {
+        this.triggerKipaFlashbang(fighter);
+      }
+    }
+
+    // 10. Asaf's permanent University 1.4x damage buff ambient sparkle
+    if (fighter.universityBuff && fighter.animTick % 10 === 0) {
+      this.particles.push({
+        x: fighter.x + (Math.random() - 0.5) * 26,
+        y: fighter.y - 10 - Math.random() * 44,
+        vx: (Math.random() - 0.5) * 0.4,
+        vy: -0.9 - Math.random() * 0.5,
+        size: 3,
+        color: fighter.animTick % 20 === 0 ? '#fde047' : '#a855f7',
+        life: 16,
+        maxLife: 16,
+        gravity: -0.02,
+        shape: 'star',
+      });
+    }
+
+    // 11. Safety decay for Toled's Beer sequence & Matan's Coaster trap
+    if (fighter.beerLureFrames > 0) {
+      fighter.beerLureFrames--;
+      if (fighter.beerLureFrames % 10 === 0) {
+        this.particles.push({
+          x: fighter.x + (Math.random() - 0.5) * 18,
+          y: fighter.y - 50,
+          vx: (Math.random() - 0.5) * 0.5,
+          vy: -0.8,
+          size: 3,
+          color: '#fde047',
+          life: 16,
+          maxLife: 16,
+          gravity: -0.02,
+          shape: 'star',
+        });
+      }
+    }
+    if (fighter.coasterTrappedFrames > 0) {
+      fighter.coasterTrappedFrames--;
     }
   }
 
@@ -1344,11 +1892,42 @@ export class MatchEngine {
   private updateFighterFsm(fighter: Fighter, opponent: Fighter, input: InputState): void {
     if (fighter.state === 'KO') return;
 
-    // Completely frozen during Shahar Mizrahi's Epilepsy Attack (4.0s immobilization!)
+    // Completely frozen during Shahar Mizrahi's Epilepsy Attack or Micha's Kipa Stun
     if (fighter.isFrozen) {
       fighter.vx *= 0.65;
       if (fighter.state !== 'HITSTUN') {
         fighter.setState('HITSTUN');
+      }
+      return;
+    }
+
+    // Trapped riding inside Matan's Roller Coaster cart until wall crash!
+    if (fighter.isCoasterTrapped) {
+      fighter.vx = 0;
+      fighter.vy = 0;
+      if (fighter.state !== 'HITSTUN') {
+        fighter.setState('HITSTUN');
+      }
+      return;
+    }
+
+    // Locked drinking beer with Toled (1s) or getting drilled by his screwdriver (2s)!
+    if (fighter.beerDrinkFrames > 0 || fighter.beerDrillFrames > 0) {
+      fighter.vx = 0;
+      const desiredState = fighter.beerDrillFrames > 0 ? 'HITSTUN' : 'IDLE';
+      if (fighter.state !== desiredState) {
+        fighter.setState(desiredState);
+      }
+      return;
+    }
+
+    // Hypnotized to walk toward Toled for a cold beer!
+    if (fighter.beerLureFrames > 0 && fighter.state !== 'HITSTUN' && fighter.state !== 'THROWN') {
+      const towardDir: 1 | -1 = opponent.x >= fighter.x ? 1 : -1;
+      fighter.facing = towardDir;
+      fighter.vx = towardDir * fighter.moveSpeed * 1.42;
+      if (fighter.isGrounded && fighter.state !== 'WALK') {
+        fighter.setState('WALK');
       }
       return;
     }
@@ -1749,7 +2328,7 @@ export class MatchEngine {
     const hitY =
       (Math.max(hitbox.rect.y, hurtbox.y) + Math.min(hitbox.rect.y + hitbox.rect.h, hurtbox.y + hurtbox.h)) / 2;
 
-    this.applyDamage(attacker, defender, {
+    const outcome = this.applyDamage(attacker, defender, {
       damage: hitbox.damage,
       knockbackX: attacker.facing * hitbox.knockbackX,
       knockbackY: hitbox.knockbackY,
@@ -1764,6 +2343,31 @@ export class MatchEngine {
       hitX,
       hitY,
     });
+
+    // Micha's Kipa Shield Bash: 1.0s stun (60f), followed immediately by a 2.0s blinding flashbang!
+    if (
+      outcome === 'HIT' &&
+      attacker.state === 'SPECIAL' &&
+      attacker.config.specialMove.type === 'KIPA_BASH' &&
+      defender.health > 0
+    ) {
+      defender.freezeFrames = 60;
+      defender.hitstunFrames = 60;
+      defender.pendingFlashbangFrames = 60;
+      defender.vx = 0;
+      this.particles.push(
+        ...createBurstParticles(hitX, hitY, '#38bdf8', 22, 1.8, 5.4, 0.03, 'star', '#ffffff')
+      );
+      this.floatingTexts.push({
+        x: defender.x,
+        y: defender.y - 68,
+        vy: -0.75,
+        text: 'KIPA STUN 1s!',
+        color: '#38bdf8',
+        life: 44,
+        maxLife: 44,
+      });
+    }
   }
 
   /**
@@ -1992,8 +2596,72 @@ export class MatchEngine {
         continue;
       }
 
+      if (p.behavior === 'protest_van') {
+        // Ziv Guy's protest friends drive across the battlefield throwing a dense volley of protest signs!
+        p.x += p.vx;
+        p.lifeFrames--;
+        if (p.dropCooldown !== undefined) {
+          p.dropCooldown--;
+          if (p.dropCooldown <= 0 && p.x >= STAGE_LEFT + 18 && p.x <= STAGE_RIGHT - 18) {
+            p.dropCooldown = 11;
+            const target = this.fighters[p.ownerIndex === 0 ? 1 : 0];
+            const signLabels = ['NO!', 'DEMO', 'ZIV!', 'PROTEST', 'STRIKE', 'MARCH'];
+            const idx = Math.abs(Math.floor(p.lifeFrames / 11)) % signLabels.length;
+            // Aim toward the enemy with tricky staggered horizontal/vertical spread so signs are hard to dodge!
+            const dx = target.x - p.x;
+            const dy = (target.y - 28) - p.y;
+            const dist = Math.max(1, Math.hypot(dx, dy));
+            const spread = ((idx % 3) - 1) * 1.45;
+            const speed = 4.6 + (idx % 2) * 1.3;
+            newlySpawned.push({
+              id: this.projectileCounter++,
+              ownerIndex: p.ownerIndex,
+              x: p.x,
+              y: p.y + 8,
+              vx: (dx / dist) * speed + spread,
+              vy: Math.min(2.6, (dy / dist) * speed - 1.1 + (idx % 3) * 0.55),
+              width: 22,
+              height: 22,
+              damage: p.damage,
+              knockbackX: 2.8,
+              knockbackY: -1.6,
+              color: idx % 2 === 0 ? '#60a5fa' : '#ef4444',
+              effectStyle: 'protest_sign',
+              behavior: 'protest_sign',
+              gravity: 0.075,
+              signLabel: signLabels[idx],
+              lifeFrames: 85,
+              maxLifeFrames: 85,
+              facing: p.facing,
+              isSpecial: true,
+            });
+            this.sound.playLightAttack();
+          }
+        }
+        if (p.lifeFrames <= 0 || p.x < STAGE_LEFT - 80 || p.x > STAGE_RIGHT + 80) {
+          this.projectiles.splice(i, 1);
+        }
+        continue;
+      }
+
       if (p.behavior === 'bomb') {
         p.vy += 0.28;
+      } else if (p.behavior === 'protest_sign') {
+        p.vy += p.gravity ?? 0.075;
+      } else if (p.behavior === 'homing_bottle') {
+        // Yahel's 18+ Beer Bottle actively tracks and steers toward the enemy's live position!
+        const target = this.fighters[p.ownerIndex === 0 ? 1 : 0];
+        if (target.state !== 'KO') {
+          const dx = target.x - p.x;
+          const dy = target.y - 32 - p.y;
+          const dist = Math.max(1, Math.hypot(dx, dy));
+          const speed = 5.4;
+          const desiredVx = (dx / dist) * speed;
+          const desiredVy = (dy / dist) * speed;
+          p.vx += (desiredVx - p.vx) * 0.22;
+          p.vy += (desiredVy - p.vy) * 0.22;
+          p.facing = p.vx >= 0 ? 1 : -1;
+        }
       } else if (p.behavior === 'boomerang') {
         // Eyal's Giant Oreo decelerates, reverses, and boomerangs back toward Eyal!
         p.vx -= p.facing * 0.145;
@@ -2193,6 +2861,45 @@ export class MatchEngine {
             gravity: -0.02,
             shape: 'dust',
           });
+        } else if (p.effectStyle === 'bullet') {
+          this.particles.push({
+            x: p.x - p.facing * 8,
+            y: p.y,
+            vx: -p.vx * 0.15,
+            vy: 0,
+            size: 2.5,
+            color: '#fef08a',
+            life: 7,
+            maxLife: 7,
+            gravity: 0,
+            shape: 'spark',
+          });
+        } else if (p.effectStyle === 'bottle') {
+          this.particles.push({
+            x: p.x - Math.sign(p.vx || p.facing) * 6,
+            y: p.y + (Math.random() - 0.5) * 6,
+            vx: -p.vx * 0.12,
+            vy: -0.4,
+            size: 3,
+            color: p.lifeFrames % 4 === 0 ? '#10b981' : '#fef3c7',
+            life: 14,
+            maxLife: 14,
+            gravity: -0.02,
+            shape: 'star',
+          });
+        } else if (p.effectStyle === 'protest_sign') {
+          this.particles.push({
+            x: p.x,
+            y: p.y,
+            vx: -p.vx * 0.1,
+            vy: -0.3,
+            size: 2.5,
+            color: p.color,
+            life: 10,
+            maxLife: 10,
+            gravity: 0.02,
+            shape: 'card',
+          });
         } else {
           this.particles.push({
             x: p.x - p.facing * 6,
@@ -2207,6 +2914,15 @@ export class MatchEngine {
             shape: 'spark',
           });
         }
+      }
+
+      // Protest signs shatter cleanly on hitting the arena floor
+      if (p.behavior === 'protest_sign' && p.y >= GROUND_Y - 2) {
+        this.particles.push(
+          ...createBurstParticles(p.x, GROUND_Y - 4, p.color, 6, 1.0, 2.8, 0.12, 'card', '#ffffff')
+        );
+        this.projectiles.splice(i, 1);
+        continue;
       }
 
       const target = this.fighters[p.ownerIndex === 0 ? 1 : 0];
@@ -2232,14 +2948,15 @@ export class MatchEngine {
         rectsOverlap(projRect, target.getHurtbox())
       ) {
         const hitDir = Math.sign(p.vx) || p.facing;
+        const isRapidVolley = p.effectStyle === 'bullet' || p.effectStyle === 'protest_sign';
         const outcome = this.applyDamage(owner, target, {
           damage: p.damage,
           knockbackX: hitDir * p.knockbackX,
           knockbackY: p.knockbackY,
-          hitstunFrames: 20,
-          hitstopFrames: 7,
-          screenShake: p.effectStyle === 'bilbo' ? 11 : 7,
-          isHeavy: true,
+          hitstunFrames: isRapidVolley ? 9 : 20,
+          hitstopFrames: isRapidVolley ? 2 : 7,
+          screenShake: p.effectStyle === 'bilbo' ? 11 : isRapidVolley ? 3 : 7,
+          isHeavy: !isRapidVolley,
           isSpecial: p.isSpecial ?? true,
           isMelee: false,
           color: p.color,
@@ -2250,13 +2967,28 @@ export class MatchEngine {
         this.rings.push({
           x: p.x,
           y: p.y,
-          radius: 8,
-          maxRadius: 64,
+          radius: isRapidVolley ? 4 : 8,
+          maxRadius: isRapidVolley ? 28 : 64,
           color: outcome === 'PARRY' ? '#ffe680' : p.color,
-          lineWidth: 3.5,
-          life: 18,
-          maxLife: 18,
+          lineWidth: isRapidVolley ? 2 : 3.5,
+          life: isRapidVolley ? 10 : 18,
+          maxLife: isRapidVolley ? 10 : 18,
         });
+
+        if (outcome === 'HIT' && p.effectStyle === 'bottle' && target.health > 0) {
+          this.particles.push(
+            ...createBurstParticles(p.x, p.y, '#10b981', 20, 1.8, 5.4, 0.14, 'spark', '#fef3c7')
+          );
+          this.floatingTexts.push({
+            x: target.x,
+            y: target.y - 68,
+            vy: -0.85,
+            text: '18+ BOTTLE SMASH!',
+            color: '#10b981',
+            life: 40,
+            maxLife: 40,
+          });
+        }
 
         if (outcome === 'HIT' && p.effectStyle === 'bilbo' && target.health > 0) {
           this.floatingTexts.push({

@@ -16,7 +16,14 @@ export type SpecialMoveType =
   | 'OREO_BOOMERANG'
   | 'STINKY_RAIN'
   | 'CANADIAN_FLASHBANG'
-  | 'FRC_AUTONOMOUS';
+  | 'FRC_AUTONOMOUS'
+  | 'M16_BARRAGE'
+  | 'BEER_SCREWDRIVER'
+  | 'ROLLER_COASTER'
+  | 'KIPA_BASH'
+  | 'SKIP_CLASS'
+  | 'HOMING_BOTTLE'
+  | 'PROTEST_DRIVEBY';
 
 export type EffectStyle =
   | 'fire'
@@ -37,7 +44,15 @@ export type EffectStyle =
   | 'oreo'
   | 'rain'
   | 'flashbang'
-  | 'frc_bot';
+  | 'frc_bot'
+  | 'bullet'
+  | 'beer'
+  | 'coaster'
+  | 'kipa'
+  | 'deadlock'
+  | 'bottle'
+  | 'protest_van'
+  | 'protest_sign';
 
 export interface FighterPalette {
   /** Primary torso / shirt hex color */
@@ -269,16 +284,20 @@ export interface Projectile {
   maxLifeFrames: number;
   facing: 1 | -1;
   isSpecial?: boolean;
-  /** Optional specialized motion behavior for multi-pass/falling/flying special entities */
-  behavior?: 'plane' | 'bomb' | 'boomerang' | 'frc_bot';
+  /** Optional specialized motion behavior for multi-pass/falling/flying/homing special entities */
+  behavior?: 'plane' | 'bomb' | 'boomerang' | 'frc_bot' | 'homing_bottle' | 'protest_van' | 'protest_sign';
   /** Remaining wall bounces for FRC autonomous robot sweeps */
   bouncesRemaining?: number;
   /** Temporary immunity frames between hits on multi-pass projectiles (Oreo / FRC robot) */
   hitCooldown?: number;
-  /** Bomb drop interval timer for Lian's Russian plane */
+  /** Drop/spawn interval timer for Lian's Russian plane & Ziv Guy's protest van */
   dropCooldown?: number;
   /** Tracks whether Oreo boomerang has already reversed direction */
   turnaroundDone?: boolean;
+  /** Optional text label rendered on protest signs */
+  signLabel?: string;
+  /** Optional per-frame gravity for arcing projectiles like protest signs */
+  gravity?: number;
   statusEffect?: {
     kind: StatusEffectKind;
     durationFrames: number;

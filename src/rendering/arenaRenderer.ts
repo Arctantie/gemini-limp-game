@@ -115,7 +115,7 @@ export class ArenaRenderer {
     ctx.restore();
 
     // === SCREEN SPACE (480x270 FIXED VIEWPORT OVERLAYS & HUD) ===
-    renderFlashbangOverlay(ctx, match.flashbangFrames);
+    renderFlashbangOverlay(ctx, match.flashbangFrames, match.flashbangSource);
     renderHud(ctx, match, sprites, this.frameTick);
   }
 }

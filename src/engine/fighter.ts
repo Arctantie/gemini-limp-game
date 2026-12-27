@@ -95,10 +95,30 @@ export class Fighter {
   public fleeFrames = 0;
   /** Evyatar's own smelly aura timer during rain */
   public stinkFrames = 0;
-  /** Wajchberg's Flashbang blind timer on opponent */
+  /** Wajchberg's / Micha's Flashbang blind timer on opponent */
   public blindFrames = 0;
   /** Wajchberg's blinding pure-white glow timer */
   public whiteGlowFrames = 0;
+  /** Micha's delayed flashbang countdown (triggers 2s flashbang right after 1s kipa stun ends!) */
+  public pendingFlashbangFrames = 0;
+  /** Asaf's permanent 1.4x damage buff from University branch of Skip Class (persists all round!) */
+  public universityBuff = false;
+  /** Asaf's active 50/50 Skip Class branch */
+  public skipClassBranch: 'NONE' | 'DEADLOCK' | 'UNIVERSITY' = 'NONE';
+  /** Toled's Beer & Screwdriver sequence phase (caster side) */
+  public beerSeqPhase: 'NONE' | 'LURE' | 'DRINK' | 'DRILL' = 'NONE';
+  public beerSeqTimer = 0;
+  /** Opponent hypnotized to walk toward Toled for a beer */
+  public beerLureFrames = 0;
+  /** Opponent drinking a beer with Toled (1.0s = 60 frames) */
+  public beerDrinkFrames = 0;
+  /** Opponent getting drilled by Toled's screwdriver (2.0s = 120 frames) */
+  public beerDrillFrames = 0;
+  /** Matan's active roller coaster cart charge & captured rider flags */
+  public coasterActive = false;
+  public coasterRidingWithEnemy = false;
+  /** Opponent trapped riding inside Matan's roller coaster cart until wall impact */
+  public coasterTrappedFrames = 0;
 
   /** Prevents the same attack swing from landing more than once */
   public attackHasConnected = false;
@@ -164,6 +184,17 @@ export class Fighter {
     this.stinkFrames = 0;
     this.blindFrames = 0;
     this.whiteGlowFrames = 0;
+    this.pendingFlashbangFrames = 0;
+    this.universityBuff = false;
+    this.skipClassBranch = 'NONE';
+    this.beerSeqPhase = 'NONE';
+    this.beerSeqTimer = 0;
+    this.beerLureFrames = 0;
+    this.beerDrinkFrames = 0;
+    this.beerDrillFrames = 0;
+    this.coasterActive = false;
+    this.coasterRidingWithEnemy = false;
+    this.coasterTrappedFrames = 0;
     this.glitchAnchorX = this.x;
     this.attackHasConnected = false;
     this.specialActionTriggered = false;
@@ -240,6 +271,14 @@ export class Fighter {
     return this.speedBoostFrames > 0;
   }
 
+  public get isBeerLocked(): boolean {
+    return this.beerLureFrames > 0 || this.beerDrinkFrames > 0 || this.beerDrillFrames > 0;
+  }
+
+  public get isCoasterTrapped(): boolean {
+    return this.coasterTrappedFrames > 0;
+  }
+
   public get moveSpeed(): number {
     let speed = 1.55 + this.config.stats.speed * 0.19;
     if (this.speedBoostFrames > 0) speed *= 1.38;
@@ -252,7 +291,13 @@ export class Fighter {
     let mult = 0.72 + this.config.stats.power * 0.052;
     if (this.bananaBuffFrames > 0) mult *= 1.38;
     if (this.gorillaModeFrames > 0) mult *= 1.5;
+    if (this.universityBuff) mult *= 1.4;
     return mult;
+  }
+
+  /** Multiplier applied specifically to special move abilities (Asaf's permanent 1.4x University buff!) */
+  public get specialDamageMultiplier(): number {
+    return this.universityBuff ? 1.4 : 1.0;
   }
 
   public canUseSpecial(meterCost: number): boolean {
@@ -260,6 +305,8 @@ export class Fighter {
       !this.isSilenced &&
       !this.isFrozen &&
       !this.isFleeing &&
+      !this.isBeerLocked &&
+      !this.isCoasterTrapped &&
       this.specialMeter >= meterCost &&
       this.specialCooldownMs <= 0 &&
       (this.state === 'IDLE' || this.state === 'WALK' || this.state === 'JUMP')
@@ -270,14 +317,24 @@ export class Fighter {
     return (
       !this.isFrozen &&
       !this.isFleeing &&
+      !this.isBeerLocked &&
+      !this.isCoasterTrapped &&
       this.dashCooldownFrames <= 0 &&
       (this.state === 'IDLE' || this.state === 'WALK' || this.state === 'JUMP' || this.state === 'BLOCK')
     );
   }
 
   public setState(next: FighterState): void {
+    const prev = this.state;
     this.state = next;
     this.stateFrame = 0;
+    if (prev === 'SPECIAL' && next !== 'SPECIAL') {
+      this.coasterActive = false;
+      this.coasterRidingWithEnemy = false;
+      this.beerSeqPhase = 'NONE';
+      this.beerSeqTimer = 0;
+      this.skipClassBranch = 'NONE';
+    }
     if (
       next === 'LIGHT_ATTACK' ||
       next === 'HEAVY_ATTACK' ||
@@ -408,7 +465,28 @@ export class Fighter {
 
     if (this.state === 'SPECIAL') {
       const sp = this.config.specialMove;
-      const scaledDmg = Math.max(10, Math.round(sp.damage * (0.78 + this.config.stats.power * 0.032)));
+      const scaledDmg = Math.max(
+        10,
+        Math.round(sp.damage * (0.78 + this.config.stats.power * 0.032) * this.specialDamageMultiplier)
+      );
+
+      if (sp.type === 'KIPA_BASH' && this.stateFrame >= 8 && this.stateFrame <= 24) {
+        const w = 36;
+        const h = 42;
+        const hx = this.facing === 1 ? this.x + 2 : this.x - 2 - w;
+        return {
+          rect: { x: hx, y: this.y - 46, w, h },
+          damage: Math.max(12, Math.round(sp.damage * this.specialDamageMultiplier)),
+          knockbackX: 3.2,
+          knockbackY: -1.4,
+          hitstunFrames: 60, // 1.0s stun before the 2.0s flashbang fires!
+          hitstopFrames: 8,
+          screenShake: 7,
+          isHeavy: true,
+          isSpecial: true,
+          color: '#38bdf8',
+        };
+      }
 
       if (sp.type === 'PHONE_VIDEO' && this.stateFrame >= 17 && this.stateFrame <= 27) {
         const w = 210;
@@ -416,7 +494,10 @@ export class Fighter {
         const hx = this.facing === 1 ? this.x + 10 : this.x - 10 - w;
         return {
           rect: { x: hx, y: this.y - 54, w, h },
-          damage: Math.max(24, Math.round(sp.damage * (0.8 + this.config.stats.power * 0.028))),
+          damage: Math.max(
+            24,
+            Math.round(sp.damage * (0.8 + this.config.stats.power * 0.028) * this.specialDamageMultiplier)
+          ),
           knockbackX: 8.2,
           knockbackY: -4.8,
           hitstunFrames: 30,

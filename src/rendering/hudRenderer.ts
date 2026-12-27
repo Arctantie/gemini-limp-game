@@ -440,6 +440,48 @@ function drawStatusPills(
       fg: '#fef08a',
     });
   }
+  if (fighter.universityBuff) {
+    pills.push({
+      label: 'UNI 1.4X DMG',
+      bg: '#6b21a8',
+      fg: '#fde047',
+    });
+  }
+  if (fighter.pendingFlashbangFrames > 0) {
+    pills.push({
+      label: `KIPA STUN ${(fighter.pendingFlashbangFrames / FIXED_FPS).toFixed(1)}s`,
+      bg: '#0369a1',
+      fg: '#e0f2fe',
+    });
+  }
+  if (fighter.beerLureFrames > 0) {
+    pills.push({
+      label: 'BEER LURE',
+      bg: '#92400e',
+      fg: '#fef3c7',
+    });
+  }
+  if (fighter.beerDrinkFrames > 0) {
+    pills.push({
+      label: `DRINKING ${(fighter.beerDrinkFrames / FIXED_FPS).toFixed(1)}s`,
+      bg: '#b45309',
+      fg: '#fde047',
+    });
+  }
+  if (fighter.beerDrillFrames > 0) {
+    pills.push({
+      label: `DRILLED ${(fighter.beerDrillFrames / FIXED_FPS).toFixed(1)}s`,
+      bg: '#9a3412',
+      fg: '#fed7aa',
+    });
+  }
+  if (fighter.coasterTrappedFrames > 0) {
+    pills.push({
+      label: 'IN COASTER!',
+      bg: '#9f1239',
+      fg: '#ffe4e6',
+    });
+  }
   if (fighter.glitchFrames > 0) {
     pills.push({
       label: `GLITCH ${(fighter.glitchFrames / FIXED_FPS).toFixed(1)}s`,

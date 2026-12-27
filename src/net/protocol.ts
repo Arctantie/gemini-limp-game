@@ -107,6 +107,16 @@ export interface FighterSnapshot {
   stf: number;
   blf: number;
   wgf: number;
+  pfb: number;
+  uni: boolean;
+  scb: 'NONE' | 'DEADLOCK' | 'UNIVERSITY';
+  bsp: 'NONE' | 'LURE' | 'DRINK' | 'DRILL';
+  blure: number;
+  bdrk: number;
+  bdrl: number;
+  cst: boolean;
+  cstr: boolean;
+  cstt: number;
   cc: number;
   gnd: boolean;
   op: boolean;
@@ -125,6 +135,7 @@ export interface MatchStateSnapshot {
   sh: number;
   rf: number;
   fb: number;
+  fbs: 'canadian' | 'kipa';
   lw: 0 | 1 | null;
   mw: 0 | 1 | null;
   rer: 'KO' | 'TIME' | 'DRAW';

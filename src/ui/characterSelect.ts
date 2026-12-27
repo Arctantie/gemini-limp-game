@@ -89,6 +89,13 @@ function formatSpecialBadge(fighter: FighterConfig): string {
   if (sp.type === 'STINKY_RAIN') return '3.5s FLEE';
   if (sp.type === 'CANADIAN_FLASHBANG') return '3.5s BLIND';
   if (sp.type === 'FRC_AUTONOMOUS') return `3x ${sp.damage} AUTO`;
+  if (sp.type === 'M16_BARRAGE') return '3s M16 SPRAY';
+  if (sp.type === 'BEER_SCREWDRIVER') return 'BEER + DRILL';
+  if (sp.type === 'ROLLER_COASTER') return 'WALL CRASH';
+  if (sp.type === 'KIPA_BASH') return '1s + 2s FLASH';
+  if (sp.type === 'SKIP_CLASS') return '50/50 SKIP';
+  if (sp.type === 'HOMING_BOTTLE') return `HOMING ${sp.damage}`;
+  if (sp.type === 'PROTEST_DRIVEBY') return 'SIGN SWARM';
   return `DMG ${sp.damage}`;
 }
 

@@ -218,6 +218,16 @@ function serializeFighter(f: Fighter): FighterSnapshot {
     stf: f.stinkFrames,
     blf: f.blindFrames,
     wgf: f.whiteGlowFrames,
+    pfb: f.pendingFlashbangFrames,
+    uni: f.universityBuff,
+    scb: f.skipClassBranch,
+    bsp: f.beerSeqPhase,
+    blure: f.beerLureFrames,
+    bdrk: f.beerDrinkFrames,
+    bdrl: f.beerDrillFrames,
+    cst: f.coasterActive,
+    cstr: f.coasterRidingWithEnemy,
+    cstt: f.coasterTrappedFrames,
     cc: f.comboCount,
     gnd: f.isGrounded,
     op: f.isOnPlatform,
@@ -288,6 +298,7 @@ export class HostSnapshotBuilder {
       sh: round1(match.screenShake),
       rf: match.rainFrames,
       fb: match.flashbangFrames,
+      fbs: match.flashbangSource,
       lw: match.lastRoundWinner,
       mw: match.matchWinner,
       rer: match.roundEndReason,
@@ -488,6 +499,7 @@ export class GuestMatchSyncer {
     match.screenShake = Math.max(match.screenShake, snap.sh);
     match.rainFrames = snap.rf;
     match.flashbangFrames = snap.fb;
+    match.flashbangSource = snap.fbs ?? 'canadian';
     match.lastRoundWinner = snap.lw;
     match.matchWinner = snap.mw;
     match.roundEndReason = snap.rer;
@@ -539,6 +551,16 @@ export class GuestMatchSyncer {
       f.stinkFrames = fs.stf;
       f.blindFrames = fs.blf;
       f.whiteGlowFrames = fs.wgf;
+      f.pendingFlashbangFrames = fs.pfb ?? 0;
+      f.universityBuff = Boolean(fs.uni);
+      f.skipClassBranch = fs.scb ?? 'NONE';
+      f.beerSeqPhase = fs.bsp ?? 'NONE';
+      f.beerLureFrames = fs.blure ?? 0;
+      f.beerDrinkFrames = fs.bdrk ?? 0;
+      f.beerDrillFrames = fs.bdrl ?? 0;
+      f.coasterActive = Boolean(fs.cst);
+      f.coasterRidingWithEnemy = Boolean(fs.cstr);
+      f.coasterTrappedFrames = fs.cstt ?? 0;
       f.comboCount = fs.cc;
       f.applyNetGrounding(fs.gnd, fs.op);
 

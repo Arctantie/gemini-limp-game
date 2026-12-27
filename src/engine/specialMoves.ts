@@ -28,6 +28,10 @@ export interface SpecialMoveContext {
   playSound: (sound: 'special' | 'slam' | 'dash' | 'projectile' | 'uppercut') => void;
   triggerStinkyRain: (caster: Fighter) => void;
   triggerFlashbang: (caster: Fighter) => void;
+  triggerBeerInvite: (caster: Fighter) => void;
+  stepBeerSequence: (caster: Fighter) => boolean;
+  stepRollerCoaster: (caster: Fighter) => boolean;
+  executeDeadlockPullPunch: (caster: Fighter) => void;
 }
 
 export function createBurstParticles(
@@ -85,6 +89,14 @@ function createThemedSuperBurst(fighter: Fighter, ctx: SpecialMoveContext): void
     rain: '#38bdf8',
     flashbang: '#ef4444',
     frc_bot: '#f59e0b',
+    bullet: '#ef4444',
+    beer: '#fde047',
+    coaster: '#fbbf24',
+    kipa: '#ffffff',
+    deadlock: '#38bdf8',
+    bottle: '#fde047',
+    protest_sign: '#ef4444',
+    protest_van: '#ef4444',
   };
   ctx.triggerSuperFlash({
     x: cx,
@@ -166,6 +178,20 @@ function createThemedSuperBurst(fighter: Fighter, ctx: SpecialMoveContext): void
     ctx.spawnParticles(createBurstParticles(cx, cy, '#84cc16', 22, 1.4, 4.6, -0.04, 'dust', '#38bdf8'));
   } else if (sp.type === 'CANADIAN_FLASHBANG') {
     ctx.spawnParticles(createBurstParticles(cx, cy, '#ffffff', 30, 2.4, 6.8, 0.01, 'star', '#ef4444'));
+  } else if (sp.type === 'M16_BARRAGE') {
+    ctx.spawnParticles(createBurstParticles(cx, cy, '#fbbf24', 22, 2.0, 5.8, 0.08, 'spark', '#ef4444'));
+  } else if (sp.type === 'BEER_SCREWDRIVER') {
+    ctx.spawnParticles(createBurstParticles(cx, cy, '#f59e0b', 20, 1.4, 4.8, -0.04, 'star', '#fef3c7'));
+  } else if (sp.type === 'ROLLER_COASTER') {
+    ctx.spawnParticles(createBurstParticles(cx, cy, '#f43f5e', 24, 1.8, 5.6, 0.06, 'spark', '#fbbf24'));
+  } else if (sp.type === 'KIPA_BASH') {
+    ctx.spawnParticles(createBurstParticles(cx, cy, '#38bdf8', 22, 1.8, 5.4, 0.03, 'star', '#ffffff'));
+  } else if (sp.type === 'SKIP_CLASS') {
+    ctx.spawnParticles(createBurstParticles(cx, cy, '#a855f7', 22, 1.6, 5.2, 0.02, 'star', '#38bdf8'));
+  } else if (sp.type === 'HOMING_BOTTLE') {
+    ctx.spawnParticles(createBurstParticles(cx, cy, '#10b981', 22, 1.6, 5.4, 0.05, 'star', '#fde047'));
+  } else if (sp.type === 'PROTEST_DRIVEBY') {
+    ctx.spawnParticles(createBurstParticles(cx, cy, '#60a5fa', 22, 1.6, 5.2, 0.04, 'card', '#ef4444'));
   } else {
     ctx.spawnParticles(createBurstParticles(cx, cy, sp.projectileColor, 20, 1.8, 5.2, 0.04, 'spark'));
   }
@@ -212,14 +238,39 @@ export function activateSpecialMove(
     case 'BILBO_CHARGE':
     case 'LIAN_AIRSTRIKE':
     case 'FRC_AUTONOMOUS':
+    case 'M16_BARRAGE':
+    case 'PROTEST_DRIVEBY':
       fighter.vx = 0;
       fighter.invulnerableFrames = 14;
+      break;
+    case 'BEER_SCREWDRIVER':
+      fighter.vx = 0;
+      fighter.invulnerableFrames = 22;
+      fighter.beerSeqPhase = 'LURE';
+      fighter.beerSeqTimer = 0;
+      break;
+    case 'ROLLER_COASTER':
+      fighter.vx = 0;
+      fighter.invulnerableFrames = 20;
+      fighter.coasterActive = true;
+      fighter.coasterRidingWithEnemy = false;
+      break;
+    case 'KIPA_BASH':
+      fighter.vx = 0;
+      fighter.invulnerableFrames = 18;
+      break;
+    case 'SKIP_CLASS':
+      fighter.vx = 0;
+      fighter.invulnerableFrames = 28;
+      // True 50/50 coin flip between Deadlock (gaming -> pull+punch) and University (study -> permanent 1.4x buff)!
+      fighter.skipClassBranch = Math.random() < 0.5 ? 'DEADLOCK' : 'UNIVERSITY';
       break;
     case 'MEDICINE_DOT':
     case 'CARD_21_SILENCE':
     case 'VIBECODE_GLITCH':
     case 'EPILEPSY_FREEZE':
     case 'OREO_BOOMERANG':
+    case 'HOMING_BOTTLE':
       fighter.vx = -fighter.facing * 0.5;
       break;
     case 'PROJECTILE':
@@ -974,6 +1025,359 @@ export function updateSpecialMove(fighter: Fighter, ctx: SpecialMoveContext): bo
         });
       }
       return f >= 32;
+    }
+
+    case 'M16_BARRAGE': {
+      // Yoni rapidly assembles his M16 (frames 1..17), then fires nonstop bullets for 3.0s (180 frames)
+      // with backward recoil knockback on himself from every single bullet!
+      if (f === 4) {
+        ctx.spawnFloatingText({
+          x: fighter.x,
+          y: fighter.y - 68,
+          vy: -0.7,
+          text: 'ASSEMBLING M16!',
+          color: '#fbbf24',
+          life: 32,
+          maxLife: 32,
+        });
+      }
+      if (f === 8 || f === 14) {
+        ctx.playSound('dash');
+        ctx.spawnParticles(
+          createBurstParticles(fighter.x + fighter.facing * 14, fighter.y - 34, '#cbd5e1', 8, 1.0, 3.2, 0.12, 'spark', '#fbbf24')
+        );
+      }
+      if (f === 18) {
+        ctx.spawnFloatingText({
+          x: fighter.x,
+          y: fighter.y - 68,
+          vy: -0.75,
+          text: 'M16 OPEN FIRE!',
+          color: '#ef4444',
+          life: 36,
+          maxLife: 36,
+        });
+      }
+      // 3.0 seconds = 180 frames (frames 18..197), firing every 10 frames (18 bullets total)
+      if (f >= 18 && f <= 198 && (f - 18) % 10 === 0) {
+        const muzzleX = fighter.x + fighter.facing * 26;
+        const muzzleY = fighter.y - 35 + ((f % 20 === 0) ? -2 : 2);
+        const bulletDmg = Math.max(4, Math.round(sp.damage * fighter.specialDamageMultiplier));
+        ctx.spawnProjectile({
+          id: ctx.nextProjectileId(),
+          ownerIndex: fighter.playerIndex,
+          x: muzzleX,
+          y: muzzleY,
+          vx: fighter.facing * 8.8,
+          vy: (Math.random() - 0.5) * 0.25,
+          width: 14,
+          height: 6,
+          damage: bulletDmg,
+          knockbackX: 2.2,
+          knockbackY: -0.6,
+          color: '#fbbf24',
+          effectStyle: 'bullet',
+          lifeFrames: 76,
+          maxLifeFrames: 76,
+          facing: fighter.facing,
+          isSpecial: true,
+        });
+        // Every bullet applies noticeable recoil knockback to Yoni himself!
+        fighter.vx = -fighter.facing * 2.75;
+        ctx.playSound('projectile');
+        ctx.triggerScreenShake(2.2);
+        // Muzzle flash + brass shell casing ejecting backwards!
+        ctx.spawnParticles([
+          ...createBurstParticles(muzzleX, muzzleY, '#fef08a', 6, 1.4, 4.2, 0.02, 'spark', '#ef4444'),
+          {
+            x: fighter.x + fighter.facing * 8,
+            y: fighter.y - 36,
+            vx: -fighter.facing * (1.2 + Math.random() * 1.4),
+            vy: -2.2 - Math.random() * 1.0,
+            size: 3,
+            color: '#f59e0b',
+            life: 22,
+            maxLife: 22,
+            gravity: 0.18,
+            shape: 'square',
+          },
+        ]);
+      } else if (f >= 18) {
+        fighter.vx *= 0.84;
+      }
+      return f >= 204;
+    }
+
+    case 'BEER_SCREWDRIVER': {
+      // Toled invites the enemy for a beer -> enemy is hypnotized to walk over ->
+      // drinks a beer for 1.0s (60f) -> Toled drills into him with a screwdriver for 2.0s (120f)!
+      if (f === 6) {
+        ctx.spawnFloatingText({
+          x: fighter.x,
+          y: fighter.y - 68,
+          vy: -0.7,
+          text: 'WANT A BEER?',
+          color: '#fbbf24',
+          life: 40,
+          maxLife: 40,
+        });
+      }
+      if (f === 12 && !fighter.specialActionTriggered) {
+        fighter.specialActionTriggered = true;
+        ctx.triggerBeerInvite(fighter);
+      }
+      if (f > 12) {
+        return ctx.stepBeerSequence(fighter);
+      }
+      return false;
+    }
+
+    case 'ROLLER_COASTER': {
+      // Matan hops into a roller coaster cart and speeds toward the enemy!
+      // If the enemy doesn't dodge, they get pulled into the cart and ride straight into the wall!
+      if (f === 5) {
+        ctx.spawnFloatingText({
+          x: fighter.x,
+          y: fighter.y - 68,
+          vy: -0.7,
+          text: 'ALL ABOARD!',
+          color: '#f43f5e',
+          life: 36,
+          maxLife: 36,
+        });
+        ctx.playSound('dash');
+      }
+      if (f >= 14) {
+        return ctx.stepRollerCoaster(fighter);
+      }
+      return false;
+    }
+
+    case 'KIPA_BASH': {
+      // Micha uses his kipa as a glowing energy shield and bashes forward!
+      // On hit (handled in MatchEngine.resolveMeleeHit): 1.0s stun -> 2.0s flashbang!
+      if (f === 4) {
+        ctx.spawnFloatingText({
+          x: fighter.x,
+          y: fighter.y - 66,
+          vy: -0.7,
+          text: 'KIPA SHIELD!',
+          color: '#38bdf8',
+          life: 32,
+          maxLife: 32,
+        });
+      }
+      if (f === 8) {
+        ctx.playSound('dash');
+        ctx.spawnSlash({
+          x: fighter.x + fighter.facing * 8,
+          y: fighter.y - 30,
+          facing: fighter.facing,
+          radius: 26,
+          startAngle: -1.1,
+          endAngle: 1.1,
+          color: '#38bdf8',
+          coreColor: '#ffffff',
+          thickness: 5.5,
+          life: 14,
+          maxLife: 14,
+        });
+      }
+      if (f >= 8 && f <= 24) {
+        fighter.vx = fighter.facing * (fighter.attackHasConnected ? 1.2 : 6.6);
+        if (f % 2 === 0 && !fighter.attackHasConnected) {
+          ctx.spawnAfterimage({
+            x: fighter.x,
+            y: fighter.y,
+            facing: fighter.facing,
+            color: '#38bdf8',
+            alpha: 0.78,
+            state: 'SPECIAL',
+          });
+          ctx.spawnParticles(
+            createBurstParticles(fighter.x + fighter.facing * 14, fighter.y - 28, '#38bdf8', 5, 1.0, 3.0, 0.02, 'star', '#ffffff')
+          );
+        }
+      } else {
+        fighter.vx *= 0.7;
+      }
+      return f >= 32;
+    }
+
+    case 'SKIP_CLASS': {
+      // Asaf skips class: 50% Deadlock (laptop 2s -> pull & auto-punch enemy),
+      // 50% University (scribbles on paper 2s -> permanent 1.4x damage buff for ALL abilities)!
+      const isDeadlock = fighter.skipClassBranch === 'DEADLOCK';
+      if (f === 4) {
+        ctx.spawnFloatingText({
+          x: fighter.x,
+          y: fighter.y - 72,
+          vy: -0.7,
+          text: isDeadlock ? 'SKIPPED: DEADLOCK!' : 'SKIPPED: UNIVERSITY!',
+          color: isDeadlock ? '#a855f7' : '#38bdf8',
+          life: 48,
+          maxLife: 48,
+        });
+      }
+      // 2.0 seconds (frames 1..120) gaming or studying animation particles
+      if (f < 120 && f % 8 === 0) {
+        const studyTokens = ['A+', 'dx', '∫', '∑', '1.4X'];
+        const gameTokens = ['GG', 'Q', 'ULT', 'WIN', 'FPS'];
+        const tokens = isDeadlock ? gameTokens : studyTokens;
+        ctx.spawnParticles([
+          {
+            x: fighter.x + fighter.facing * 12 + (Math.random() - 0.5) * 16,
+            y: fighter.y - 40 + (Math.random() - 0.5) * 10,
+            vx: (Math.random() - 0.5) * 0.9,
+            vy: -1.1 - Math.random() * 0.6,
+            size: 3,
+            color: isDeadlock ? (f % 16 === 0 ? '#a855f7' : '#38bdf8') : (f % 16 === 0 ? '#fbbf24' : '#ffffff'),
+            life: 24,
+            maxLife: 24,
+            gravity: -0.02,
+            shape: 'code',
+            text: tokens[(f / 8) % tokens.length],
+          },
+        ]);
+      }
+      if (f === 120 && !fighter.specialActionTriggered) {
+        fighter.specialActionTriggered = true;
+        if (isDeadlock) {
+          ctx.executeDeadlockPullPunch(fighter);
+        } else {
+          fighter.universityBuff = true;
+          ctx.playSound('uppercut');
+          ctx.triggerScreenShake(9);
+          ctx.spawnRing({
+            x: fighter.x,
+            y: fighter.y - 32,
+            radius: 8,
+            maxRadius: 96,
+            color: '#fbbf24',
+            lineWidth: 4,
+            life: 22,
+            maxLife: 22,
+          });
+          ctx.spawnRing({
+            x: fighter.x,
+            y: fighter.y - 32,
+            radius: 4,
+            maxRadius: 68,
+            color: '#a855f7',
+            lineWidth: 2.5,
+            life: 16,
+            maxLife: 16,
+          });
+          ctx.spawnParticles(createBurstParticles(fighter.x, fighter.y - 32, '#fbbf24', 28, 1.8, 5.8, 0.03, 'star', '#ffffff'));
+          ctx.spawnFloatingText({
+            x: fighter.x,
+            y: fighter.y - 72,
+            vy: -0.75,
+            text: 'PERM 1.4X DMG!',
+            color: '#fde047',
+            life: 52,
+            maxLife: 52,
+          });
+        }
+      }
+      return f >= (isDeadlock ? 142 : 136);
+    }
+
+    case 'HOMING_BOTTLE': {
+      // Yahel turns 18 and legally buys alcohol -> throws a high-damage homing beer bottle!
+      if (f === 4) {
+        ctx.spawnFloatingText({
+          x: fighter.x,
+          y: fighter.y - 68,
+          vy: -0.7,
+          text: '18+ LEGAL BEER!',
+          color: '#10b981',
+          life: 36,
+          maxLife: 36,
+        });
+      }
+      if (f === 12 && !fighter.specialActionTriggered) {
+        fighter.specialActionTriggered = true;
+        const bottleDmg = Math.max(24, Math.round(sp.damage * fighter.specialDamageMultiplier));
+        ctx.spawnProjectile({
+          id: ctx.nextProjectileId(),
+          ownerIndex: fighter.playerIndex,
+          x: fighter.x + fighter.facing * 20,
+          y: fighter.y - 38,
+          vx: fighter.facing * 5.0,
+          vy: -1.6,
+          width: 22,
+          height: 22,
+          damage: bottleDmg,
+          knockbackX: 6.2,
+          knockbackY: -3.6,
+          color: '#10b981',
+          effectStyle: 'bottle',
+          behavior: 'homing_bottle',
+          lifeFrames: 185,
+          maxLifeFrames: 185,
+          facing: fighter.facing,
+          isSpecial: true,
+        });
+        ctx.playSound('projectile');
+        ctx.triggerScreenShake(5);
+        ctx.spawnRing({
+          x: fighter.x + fighter.facing * 20,
+          y: fighter.y - 38,
+          radius: 5,
+          maxRadius: 46,
+          color: '#10b981',
+          lineWidth: 3,
+          life: 14,
+          maxLife: 14,
+        });
+        ctx.spawnParticles(createBurstParticles(fighter.x + fighter.facing * 20, fighter.y - 38, '#10b981', 16, 1.4, 4.6, 0.06, 'star', '#fde047'));
+      }
+      return f >= 28;
+    }
+
+    case 'PROTEST_DRIVEBY': {
+      // Ziv Guy calls his friends from the protest — a van drives by throwing a dense volley of protest signs!
+      if (f === 5) {
+        ctx.spawnFloatingText({
+          x: fighter.x,
+          y: fighter.y - 68,
+          vy: -0.7,
+          text: 'PROTEST SQUAD!',
+          color: '#60a5fa',
+          life: 40,
+          maxLife: 40,
+        });
+      }
+      if (f === 14 && !fighter.specialActionTriggered) {
+        fighter.specialActionTriggered = true;
+        const startX = fighter.facing === 1 ? STAGE_LEFT - 36 : STAGE_RIGHT + 36;
+        const signDmg = Math.max(5, Math.round(sp.damage * fighter.specialDamageMultiplier));
+        ctx.spawnProjectile({
+          id: ctx.nextProjectileId(),
+          ownerIndex: fighter.playerIndex,
+          x: startX,
+          y: 122,
+          vx: fighter.facing * 6.0,
+          vy: 0,
+          width: 56,
+          height: 28,
+          damage: signDmg,
+          knockbackX: 3.2,
+          knockbackY: -1.8,
+          color: '#60a5fa',
+          effectStyle: 'protest_van',
+          behavior: 'protest_van',
+          dropCooldown: 7,
+          lifeFrames: 135,
+          maxLifeFrames: 135,
+          facing: fighter.facing,
+          isSpecial: true,
+        });
+        ctx.playSound('dash');
+        ctx.triggerScreenShake(6);
+      }
+      return f >= 30;
     }
 
     case 'PROJECTILE': {
