@@ -691,13 +691,34 @@ export class MatchEngine {
   private resolveStageHazards(): void {
     if (this.hazardManager.disabled) return;
 
-    for (const fighter of this.fighters) {
-      if (fighter.state === 'KO' || fighter.invulnerableFrames > 0) continue;
+    // Gentle outdoor wind gust pushes both fighters across the Smoking Area pavement
+    const gustForce = this.hazardManager.getActiveGustForce();
+    if (gustForce !== 0) {
+      for (const fighter of this.fighters) {
+        if (fighter.state === 'KO') continue;
+        fighter.x = Math.max(
+          this.activeStageLeft,
+          Math.min(this.activeStageRight, fighter.x + gustForce)
+        );
+      }
+    }
 
+    for (const fighter of this.fighters) {
+      if (fighter.state === 'KO') continue;
+
+      if (fighter.smokeHazeFrames > 0) fighter.smokeHazeFrames--;
+      if (this.hazardManager.isSmokeHazeAt(fighter.x, fighter.y)) {
+        fighter.smokeHazeFrames = 24;
+      }
+
+      if (fighter.invulnerableFrames > 0) continue;
+
+      const isDuckingOrBlocking = fighter.state === 'BLOCK';
       const hit = this.hazardManager.evaluateHitForFighter(
         fighter.playerIndex,
         fighter.getHurtbox(),
-        rectsOverlap
+        rectsOverlap,
+        isDuckingOrBlocking
       );
       if (!hit) continue;
 

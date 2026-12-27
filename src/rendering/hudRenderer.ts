@@ -486,6 +486,13 @@ function drawStatusPills(
       fg: '#ffe4e6',
     });
   }
+  if (fighter.smokeHazeFrames > 0) {
+    pills.push({
+      label: 'HAZE SLOW',
+      bg: '#475569',
+      fg: '#e2e8f0',
+    });
+  }
   if (fighter.glitchFrames > 0) {
     pills.push({
       label: `GLITCH ${(fighter.glitchFrames / FIXED_FPS).toFixed(1)}s`,

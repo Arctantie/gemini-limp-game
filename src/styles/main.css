@@ -1475,9 +1475,15 @@ select {
 .stage-showcase-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
+  gap: 12px;
   flex: 1;
+  align-content: start;
   align-items: stretch;
+  overflow-y: auto;
+  max-height: calc(100dvh - 210px);
+  padding: 2px 4px 6px 2px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--gold) #0c1324;
 }
 
 .stage-select-card {
@@ -1485,17 +1491,17 @@ select {
   text-align: left;
   background: var(--bg-panel);
   border: 3px solid var(--border-pixel);
-  padding: 10px;
+  padding: 8px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 7px;
   color: #ffffff;
   box-shadow: 0 5px 0 #070b15;
   transition: transform 0.1s ease, border-color 0.14s ease, box-shadow 0.14s ease;
 }
 
 .stage-select-card:hover {
-  transform: translateY(-3px);
+  transform: translateY(-2px);
   border-color: var(--stage-accent, var(--gold));
 }
 
@@ -1539,28 +1545,202 @@ select {
 .stage-select-meta {
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  padding: 2px 2px 4px;
+  gap: 4px;
+  padding: 2px 2px 2px;
 }
 
 .stage-select-name {
-  font-size: 11px;
+  font-size: 10px;
   color: #ffffff;
-  line-height: 1.3;
+  line-height: 1.25;
 }
 
 .stage-select-sub {
   font-family: var(--font-body);
-  font-size: 20px;
+  font-size: 18px;
   color: var(--stage-accent, var(--gold-light));
   line-height: 1.05;
 }
 
 .stage-select-hazards {
   font-family: var(--font-body);
-  font-size: 17px;
+  font-size: 15.5px;
   color: #b7c8e4;
-  line-height: 1.15;
+  line-height: 1.12;
+}
+
+/* ================= DEDICATED CPU DIFFICULTY SCREEN ================= */
+.cpu-diff-stage-preview-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  background: #0c1324;
+  border: 2px solid var(--border-pixel);
+  padding: 10px 14px;
+  box-shadow: 0 4px 0 #070b15;
+}
+
+.cpu-diff-mini-stage {
+  width: 160px;
+  height: 90px;
+  flex-shrink: 0;
+  border: 2px solid var(--border-bright);
+  background: #070c18;
+}
+
+.cpu-diff-stage-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cpu-diff-stage-kicker {
+  font-size: 7.5px;
+  color: var(--gold-light);
+  letter-spacing: 0.08em;
+}
+
+.cpu-diff-stage-name {
+  font-size: 13px;
+  color: #ffffff;
+}
+
+.cpu-diff-stage-sub {
+  font-family: var(--font-body);
+  font-size: 19px;
+  color: #bfd0ea;
+}
+
+.cpu-tier-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  flex: 1;
+  align-content: center;
+}
+
+.cpu-tier-card {
+  cursor: pointer;
+  text-align: left;
+  background: var(--bg-panel);
+  border: 3px solid var(--border-pixel);
+  padding: 18px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  color: #ffffff;
+  box-shadow: 0 6px 0 #070b15;
+  transition: transform 0.1s ease, border-color 0.14s ease, box-shadow 0.14s ease, background-color 0.14s ease;
+}
+
+.cpu-tier-card:hover {
+  transform: translateY(-3px);
+  border-color: var(--tier-accent, var(--gold));
+}
+
+.cpu-tier-card.is-selected {
+  border-color: var(--tier-accent, var(--gold));
+  background: #182744;
+  box-shadow: 0 0 0 2px var(--tier-accent, var(--gold)), 0 7px 0 #070b15;
+}
+
+.cpu-tier-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cpu-tier-badge {
+  font-size: 7.5px;
+  padding: 4px 7px;
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid var(--tier-accent, var(--gold));
+  color: var(--tier-accent, var(--gold));
+}
+
+.cpu-tier-pips {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.cpu-pip {
+  width: 10px;
+  height: 12px;
+  background: #1d2b47;
+  border: 1px solid #3c517a;
+}
+
+.cpu-pip.is-filled {
+  background: var(--tier-accent, var(--gold));
+  border-color: #ffffff;
+}
+
+.cpu-tier-name {
+  font-size: clamp(16px, 2.2vw, 24px);
+  color: var(--tier-accent, var(--gold));
+  text-shadow: 2px 2px 0 #070b15;
+}
+
+.cpu-tier-desc {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: 19px;
+  line-height: 1.22;
+  color: #cbd5e1;
+  flex: 1;
+}
+
+.cpu-tier-cta {
+  font-size: 8.5px;
+  padding: 8px 10px;
+  text-align: center;
+  background: #0d1527;
+  border: 2px solid #2b4069;
+  color: #e2e8f0;
+}
+
+.cpu-tier-card.is-selected .cpu-tier-cta {
+  background: var(--tier-accent, var(--gold));
+  border-color: #0b1120;
+  color: #0b1120;
+}
+
+/* ================= GAMEPAD TOAST & CONTROLLER LEGEND ================= */
+.gamepad-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  transform: translate(-50%, 16px);
+  z-index: 60;
+  pointer-events: none;
+  opacity: 0;
+  background: #0e172a;
+  border: 2px solid var(--cyan);
+  box-shadow: 0 5px 0 #050812, 0 0 18px rgba(0, 217, 255, 0.3);
+  color: #e0f2fe;
+  font-size: 9px;
+  padding: 9px 16px;
+  letter-spacing: 0.05em;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+.gamepad-toast.is-visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+.controller-legend-group {
+  border-top: 1px solid #243559;
+  padding-top: 4px;
+  margin-top: 2px;
+  width: 100%;
+  justify-content: center;
+}
+
+.legend-pad {
+  background: #0284c7;
+  color: #ffffff;
 }
 
 .stage-select-footer {
@@ -1611,38 +1791,74 @@ select {
 
 @media (max-height: 460px) {
   .stage-select-screen {
-    padding: 8px 10px 10px;
-    gap: 8px;
+    padding: 6px 10px 8px;
+    gap: 6px;
   }
   .stage-select-header {
-    padding: 6px 10px;
+    padding: 5px 10px;
   }
   .stage-showcase-grid {
-    gap: 10px;
+    gap: 8px;
+    max-height: calc(100dvh - 154px);
   }
   .stage-select-card {
-    padding: 6px;
-    gap: 5px;
+    padding: 5px;
+    gap: 4px;
   }
   .stage-select-name {
-    font-size: 8.5px;
+    font-size: 8px;
   }
   .stage-select-sub {
-    font-size: 15px;
+    font-size: 14px;
   }
   .stage-select-hazards {
-    font-size: 13px;
+    font-size: 12.5px;
   }
   .stage-select-footer {
-    padding: 8px 10px;
+    padding: 6px 10px;
   }
   .stage-nav-hint {
     display: none;
+  }
+  .cpu-diff-stage-preview-row {
+    padding: 6px 10px;
+    gap: 10px;
+  }
+  .cpu-diff-mini-stage {
+    width: 112px;
+    height: 63px;
+  }
+  .cpu-diff-stage-name {
+    font-size: 10px;
+  }
+  .cpu-diff-stage-sub {
+    font-size: 15px;
+  }
+  .cpu-tier-grid {
+    gap: 10px;
+  }
+  .cpu-tier-card {
+    padding: 10px 10px;
+    gap: 6px;
+  }
+  .cpu-tier-name {
+    font-size: 14px;
+  }
+  .cpu-tier-desc {
+    font-size: 14px;
+    line-height: 1.12;
+  }
+  .cpu-tier-cta {
+    font-size: 7px;
+    padding: 6px 6px;
   }
 }
 
 @media (max-width: 680px) and (orientation: portrait) {
   .stage-showcase-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .cpu-tier-grid {
     grid-template-columns: 1fr;
   }
 }

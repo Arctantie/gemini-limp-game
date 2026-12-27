@@ -1,6 +1,4 @@
-import { CPU_DIFFICULTY_PRESETS } from '../engine/ai';
 import type {
-  CpuDifficulty,
   FighterConfig,
   HouseRules,
   LoadedFighterSprites,
@@ -22,7 +20,6 @@ export interface CharacterSelectState {
   roster: FighterConfig[];
   sprites: Map<string, LoadedFighterSprites>;
   mode: MatchMode;
-  cpuDifficulty: CpuDifficulty;
   p1Id: string;
   p2Id: string;
   activeSlot: 0 | 1;
@@ -36,7 +33,6 @@ export interface CharacterSelectCallbacks {
   onSelectFighter: (slot: 0 | 1, fighterId: string) => void;
   onSwitchActiveSlot: (slot: 0 | 1) => void;
   onChangeMode: (mode: MatchMode) => void;
-  onChangeCpuDifficulty: (difficulty: CpuDifficulty) => void;
   onToggleHouseRule: (rule: keyof HouseRules) => void;
   onToggleMute: () => void;
   onChangeTouchMoveMode: (mode: TouchMoveMode) => void;
@@ -157,7 +153,9 @@ export function renderCharacterSelect(
           <div class="brand-badge">${
             online
               ? `ONLINE 1V1 • ROOM ${online.roomCode} • ${online.role === 'HOST' ? 'YOU ARE P1 (HOST)' : 'YOU ARE P2 (GUEST)'}`
-              : 'STEP 1 OF 2 • FIGHTER SELECT'
+              : state.mode === 'CPU'
+                ? 'STEP 1 OF 3 • FIGHTER SELECT'
+                : 'STEP 1 OF 2 • FIGHTER SELECT'
           }</div>
           <h1 class="game-title">AVIV SHOWDOWN</h1>
         </div>
@@ -350,40 +348,13 @@ export function renderCharacterSelect(
         </article>
       </div>
 
-      <!-- HOUSE RULES & CPU DIFFICULTY BAR -->
+      <!-- HOUSE RULES BAR -->
       <section class="house-rules-block" id="house-rules-bar" aria-label="House Rules Modifiers">
         <div class="setup-heading-row">
           <div class="setup-heading-left">
             <span class="setup-label">HOUSE RULES ${online?.role === 'GUEST' ? '(HOST CONTROLS)' : ''}</span>
             <span class="setup-hint">${activeRuleCount > 0 ? `${activeRuleCount} ACTIVE` : 'STANDARD RULES'}</span>
           </div>
-          ${
-            !isOnline && state.mode === 'CPU'
-              ? `
-                <div class="cpu-difficulty-bar" id="cpu-difficulty-selector" role="group" aria-label="CPU Difficulty">
-                  <span class="cpu-diff-label">CPU AI:</span>
-                  <div class="mode-toggle cpu-diff-toggle">
-                    ${(['easy', 'medium', 'hard'] as const)
-                      .map((lvl) => {
-                        const preset = CPU_DIFFICULTY_PRESETS[lvl];
-                        const active = state.cpuDifficulty === lvl;
-                        return `
-                          <button
-                            type="button"
-                            id="cpu-diff-${lvl}-btn"
-                            data-cpu-diff="${lvl}"
-                            class="mode-btn cpu-diff-btn cpu-diff-${lvl} ${active ? 'is-active' : ''}"
-                            aria-pressed="${active}"
-                            title="${preset.description}"
-                          >${preset.label}</button>
-                        `;
-                      })
-                      .join('')}
-                  </div>
-                </div>
-              `
-              : ''
-          }
         </div>
         <div class="house-rules-grid house-rules-wide">
           ${HOUSE_RULE_ITEMS.map((item) => {
@@ -440,13 +411,6 @@ export function renderCharacterSelect(
   container.querySelector('#next-stage-btn')?.addEventListener('click', cb.onProceedToStageSelect);
   container.querySelector('#online-ready-btn')?.addEventListener('click', () => cb.onToggleOnlineReady?.());
   container.querySelector('#online-disconnect-btn')?.addEventListener('click', () => cb.onDisconnectOnline?.());
-
-  container.querySelectorAll<HTMLButtonElement>('button[data-cpu-diff]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const diff = btn.dataset.cpuDiff as CpuDifficulty | undefined;
-      if (diff) cb.onChangeCpuDifficulty(diff);
-    });
-  });
 
   if (!isOnline) {
     container.querySelector('#pick-p1-tab')?.addEventListener('click', () => cb.onSwitchActiveSlot(0));

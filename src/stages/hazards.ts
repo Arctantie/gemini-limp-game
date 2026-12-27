@@ -64,11 +64,33 @@ export class StageHazardManager {
     if (this.disabled) return false;
     return this.hazards.some(
       (h) =>
-        h.kind === 'AIR_TRACK' &&
+        (h.kind === 'AIR_TRACK' || h.kind === 'SPILLED_DRINK') &&
         h.phase === 'ACTIVE' &&
         x >= h.x - h.width / 2 &&
         x <= h.x + h.width / 2
     );
+  }
+
+  public isSmokeHazeAt(x: number, y: number): boolean {
+    if (this.disabled) return false;
+    return this.hazards.some(
+      (h) =>
+        h.kind === 'SMOKE_CLOUD' &&
+        h.phase === 'ACTIVE' &&
+        x >= h.x - h.width / 2 &&
+        x <= h.x + h.width / 2 &&
+        y >= h.y - h.height &&
+        y <= h.y + 12
+    );
+  }
+
+  /** Returns active gentle horizontal wind velocity (px/tick) during Outdoor Gust hazard. */
+  public getActiveGustForce(): number {
+    if (this.disabled) return 0;
+    const gust = this.hazards.find((h) => h.kind === 'OUTDOOR_GUST' && h.phase === 'ACTIVE');
+    if (!gust) return 0;
+    const env = Math.sin(gust.progress * Math.PI);
+    return gust.direction * (0.65 + env * 1.15);
   }
 
   public step(onTelegraphWarn: () => void): void {
@@ -77,7 +99,7 @@ export class StageHazardManager {
       return;
     }
 
-    // Spawn new hazard periodically (max 1 damage hazard + 1 air-track at a time for fairness)
+    // Spawn new hazard periodically (max 1 damage hazard + 1 zone hazard at a time for fairness)
     if (this.nextSpawnCooldown > 0) {
       this.nextSpawnCooldown--;
     } else if (this.hazards.length < 2) {
@@ -107,27 +129,47 @@ export class StageHazardManager {
       h.progress = 1 - h.timerFrames / Math.max(1, h.maxTimerFrames);
 
       if (h.kind === 'PENDULUM') {
-        // Swings smoothly across upper/mid arena around center ceiling pivot
         const angle = Math.sin(h.progress * Math.PI * 2 - Math.PI / 2) * 0.96 * h.direction;
         const armLen = 124;
         h.x = STAGE_WIDTH / 2 + Math.sin(angle) * armLen;
         h.y = 54 + Math.cos(angle) * armLen;
       } else if (h.kind === 'GANTRY_CRANE') {
-        // Sweeps smoothly across mid-air just above the industrial catwalk
         const startX = h.direction === 1 ? STAGE_LEFT - 12 : STAGE_RIGHT + 12;
         const endX = h.direction === 1 ? STAGE_RIGHT + 12 : STAGE_LEFT - 12;
         h.x = startX + (endX - startX) * h.progress;
         h.y = 148 + Math.sin(h.progress * Math.PI * 3) * 6;
       } else if (h.kind === 'ROLLING_CHAIR') {
-        // Zips across the classroom floor
         const startX = h.direction === 1 ? STAGE_LEFT - 18 : STAGE_RIGHT + 18;
         const endX = h.direction === 1 ? STAGE_RIGHT + 18 : STAGE_LEFT - 18;
         h.x = startX + (endX - startX) * h.progress;
         h.y = GROUND_Y;
-      } else if (h.kind === 'TEXTBOOK_DROP') {
-        // Drops rapidly from ceiling onto the floor, then bounces briefly
+      } else if (h.kind === 'TEXTBOOK_DROP' || h.kind === 'SANDBAG_DROP') {
         const dropT = Math.min(1, h.progress * 2.3);
         h.y = 50 + (GROUND_Y - 50) * (dropT * dropT);
+      } else if (h.kind === 'LUNCH_TRAY') {
+        const startX = h.direction === 1 ? STAGE_LEFT - 20 : STAGE_RIGHT + 20;
+        const endX = h.direction === 1 ? STAGE_RIGHT + 20 : STAGE_LEFT - 20;
+        h.x = startX + (endX - startX) * h.progress;
+        h.y = GROUND_Y - 38 + Math.sin(h.progress * Math.PI * 4) * 5;
+      } else if (h.kind === 'FOOD_CART') {
+        const startX = h.direction === 1 ? STAGE_LEFT - 26 : STAGE_RIGHT + 26;
+        const endX = h.direction === 1 ? STAGE_RIGHT + 26 : STAGE_LEFT - 26;
+        h.x = startX + (endX - startX) * h.progress;
+        h.y = GROUND_Y;
+      } else if (h.kind === 'MIC_FEEDBACK') {
+        // Expanding circular shockwave ring radiating out from the auditorium podium
+        h.width = 24 + h.progress * 220;
+        h.height = 24 + h.progress * 220;
+      } else if (h.kind === 'PATROL_FLASHLIGHT') {
+        const startX = h.direction === 1 ? STAGE_LEFT + 16 : STAGE_RIGHT - 16;
+        const endX = h.direction === 1 ? STAGE_RIGHT - 16 : STAGE_LEFT + 16;
+        h.x = startX + (endX - startX) * h.progress;
+        h.y = GROUND_Y - 40;
+      } else if (h.kind === 'SMOKE_CLOUD') {
+        const startX = h.direction === 1 ? STAGE_LEFT + 60 : STAGE_RIGHT - 60;
+        const endX = h.direction === 1 ? STAGE_RIGHT - 60 : STAGE_LEFT + 60;
+        h.x = startX + (endX - startX) * h.progress;
+        h.y = GROUND_Y - 6;
       }
 
       if (h.timerFrames <= 0) {
@@ -141,7 +183,10 @@ export class StageHazardManager {
 
     switch (h.kind) {
       case 'AIR_TRACK':
-        return null; // Surface modifier, not a damage hitbox
+      case 'SPILLED_DRINK':
+      case 'SMOKE_CLOUD':
+      case 'OUTDOOR_GUST':
+        return null; // Surface / status / wind modifiers, not direct damage hitboxes
       case 'PENDULUM':
         return { x: h.x - 13, y: h.y - 13, w: 26, h: 26 };
       case 'CIRCUIT_SPARK':
@@ -161,21 +206,48 @@ export class StageHazardManager {
       case 'TEXTBOOK_DROP':
         if (h.progress > 0.72) return null;
         return { x: h.x - 18, y: h.y - 24, w: 36, h: 24 };
+      case 'LUNCH_TRAY':
+        return { x: h.x - 16, y: h.y - 7, w: 32, h: 14 };
+      case 'FOOD_CART':
+        return { x: h.x - 21, y: GROUND_Y - 34, w: 42, h: 34 };
+      case 'MIC_FEEDBACK': {
+        const r = h.width / 2;
+        return { x: h.x - r, y: h.y - 28, w: h.width, h: 56 };
+      }
+      case 'SPOTLIGHT_FLARE':
+        return { x: h.x - h.width / 2, y: GROUND_Y - 155, w: h.width, h: 155 };
+      case 'SANDBAG_DROP':
+        if (h.progress > 0.74) return null;
+        return { x: h.x - 16, y: h.y - 28, w: 32, h: 28 };
+      case 'PATROL_FLASHLIGHT':
+        // High sweeping light cone — standing fighters get hit; ducking/blocking avoids it!
+        return { x: h.x - 22, y: GROUND_Y - 58, w: 44, h: 22 };
     }
   }
 
   public evaluateHitForFighter(
     playerIndex: 0 | 1,
     hurtbox: Rect,
-    overlaps: (a: Rect, b: Rect) => boolean
+    overlaps: (a: Rect, b: Rect) => boolean,
+    isBlockingOrDucking = false
   ): HazardHitEvent | null {
     if (this.disabled) return null;
 
     for (const h of this.hazards) {
       if (h.hitCooldowns[playerIndex] > 0) continue;
+      if (h.kind === 'PATROL_FLASHLIGHT' && isBlockingOrDucking) continue;
+
       const box = this.getHazardHitbox(h);
       if (!box) continue;
       if (!overlaps(box, hurtbox)) continue;
+
+      // For expanding Mic Feedback ring, only hit fighters near the outer shockwave edge
+      if (h.kind === 'MIC_FEEDBACK') {
+        const fighterCx = hurtbox.x + hurtbox.w / 2;
+        const distFromPodium = Math.abs(fighterCx - h.x);
+        const ringRadius = h.width / 2;
+        if (distFromPodium < ringRadius - 24 || distFromPodium > ringRadius + 12) continue;
+      }
 
       h.hitCooldowns[playerIndex] = 36;
       const fighterCx = hurtbox.x + hurtbox.w / 2;
@@ -217,7 +289,7 @@ export class StageHazardManager {
             hazard: h,
             damage: h.damage,
             knockbackX: pushDir * 1.4,
-            knockbackY: -9.6, // Launches fighter skyward for air combos!
+            knockbackY: -9.6,
             stunFrames: 10,
             label: 'STEAM LAUNCH!',
             color: '#e2e8f0',
@@ -262,6 +334,66 @@ export class StageHazardManager {
             label: 'POP QUIZ!',
             color: '#fbbf24',
           };
+        case 'LUNCH_TRAY':
+          return {
+            hazard: h,
+            damage: h.damage,
+            knockbackX: h.direction * 4.6,
+            knockbackY: -2.4,
+            stunFrames: 14,
+            label: 'TRAY BONK!',
+            color: '#4ade80',
+          };
+        case 'FOOD_CART':
+          return {
+            hazard: h,
+            damage: h.damage,
+            knockbackX: h.direction * 5.8,
+            knockbackY: -4.2,
+            stunFrames: 18,
+            label: 'LUNCH CART!',
+            color: '#fbbf24',
+          };
+        case 'MIC_FEEDBACK':
+          return {
+            hazard: h,
+            damage: h.damage,
+            knockbackX: pushDir * 5.4,
+            knockbackY: -2.6,
+            stunFrames: 15,
+            label: 'SCREECH!',
+            color: '#f43f5e',
+          };
+        case 'SPOTLIGHT_FLARE':
+          return {
+            hazard: h,
+            damage: h.damage,
+            knockbackX: pushDir * 3.2,
+            knockbackY: -2.2,
+            stunFrames: 16,
+            label: 'SPOTLIGHT!',
+            color: '#fef08a',
+          };
+        case 'SANDBAG_DROP':
+          return {
+            hazard: h,
+            damage: h.damage,
+            knockbackX: pushDir * 2.8,
+            knockbackY: -2.2,
+            stunFrames: 16,
+            label: 'SANDBAG!',
+            color: '#f59e0b',
+          };
+        case 'PATROL_FLASHLIGHT':
+          return {
+            hazard: h,
+            damage: h.damage,
+            knockbackX: h.direction * 4.4,
+            knockbackY: -2.6,
+            stunFrames: 16,
+            label: 'CAUGHT!',
+            color: '#fde047',
+          };
         default:
           return null;
       }
@@ -274,7 +406,6 @@ export class StageHazardManager {
     const list = this.stage.hazards;
     if (list.length === 0) return;
 
-    // Pick a different hazard than the previous one for variety
     let idx = Math.floor(Math.random() * list.length);
     if (list.length > 1 && idx === this.lastHazardIndex) {
       idx = (idx + 1) % list.length;
@@ -312,7 +443,6 @@ export class StageHazardManager {
         height = 24;
         break;
       case 'STEAM_VENT':
-        // Center grate (312) sits directly beneath the industrial catwalk so steam launches fighters up onto it!
         x = [centerX - 140, centerX, centerX + 140][Math.floor(Math.random() * 3)];
         width = 48;
         height = 132;
@@ -339,6 +469,60 @@ export class StageHazardManager {
         y = 50;
         width = 36;
         height = 24;
+        break;
+      case 'SPILLED_DRINK':
+        x = [centerX - 140, centerX, centerX + 140][Math.floor(Math.random() * 3)];
+        width = 128;
+        height = 10;
+        break;
+      case 'LUNCH_TRAY':
+        x = dir === 1 ? STAGE_LEFT : STAGE_RIGHT;
+        y = GROUND_Y - 38;
+        width = 32;
+        height = 14;
+        break;
+      case 'FOOD_CART':
+        x = dir === 1 ? STAGE_LEFT : STAGE_RIGHT;
+        y = GROUND_Y;
+        width = 42;
+        height = 34;
+        break;
+      case 'MIC_FEEDBACK':
+        // Matches podium mic position in center-back of Auditorium
+        x = centerX;
+        y = GROUND_Y - 40;
+        width = 24;
+        height = 24;
+        break;
+      case 'SPOTLIGHT_FLARE':
+        x = [centerX - 160, centerX, centerX + 160][Math.floor(Math.random() * 3)];
+        y = GROUND_Y;
+        width = 66;
+        height = 155;
+        break;
+      case 'SANDBAG_DROP':
+        x = STAGE_LEFT + 78 + Math.random() * (STAGE_RIGHT - STAGE_LEFT - 156);
+        y = 50;
+        width = 32;
+        height = 28;
+        break;
+      case 'PATROL_FLASHLIGHT':
+        x = dir === 1 ? STAGE_LEFT : STAGE_RIGHT;
+        y = GROUND_Y - 40;
+        width = 44;
+        height = 22;
+        break;
+      case 'SMOKE_CLOUD':
+        x = dir === 1 ? STAGE_LEFT + 60 : STAGE_RIGHT - 60;
+        y = GROUND_Y - 6;
+        width = 108;
+        height = 68;
+        break;
+      case 'OUTDOOR_GUST':
+        x = centerX;
+        y = GROUND_Y - 48;
+        width = STAGE_RIGHT - STAGE_LEFT;
+        height = 96;
         break;
     }
 

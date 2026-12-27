@@ -228,6 +228,7 @@ function serializeFighter(f: Fighter): FighterSnapshot {
     cst: f.coasterActive,
     cstr: f.coasterRidingWithEnemy,
     cstt: f.coasterTrappedFrames,
+    smk: f.smokeHazeFrames,
     cc: f.comboCount,
     gnd: f.isGrounded,
     op: f.isOnPlatform,
@@ -561,6 +562,7 @@ export class GuestMatchSyncer {
       f.coasterActive = Boolean(fs.cst);
       f.coasterRidingWithEnemy = Boolean(fs.cstr);
       f.coasterTrappedFrames = fs.cstt ?? 0;
+      f.smokeHazeFrames = fs.smk ?? 0;
       f.comboCount = fs.cc;
       f.applyNetGrounding(fs.gnd, fs.op);
 

@@ -1,4 +1,5 @@
 import type { InputState } from '../engine/types';
+import { GamepadManager, type GamepadCombatSnapshot } from './gamepad';
 
 export type VirtualAction =
   | 'left'
@@ -45,14 +46,11 @@ const MOBILE_DROP_WINDOW_MS = 420;
 const SIMULTANEOUS_THROW_WINDOW_MS = 95;
 
 /**
- * Manages full keyboard input (P1 + P2) and virtual multi-touch controls:
- * - Double-tap Left/Right for PC & D-Pad Dodge Dash, plus Joystick double-flick Dash
- * - Simultaneous Light + Heavy (within ~95ms window) for PC Guard-Break Throw
- * - Contextual mobile Grab (plus double-tap Heavy Grab)
- * - One-way platform drop-through (PC: S / ArrowDown; Mobile: Down on D-Pad/Joystick or double-tap Block)
- * - Combined single-player polling for Online 1v1 so either player can use WASD, Arrows, or Touch
+ * Manages full keyboard input (P1 + P2), plug-and-play PC Gamepad controllers
+ * (Gamepad 0 -> P1, Gamepad 1 -> P2), and virtual multi-touch controls.
  */
 export class InputManager {
+  public readonly gamepads = new GamepadManager();
   private readonly pressedCodes = new Set<string>();
   private readonly virtualActions: Record<VirtualAction, boolean> = {
     left: false,
@@ -71,6 +69,7 @@ export class InputManager {
   private prevP2: RawPlayerState = emptyRaw();
   private prevCombined: RawPlayerState = emptyRaw();
   private matchActive = false;
+  private lastStartPressed = false;
 
   // Double-tap dash timers per player & direction
   private lastTapLeft: [number, number] = [0, 0];
@@ -96,6 +95,13 @@ export class InputManager {
     if (!active) {
       this.clearAll();
     }
+  }
+
+  /** True if either connected gamepad tapped Start/Options during the last combat poll. */
+  public consumeGamepadStartPressed(): boolean {
+    const fired = this.lastStartPressed;
+    this.lastStartPressed = false;
+    return fired;
   }
 
   /** Directly queues a directional Dodge Dash from mobile Joystick double-flick or D-Pad double-tap. */
@@ -155,9 +161,28 @@ export class InputManager {
     window.removeEventListener('keydown', this.handleKeyDown);
     window.removeEventListener('keyup', this.handleKeyUp);
     window.removeEventListener('blur', this.handleBlur);
+    this.gamepads.destroy();
+  }
+
+  private mergePadIntoRaw(slot: 0 | 1, raw: RawPlayerState, pad: GamepadCombatSnapshot): void {
+    if (!pad.connected) return;
+    if (pad.left) raw.left = true;
+    if (pad.right) raw.right = true;
+    if (pad.down) raw.down = true;
+    if (pad.jump) raw.jump = true;
+    if (pad.light) raw.light = true;
+    if (pad.heavy) raw.heavy = true;
+    if (pad.block) raw.block = true;
+    if (pad.special) raw.special = true;
+    if (pad.grab) raw.grab = true;
+    if (pad.dash) raw.dash = true;
+    if (pad.dashDir !== 0) this.pendingDashDir[slot] = pad.dashDir;
+    if (pad.startPressed) this.lastStartPressed = true;
   }
 
   public pollInputs(): [InputState, InputState] {
+    const [gp1, gp2] = this.gamepads.pollCombat();
+
     const p1Raw: RawPlayerState = {
       left: this.pressedCodes.has('KeyA') || this.virtualActions.left,
       right: this.pressedCodes.has('KeyD') || this.virtualActions.right,
@@ -173,6 +198,7 @@ export class InputManager {
       dash: this.virtualActions.dash,
       grab: this.virtualActions.grab,
     };
+    this.mergePadIntoRaw(0, p1Raw, gp1);
 
     const p2Raw: RawPlayerState = {
       left: this.pressedCodes.has('ArrowLeft'),
@@ -186,6 +212,7 @@ export class InputManager {
       dash: false,
       grab: false,
     };
+    this.mergePadIntoRaw(1, p2Raw, gp2);
 
     const p1 = this.toInputState(0, p1Raw, this.prevP1);
     const p2 = this.toInputState(1, p2Raw, this.prevP2);
@@ -197,9 +224,11 @@ export class InputManager {
 
   /**
    * Single-device combined poll used in Online 1v1 so either player can play comfortably
-   * with WASD + F/G/H/Space, Arrow keys + J/K/L/Enter, or mobile touch controls.
+   * with WASD + F/G/H/Space, Arrow keys + J/K/L/Enter, PC Gamepad, or mobile touch controls.
    */
   public pollCombinedLocalInput(): InputState {
+    const [gp1] = this.gamepads.pollCombat();
+
     const combinedRaw: RawPlayerState = {
       left:
         this.pressedCodes.has('KeyA') ||
@@ -239,6 +268,7 @@ export class InputManager {
       dash: this.virtualActions.dash,
       grab: this.virtualActions.grab,
     };
+    this.mergePadIntoRaw(0, combinedRaw, gp1);
 
     // Merge any double-tap dash from Arrow keys into slot 0
     if (this.pendingDashDir[0] === 0 && this.pendingDashDir[1] !== 0) {
@@ -261,7 +291,7 @@ export class InputManager {
     const dropPressed = (cur.down && !prev.down) || this.pendingDrop[playerIdx];
     this.pendingDrop[playerIdx] = false;
 
-    let throwPressed = this.pendingThrow[playerIdx];
+    let throwPressed = this.pendingThrow[playerIdx] || (cur.grab && !prev.grab);
     this.pendingThrow[playerIdx] = false;
 
     // Detect simultaneous Light + Heavy press within ~95ms grace window on PC!

@@ -33,6 +33,15 @@ export function renderStage(ctx: CanvasRenderingContext2D, stageId: StageId, fra
     case 'nachson_class':
       renderNachsonClass(ctx, frameTick);
       break;
+    case 'school_cafeteria':
+      renderSchoolCafeteria(ctx, frameTick);
+      break;
+    case 'auditorium':
+      renderAuditorium(ctx, frameTick);
+      break;
+    case 'smoking_area':
+      renderSmokingArea(ctx, frameTick);
+      break;
   }
 
   const stage = getStageConfig(stageId);
@@ -784,6 +793,507 @@ function renderNachsonClass(ctx: CanvasRenderingContext2D, frameTick: number): v
 }
 
 /* ============================================================================
+ * MAP 4: THE SCHOOL CAFETERIA (GREEN TABLES/CHAIRS, SERVING COUNTER & MENU)
+ * ==========================================================================*/
+function renderSchoolCafeteria(ctx: CanvasRenderingContext2D, frameTick: number): void {
+  // 1. Bright tiled cafeteria wall + ceiling grid
+  const wallGrad = ctx.createLinearGradient(0, WORLD_TOP, 0, 202);
+  wallGrad.addColorStop(0, '#162632');
+  wallGrad.addColorStop(0.28, '#233c46');
+  wallGrad.addColorStop(0.7, '#2d4f54');
+  wallGrad.addColorStop(1, '#26444a');
+  ctx.fillStyle = wallGrad;
+  ctx.fillRect(0, WORLD_TOP, STAGE_WIDTH, 202 - WORLD_TOP);
+
+  // Bright ceiling panels & pendant lamps
+  ctx.fillStyle = '#13212c';
+  ctx.fillRect(0, WORLD_TOP, STAGE_WIDTH, 48 - WORLD_TOP);
+  ctx.fillStyle = '#3b646b';
+  ctx.fillRect(0, 47, STAGE_WIDTH, 2);
+  for (const lx of [96, 240, 384, 528]) {
+    const glow = ctx.createRadialGradient(lx, 56, 4, lx, 112, 86);
+    glow.addColorStop(0, 'rgba(254, 249, 195, 0.16)');
+    glow.addColorStop(1, 'rgba(254, 249, 195, 0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(lx - 82, 46, 164, 130);
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(lx - 22, 47, 44, 5);
+    ctx.fillStyle = '#fef9c3';
+    ctx.fillRect(lx - 18, 50, 36, 2.5);
+  }
+
+  // Subtle tile wall grid
+  ctx.strokeStyle = 'rgba(15, 23, 42, 0.22)';
+  ctx.lineWidth = 1;
+  for (let wx = 0; wx < STAGE_WIDTH; wx += 32) {
+    ctx.beginPath();
+    ctx.moveTo(wx, 49);
+    ctx.lineTo(wx, 152);
+    ctx.stroke();
+  }
+
+  // 2. Back wall Menu Board (left-center) & Serving Counter (center)
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(42, 62, 168, 56);
+  ctx.strokeStyle = '#22c55e';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(42, 62, 168, 56);
+  ctx.font = 'bold 6.5px "Press Start 2P", monospace';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  ctx.fillStyle = '#fde047';
+  ctx.fillText('TODAY MENU', 54, 70);
+  ctx.font = '5.5px "Press Start 2P", monospace';
+  ctx.fillStyle = '#e2e8f0';
+  ctx.fillText('SCHNITZEL..18', 54, 84);
+  ctx.fillText('PASTA......14', 54, 95);
+  ctx.fillText('TOASTIE....12', 54, 106);
+
+  // Wall School Bell (top-right — pulses subtly for Cafeteria Bell Rush!)
+  const bellX = STAGE_WIDTH - 48;
+  const bellY = 74;
+  ctx.fillStyle = '#0f172a';
+  ctx.beginPath();
+  ctx.arc(bellX, bellY, 13, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#eab308';
+  ctx.beginPath();
+  ctx.arc(bellX, bellY, 10, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#fef08a';
+  ctx.fillRect(bellX - 4, bellY - 6, 4, 4);
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(bellX - 2, bellY - 2, 4, 4);
+
+  // Serving Counter in the back with glass sneeze guard & warm trays
+  const cntX = 236;
+  const cntW = 290;
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(cntX - 2, 108, cntW + 4, 52);
+  ctx.fillStyle = '#e2e8f0';
+  ctx.fillRect(cntX, 110, cntW, 48);
+  // Stainless steel serving ledge + food pans
+  ctx.fillStyle = '#94a3b8';
+  ctx.fillRect(cntX - 4, 118, cntW + 8, 6);
+  ctx.fillStyle = '#cbd5e1';
+  ctx.fillRect(cntX - 2, 116, cntW + 4, 3);
+  // Glass sneeze guard
+  ctx.fillStyle = 'rgba(186, 230, 253, 0.25)';
+  ctx.fillRect(cntX + 10, 92, cntW - 20, 24);
+  ctx.strokeStyle = 'rgba(224, 242, 254, 0.55)';
+  ctx.lineWidth = 1.2;
+  ctx.strokeRect(cntX + 10, 92, cntW - 20, 24);
+  // Colorful trays/dishes behind counter
+  const dishColors = ['#ef4444', '#f59e0b', '#22c55e', '#facc15', '#fb923c', '#38bdf8'];
+  for (let i = 0; i < 6; i++) {
+    const dx = cntX + 20 + i * 44;
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(dx, 109, 32, 7);
+    ctx.fillStyle = dishColors[i];
+    ctx.fillRect(dx + 3, 106, 26, 4);
+  }
+  // Cafeteria front panel accent stripe
+  ctx.fillStyle = '#15803d';
+  ctx.fillRect(cntX, 130, cntW, 24);
+  ctx.fillStyle = '#22c55e';
+  ctx.fillRect(cntX, 128, cntW, 3);
+  ctx.font = 'bold 6px "Press Start 2P", monospace';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#fef9c3';
+  ctx.fillText('CAFETERIA COUNTER', cntX + cntW / 2, 140);
+
+  // 3. Signature rows of FIXED GREEN CAFETERIA TABLES with ATTACHED FIXED GREEN CHAIRS!
+  const tableXs = [36, 178, 320, 462];
+  for (const tx of tableXs) {
+    // Back fixed green chairs (4 stools attached to rear rail)
+    for (let s = 0; s < 4; s++) {
+      const sx = tx + 10 + s * 28;
+      // Chair stem connecting to table frame
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(sx + 6, 176, 4, 18);
+      // Fixed green molded backrest & seat
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(sx, 160, 16, 12);
+      ctx.fillStyle = '#16a34a';
+      ctx.fillRect(sx + 1, 161, 14, 10);
+      ctx.fillStyle = '#4ade80';
+      ctx.fillRect(sx + 2, 162, 12, 2);
+    }
+
+    // Steel central legs anchored to cafeteria floor
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(tx + 18, 178, 8, 24);
+    ctx.fillRect(tx + 96, 178, 8, 24);
+
+    // Fixed green tabletop
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(tx - 1, 170, 124, 9);
+    ctx.fillStyle = '#22c55e';
+    ctx.fillRect(tx, 171, 122, 6);
+    ctx.fillStyle = '#86efac';
+    ctx.fillRect(tx + 1, 171, 120, 2);
+
+    // Front attached green bench/chairs welded onto bottom rail
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(tx + 14, 192, 94, 3);
+    for (let s = 0; s < 4; s++) {
+      const sx = tx + 10 + s * 28;
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(sx, 181, 16, 10);
+      ctx.fillStyle = '#15803d';
+      ctx.fillRect(sx + 1, 182, 14, 8);
+      ctx.fillStyle = '#4ade80';
+      ctx.fillRect(sx + 2, 182, 12, 2);
+    }
+  }
+
+  // Slight animated steam wisps above the serving counter
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
+  for (let i = 0; i < 4; i++) {
+    const wx = cntX + 55 + i * 62;
+    const wy = 98 - ((frameTick * 0.4 + i * 9) % 18);
+    ctx.fillRect(wx + Math.sin(frameTick * 0.08 + i) * 3, wy, 4, 6);
+  }
+
+  // 4. FIGHT PLANE: Bright high-contrast checkerboard cafeteria tiled floor
+  const floorTop = 202;
+  const floorH = GROUND_Y - floorTop;
+  const tileW = 24;
+  for (let x = 0; x < STAGE_WIDTH; x += tileW) {
+    const even = Math.floor(x / tileW) % 2 === 0;
+    ctx.fillStyle = even ? '#3b525a' : '#2e414a';
+    ctx.fillRect(x, floorTop, tileW, floorH / 2);
+    ctx.fillStyle = even ? '#273840' : '#324852';
+    ctx.fillRect(x, floorTop + floorH / 2, tileW, floorH / 2);
+  }
+  // High-contrast crisp trim line at GROUND_Y
+  ctx.fillStyle = '#142026';
+  ctx.fillRect(0, GROUND_Y, STAGE_WIDTH, WORLD_BOTTOM - GROUND_Y);
+  ctx.fillStyle = '#4ade80';
+  ctx.fillRect(0, GROUND_Y, STAGE_WIDTH, 2.5);
+  ctx.fillStyle = '#15803d';
+  ctx.fillRect(0, GROUND_Y + 2.5, STAGE_WIDTH, 2);
+}
+
+/* ============================================================================
+ * MAP 5: THE AUDITORIUM (WOODEN STAGE, CURTAINS, SPOTLIGHTS & PODIUM)
+ * ==========================================================================*/
+function renderAuditorium(ctx: CanvasRenderingContext2D, frameTick: number): void {
+  // 1. Deep dark theater back wall & ceiling rigging space
+  const bgGrad = ctx.createLinearGradient(0, WORLD_TOP, 0, 200);
+  bgGrad.addColorStop(0, '#090910');
+  bgGrad.addColorStop(0.4, '#14111d');
+  bgGrad.addColorStop(1, '#1e1624');
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, WORLD_TOP, STAGE_WIDTH, 200 - WORLD_TOP);
+
+  // Subtle back curtain vertical pleats
+  for (let cx = 64; cx < STAGE_WIDTH - 64; cx += 24) {
+    ctx.fillStyle = cx % 48 === 0 ? 'rgba(63, 21, 35, 0.35)' : 'rgba(20, 9, 15, 0.35)';
+    ctx.fillRect(cx, 48, 24, 152);
+  }
+
+  // 2. Overhead Lighting Truss Rig & Sweeping Stage Spotlights!
+  ctx.fillStyle = '#1f2430';
+  ctx.fillRect(0, 44, STAGE_WIDTH, 8);
+  ctx.fillStyle = '#475569';
+  ctx.fillRect(0, 46, STAGE_WIDTH, 2);
+  for (let tx = 16; tx < STAGE_WIDTH; tx += 24) {
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(tx, 44);
+    ctx.lineTo(tx + 12, 52);
+    ctx.lineTo(tx + 24, 44);
+    ctx.stroke();
+  }
+
+  const spots = [
+    { x: 152, color: 'rgba(254, 240, 138, 0.14)', sway: 10 },
+    { x: 312, color: 'rgba(255, 255, 255, 0.16)', sway: 6 },
+    { x: 472, color: 'rgba(244, 114, 182, 0.13)', sway: -10 },
+  ];
+  for (let i = 0; i < spots.length; i++) {
+    const sp = spots[i];
+    const targetX = sp.x + Math.sin(frameTick * 0.025 + i * 1.9) * sp.sway;
+    ctx.save();
+    ctx.fillStyle = sp.color;
+    ctx.beginPath();
+    ctx.moveTo(sp.x - 8, 56);
+    ctx.lineTo(sp.x + 8, 56);
+    ctx.lineTo(targetX + 54, GROUND_Y);
+    ctx.lineTo(targetX - 54, GROUND_Y);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    // Spotlight lamp housing hanging from rig
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(sp.x - 9, 49, 18, 10);
+    ctx.fillStyle = '#fef08a';
+    ctx.fillRect(sp.x - 6, 56, 12, 3);
+  }
+
+  // 3. Simple Auditorium Podium in center-back (anchor for Mic Feedback hazard!)
+  const px = STAGE_WIDTH / 2;
+  ctx.fillStyle = '#0f1117';
+  ctx.fillRect(px - 18, 158, 36, 42);
+  ctx.fillStyle = '#5c3318';
+  ctx.fillRect(px - 16, 160, 32, 38);
+  ctx.fillStyle = '#8b5128';
+  ctx.fillRect(px - 20, 156, 40, 7);
+  ctx.fillStyle = '#fbbf24';
+  ctx.fillRect(px - 8, 170, 16, 10);
+  // Gooseneck microphone
+  ctx.strokeStyle = '#cbd5e1';
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.moveTo(px + 2, 156);
+  ctx.lineTo(px + 2, 146);
+  ctx.lineTo(px - 3, 144);
+  ctx.stroke();
+  ctx.fillStyle = '#e2e8f0';
+  ctx.fillRect(px - 6, 142, 5, 4);
+
+  // 4. Heavy Crimson Side Curtains framing left & right stage wings
+  const drawCurtain = (x: number, w: number, fromLeft: boolean) => {
+    ctx.fillStyle = '#4c0519';
+    ctx.fillRect(x, WORLD_TOP, w, 200 - WORLD_TOP);
+    for (let i = 0; i < w; i += 10) {
+      ctx.fillStyle = i % 20 === 0 ? '#881337' : '#be123c';
+      ctx.fillRect(x + i, WORLD_TOP, 6, 200 - WORLD_TOP);
+    }
+    // Gold tie-back tassel band
+    ctx.fillStyle = '#f59e0b';
+    ctx.fillRect(x, 148, w, 6);
+    ctx.fillStyle = '#fde047';
+    ctx.fillRect(fromLeft ? x + w - 8 : x + 2, 154, 6, 12);
+  };
+  drawCurtain(0, 56, true);
+  drawCurtain(STAGE_WIDTH - 56, 56, false);
+
+  // Upper horizontal crimson valance drape
+  ctx.fillStyle = '#881337';
+  ctx.fillRect(0, WORLD_TOP, STAGE_WIDTH, 42 - WORLD_TOP);
+  for (let vx = 0; vx < STAGE_WIDTH; vx += 32) {
+    ctx.fillStyle = '#9f1239';
+    ctx.fillRect(vx, 34, 28, 12);
+    ctx.fillStyle = '#f59e0b';
+    ctx.fillRect(vx, 45, 28, 2);
+  }
+
+  // 5. FIGHT PLANE: Classic Warm Wooden Auditorium Stage Planks
+  const stageGrad = ctx.createLinearGradient(0, 198, 0, GROUND_Y);
+  stageGrad.addColorStop(0, '#6b3f20');
+  stageGrad.addColorStop(0.5, '#59331a');
+  stageGrad.addColorStop(1, '#442612');
+  ctx.fillStyle = stageGrad;
+  ctx.fillRect(0, 198, STAGE_WIDTH, GROUND_Y - 198);
+
+  // Plank grain lines
+  ctx.strokeStyle = 'rgba(20, 10, 4, 0.45)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(0, 209);
+  ctx.lineTo(STAGE_WIDTH, 209);
+  ctx.moveTo(0, 220);
+  ctx.lineTo(STAGE_WIDTH, 220);
+  for (let i = 0; i < STAGE_WIDTH; i += 44) {
+    ctx.moveTo(i, 198);
+    ctx.lineTo(i - 10, GROUND_Y);
+  }
+  ctx.stroke();
+
+  // Golden footlights curb along front stage edge
+  ctx.fillStyle = '#180d12';
+  ctx.fillRect(0, GROUND_Y, STAGE_WIDTH, WORLD_BOTTOM - GROUND_Y);
+  ctx.fillStyle = '#f59e0b';
+  ctx.fillRect(0, GROUND_Y, STAGE_WIDTH, 3);
+  for (let fx = 36; fx < STAGE_WIDTH - 20; fx += 72) {
+    ctx.fillStyle = '#fef08a';
+    ctx.fillRect(fx, GROUND_Y + 1, 10, 3);
+  }
+
+  // 6. Dimly lit rows of red theater seats visible beyond the front stage edge!
+  const rowY1 = GROUND_Y + 12;
+  const rowY2 = GROUND_Y + 26;
+  for (let sx = 18; sx < STAGE_WIDTH - 12; sx += 26) {
+    ctx.fillStyle = '#3b0a18';
+    ctx.fillRect(sx, rowY1, 18, 12);
+    ctx.fillStyle = '#5c1125';
+    ctx.fillRect(sx + 2, rowY1 + 2, 14, 7);
+    ctx.fillStyle = '#290710';
+    ctx.fillRect(sx + 10, rowY2, 18, 12);
+    ctx.fillStyle = '#470c1c';
+    ctx.fillRect(sx + 12, rowY2 + 2, 14, 7);
+  }
+}
+
+/* ============================================================================
+ * MAP 6: THE SMOKING AREA (YELLOWISH BRICK WALL, CANOPY BENCH & PAVEMENT)
+ * ==========================================================================*/
+function renderSmokingArea(ctx: CanvasRenderingContext2D, frameTick: number): void {
+  // 1. Outdoor late-afternoon sky behind wall & fence
+  const skyGrad = ctx.createLinearGradient(0, WORLD_TOP, 0, 88);
+  skyGrad.addColorStop(0, '#1e293b');
+  skyGrad.addColorStop(0.55, '#334155');
+  skyGrad.addColorStop(1, '#475569');
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(0, WORLD_TOP, STAGE_WIDTH, 88 - WORLD_TOP);
+
+  // Faint outdoor cloud bands
+  ctx.fillStyle = 'rgba(203, 213, 225, 0.14)';
+  const cShift = (frameTick * 0.18) % STAGE_WIDTH;
+  ctx.fillRect((cShift + 80) % STAGE_WIDTH, 24, 90, 10);
+  ctx.fillRect((cShift + 340) % STAGE_WIDTH, 38, 110, 12);
+
+  // Chain-link fence railing mounted on top of the brick wall
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+  ctx.lineWidth = 1;
+  ctx.fillStyle = '#64748b';
+  ctx.fillRect(0, 62, STAGE_WIDTH, 2);
+  ctx.fillRect(0, 84, STAGE_WIDTH, 2);
+  for (let fx = 0; fx < STAGE_WIDTH; fx += 14) {
+    ctx.beginPath();
+    ctx.moveTo(fx, 62);
+    ctx.lineTo(fx + 14, 86);
+    ctx.moveTo(fx + 14, 62);
+    ctx.lineTo(fx, 86);
+    ctx.stroke();
+  }
+  for (let px = 40; px < STAGE_WIDTH; px += 108) {
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(px, 58, 5, 30);
+  }
+
+  // 2. Signature YELLOWISH BRICK WALL with subtle crisp pixel brickwork!
+  const wallTop = 86;
+  const wallBottom = 202;
+  ctx.fillStyle = '#8a7a42';
+  ctx.fillRect(0, wallTop, STAGE_WIDTH, wallBottom - wallTop);
+  // Concrete coping cap along top of brick wall
+  ctx.fillStyle = '#cbd5e1';
+  ctx.fillRect(0, wallTop - 4, STAGE_WIDTH, 5);
+  ctx.fillStyle = '#64748b';
+  ctx.fillRect(0, wallTop + 1, STAGE_WIDTH, 2);
+
+  const brickH = 12;
+  const brickW = 28;
+  for (let by = wallTop + 3; by < wallBottom; by += brickH) {
+    const rowIdx = Math.floor((by - wallTop) / brickH);
+    const offset = rowIdx % 2 === 0 ? 0 : Math.floor(brickW / 2);
+    for (let bx = -offset; bx < STAGE_WIDTH; bx += brickW) {
+      const shade = ((rowIdx * 7 + Math.floor(bx / brickW) * 13) & 3);
+      ctx.fillStyle =
+        shade === 0 ? '#b69f54' : shade === 1 ? '#a89149' : shade === 2 ? '#c2ac62' : '#9c8640';
+      ctx.fillRect(bx + 1, by + 1, brickW - 2, brickH - 2);
+      ctx.fillStyle = 'rgba(255, 248, 210, 0.14)';
+      ctx.fillRect(bx + 1, by + 1, brickW - 2, 2);
+    }
+  }
+
+  // Dark subtle ambient shading band near ground for fighter pop
+  const shadeGrad = ctx.createLinearGradient(0, 150, 0, wallBottom);
+  shadeGrad.addColorStop(0, 'rgba(15, 23, 42, 0)');
+  shadeGrad.addColorStop(1, 'rgba(15, 23, 42, 0.42)');
+  ctx.fillStyle = shadeGrad;
+  ctx.fillRect(0, 150, STAGE_WIDTH, wallBottom - 150);
+
+  // 3. Simple Angled Bench Roof/Canopy & Wooden Bench (center outdoor corner)
+  const bx = 200;
+  const bw = 224;
+  // Steel canopy support posts
+  ctx.fillStyle = '#1e293b';
+  ctx.fillRect(bx + 10, 108, 7, 94);
+  ctx.fillRect(bx + bw - 17, 108, 7, 94);
+  ctx.fillStyle = '#64748b';
+  ctx.fillRect(bx + 12, 108, 2, 94);
+  ctx.fillRect(bx + bw - 15, 108, 2, 94);
+
+  // Simple angled corrugated canopy roof
+  ctx.fillStyle = '#0f172a';
+  ctx.beginPath();
+  ctx.moveTo(bx - 16, 118);
+  ctx.lineTo(bx + bw + 16, 118);
+  ctx.lineTo(bx + bw + 2, 96);
+  ctx.lineTo(bx - 2, 96);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#334155';
+  ctx.beginPath();
+  ctx.moveTo(bx - 12, 115);
+  ctx.lineTo(bx + bw + 12, 115);
+  ctx.lineTo(bx + bw, 98);
+  ctx.lineTo(bx, 98);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#eab308';
+  ctx.fillRect(bx - 12, 114, bw + 24, 3);
+
+  // Bench under the canopy
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(bx + 26, 166, bw - 52, 12);
+  ctx.fillStyle = '#78350f';
+  ctx.fillRect(bx + 28, 168, bw - 56, 4);
+  ctx.fillRect(bx + 28, 173, bw - 56, 4);
+  ctx.fillStyle = '#92400e';
+  ctx.fillRect(bx + 26, 182, bw - 52, 6);
+  ctx.fillStyle = '#334155';
+  ctx.fillRect(bx + 36, 188, 6, 14);
+  ctx.fillRect(bx + bw - 42, 188, 6, 14);
+
+  // 4. Metal Trash Bin & Asphalt Ashtray Post (right side detail)
+  const binX = 486;
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(binX, 164, 28, 38);
+  ctx.fillStyle = '#475569';
+  ctx.fillRect(binX + 2, 166, 24, 34);
+  ctx.fillStyle = '#64748b';
+  ctx.fillRect(binX + 4, 168, 4, 30);
+  ctx.fillRect(binX + 12, 168, 4, 30);
+  ctx.fillRect(binX + 20, 168, 4, 30);
+  ctx.fillStyle = '#334155';
+  ctx.fillRect(binX - 2, 160, 32, 5);
+
+  // Small warning / corner sign on left brick wall
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(92, 124, 52, 32);
+  ctx.fillStyle = '#fef08a';
+  ctx.fillRect(94, 126, 48, 28);
+  ctx.fillStyle = '#0f172a';
+  ctx.font = 'bold 5px "Press Start 2P", monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText('CHILL', 118, 136);
+  ctx.fillText('ZONE', 118, 146);
+
+  // 5. FIGHT PLANE: High-contrast outdoor concrete pavement floor
+  const floorGrad = ctx.createLinearGradient(0, 202, 0, GROUND_Y);
+  floorGrad.addColorStop(0, '#474f59');
+  floorGrad.addColorStop(0.55, '#3a424c');
+  floorGrad.addColorStop(1, '#2f353d');
+  ctx.fillStyle = floorGrad;
+  ctx.fillRect(0, 202, STAGE_WIDTH, GROUND_Y - 202);
+
+  // Concrete expansion joints
+  ctx.strokeStyle = 'rgba(15, 23, 42, 0.45)';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  for (let gx = 48; gx < STAGE_WIDTH; gx += 68) {
+    ctx.moveTo(gx, 202);
+    ctx.lineTo(gx - 18, GROUND_Y);
+  }
+  ctx.stroke();
+
+  // Pavement curb at GROUND_Y
+  ctx.fillStyle = '#181c22';
+  ctx.fillRect(0, GROUND_Y, STAGE_WIDTH, WORLD_BOTTOM - GROUND_Y);
+  ctx.fillStyle = '#eab308';
+  ctx.fillRect(0, GROUND_Y, STAGE_WIDTH, 2.5);
+  ctx.fillStyle = '#854d0e';
+  ctx.fillRect(0, GROUND_Y + 2.5, STAGE_WIDTH, 2);
+}
+
+/* ============================================================================
  * DATA-DRIVEN ONE-WAY PLATFORMS RENDERER (LAB SHELVES & INDUSTRIAL CATWALK)
  * ==========================================================================*/
 export function renderStagePlatforms(
@@ -1112,6 +1622,216 @@ export function renderStageHazards(
         ctx.fillRect(bx - 11, by - 22, 22, 2);
         ctx.fillRect(bx - 10, by - 14, 20, 2);
         ctx.fillRect(bx - 11, by - 6, 22, 2);
+      }
+    } else if (h.kind === 'SPILLED_DRINK') {
+      const left = h.x - h.width / 2;
+      if (h.phase === 'TELEGRAPH') {
+        ctx.fillStyle = flash ? 'rgba(56, 189, 248, 0.32)' : 'rgba(250, 204, 21, 0.2)';
+        ctx.fillRect(left, GROUND_Y - 5, h.width, 6);
+        drawWarningTag(ctx, h.x, GROUND_Y - 19, '! SPILL !', '#38bdf8', flash);
+      } else {
+        // Glossy bright spilled soda/juice puddle
+        ctx.fillStyle = 'rgba(249, 115, 22, 0.48)';
+        ctx.beginPath();
+        ctx.ellipse(h.x, GROUND_Y - 2, h.width / 2, 5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(254, 240, 138, 0.72)';
+        ctx.fillRect(left + 14, GROUND_Y - 4, h.width - 28, 2);
+        ctx.fillStyle = '#fb923c';
+        ctx.fillRect(h.x - 16, GROUND_Y - 7, 6, 3);
+      }
+    } else if (h.kind === 'LUNCH_TRAY') {
+      if (h.phase === 'TELEGRAPH') {
+        const edgeX = h.direction === 1 ? STAGE_LEFT + 34 : STAGE_RIGHT - 34;
+        ctx.strokeStyle = flash ? '#4ade80' : 'rgba(74, 222, 128, 0.35)';
+        ctx.lineWidth = 1.2;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(STAGE_LEFT, GROUND_Y - 38);
+        ctx.lineTo(STAGE_RIGHT, GROUND_Y - 38);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        drawWarningTag(ctx, edgeX, GROUND_Y - 52, h.direction === 1 ? 'TRAY >>' : '<< TRAY', '#4ade80', flash);
+      } else {
+        ctx.save();
+        ctx.translate(h.x, h.y);
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(-17, -6, 34, 10);
+        ctx.fillStyle = '#22c55e';
+        ctx.fillRect(-16, -5, 32, 8);
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillRect(-12, -4, 10, 5);
+        ctx.fillStyle = '#f59e0b';
+        ctx.fillRect(1, -4, 9, 5);
+        ctx.fillStyle = '#ef4444';
+        ctx.fillRect(11, -3, 4, 4);
+        ctx.restore();
+      }
+    } else if (h.kind === 'FOOD_CART') {
+      if (h.phase === 'TELEGRAPH') {
+        const edgeX = h.direction === 1 ? STAGE_LEFT + 44 : STAGE_RIGHT - 44;
+        drawWarningTag(ctx, edgeX, GROUND_Y - 34, h.direction === 1 ? 'BELL! CART >>' : '<< BELL! CART', '#fde047', flash);
+      } else {
+        const cx = h.x;
+        const cy = GROUND_Y;
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(cx - 21, cy - 34, 42, 28);
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillRect(cx - 20, cy - 33, 40, 26);
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillRect(cx - 18, cy - 21, 36, 4);
+        // Trays/bowls stacked on food cart
+        ctx.fillStyle = '#22c55e';
+        ctx.fillRect(cx - 14, cy - 30, 12, 7);
+        ctx.fillStyle = '#f97316';
+        ctx.fillRect(cx + 2, cy - 30, 12, 7);
+        // Push handle & wheels
+        ctx.fillStyle = '#475569';
+        ctx.fillRect(h.direction === 1 ? cx - 23 : cx + 20, cy - 40, 3, 14);
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(cx - 17, cy - 6, 8, 6);
+        ctx.fillRect(cx + 9, cy - 6, 8, 6);
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillRect(cx - 15, cy - 4, 4, 2);
+        ctx.fillRect(cx + 11, cy - 4, 4, 2);
+      }
+    } else if (h.kind === 'MIC_FEEDBACK') {
+      if (h.phase === 'TELEGRAPH') {
+        ctx.fillStyle = flash ? '#f43f5e' : '#fef08a';
+        ctx.beginPath();
+        ctx.arc(h.x, 144, flash ? 10 : 7, 0, Math.PI * 2);
+        ctx.fill();
+        drawWarningTag(ctx, h.x, 124, '! MIC RING !', '#f43f5e', flash);
+      } else {
+        const r = h.width / 2;
+        ctx.save();
+        ctx.strokeStyle = flash ? '#ffffff' : '#f43f5e';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.ellipse(h.x, h.y + 8, r, Math.min(34, 16 + r * 0.14), 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(253, 224, 71, 0.72)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.ellipse(h.x, h.y + 8, Math.max(4, r - 6), Math.min(28, 12 + r * 0.12), 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+    } else if (h.kind === 'SPOTLIGHT_FLARE') {
+      const left = h.x - h.width / 2;
+      if (h.phase === 'TELEGRAPH') {
+        ctx.fillStyle = flash ? 'rgba(254, 240, 138, 0.25)' : 'rgba(254, 240, 138, 0.12)';
+        ctx.fillRect(left, 56, h.width, GROUND_Y - 56);
+        ctx.strokeStyle = flash ? '#fef08a' : '#f59e0b';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(left, 56, h.width, GROUND_Y - 56);
+        drawWarningTag(ctx, h.x, GROUND_Y - 82, '! SPOTLIGHT !', '#fef08a', flash);
+      } else {
+        const grad = ctx.createLinearGradient(0, 56, 0, GROUND_Y);
+        grad.addColorStop(0, 'rgba(255, 255, 255, 0.78)');
+        grad.addColorStop(0.55, 'rgba(254, 240, 138, 0.56)');
+        grad.addColorStop(1, 'rgba(245, 158, 11, 0.42)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(left, 56, h.width, GROUND_Y - 56);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(left + h.width * 0.3, 56, h.width * 0.4, GROUND_Y - 56);
+      }
+    } else if (h.kind === 'SANDBAG_DROP') {
+      if (h.phase === 'TELEGRAPH') {
+        const r = 10 + h.progress * 14;
+        ctx.fillStyle = flash ? 'rgba(245, 158, 11, 0.45)' : 'rgba(15, 23, 42, 0.55)';
+        ctx.beginPath();
+        ctx.ellipse(h.x, GROUND_Y, r, 4, 0, 0, Math.PI * 2);
+        ctx.fill();
+        drawWarningTag(ctx, h.x, GROUND_Y - 22, '! SANDBAG !', '#f59e0b', flash);
+      } else {
+        const bx = h.x;
+        const by = h.y;
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(bx - 15, by - 28, 30, 28);
+        ctx.fillStyle = '#92400e';
+        ctx.fillRect(bx - 13, by - 26, 26, 24);
+        ctx.fillStyle = '#b45309';
+        ctx.fillRect(bx - 11, by - 24, 22, 18);
+        // Sandbag tie strap
+        ctx.fillStyle = '#eab308';
+        ctx.fillRect(bx - 13, by - 16, 26, 3);
+      }
+    } else if (h.kind === 'PATROL_FLASHLIGHT') {
+      if (h.phase === 'TELEGRAPH') {
+        const edgeX = h.direction === 1 ? STAGE_LEFT + 44 : STAGE_RIGHT - 44;
+        drawWarningTag(ctx, edgeX, GROUND_Y - 56, h.direction === 1 ? '! TEACHER >>' : '<< TEACHER !', '#fde047', flash);
+      } else {
+        // Sweeping golden flashlight beam at standing head/torso height (duck/block to stay under it!)
+        ctx.save();
+        const beamGrad = ctx.createRadialGradient(h.x, h.y, 4, h.x, h.y, 34);
+        beamGrad.addColorStop(0, 'rgba(255, 255, 255, 0.9)');
+        beamGrad.addColorStop(0.55, 'rgba(254, 240, 138, 0.52)');
+        beamGrad.addColorStop(1, 'rgba(254, 240, 138, 0)');
+        ctx.fillStyle = beamGrad;
+        ctx.beginPath();
+        ctx.arc(h.x, h.y, 34, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(254, 240, 138, 0.85)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(h.x, h.y, 20, 0, Math.PI * 2);
+        ctx.stroke();
+        drawWarningTag(ctx, h.x, h.y - 32, 'DUCK!', '#fde047', flash);
+        ctx.restore();
+      }
+    } else if (h.kind === 'SMOKE_CLOUD') {
+      if (h.phase === 'TELEGRAPH') {
+        const edgeX = h.direction === 1 ? STAGE_LEFT + 42 : STAGE_RIGHT - 42;
+        drawWarningTag(ctx, edgeX, GROUND_Y - 46, 'SMOKE HAZE', '#cbd5e1', flash);
+      } else {
+        ctx.save();
+        ctx.fillStyle = 'rgba(203, 213, 225, 0.42)';
+        const puffs = [
+          [-32, -18, 26],
+          [-10, -34, 30],
+          [16, -24, 28],
+          [34, -14, 22],
+          [0, -14, 32],
+        ];
+        for (const [ox, oy, r] of puffs) {
+          const wob = Math.sin(frameTick * 0.08 + ox) * 3;
+          ctx.beginPath();
+          ctx.arc(h.x + ox, h.y + oy + wob, r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+    } else if (h.kind === 'OUTDOOR_GUST') {
+      if (h.phase === 'TELEGRAPH') {
+        drawWarningTag(
+          ctx,
+          STAGE_WIDTH / 2,
+          96,
+          h.direction === 1 ? 'WIND GUST >>' : '<< WIND GUST',
+          '#cbd5e1',
+          flash
+        );
+      } else {
+        ctx.save();
+        // Horizontal wind streaks & drifting yellow/brown pixel leaves
+        ctx.strokeStyle = 'rgba(226, 232, 240, 0.48)';
+        ctx.lineWidth = 1.6;
+        for (let i = 0; i < 10; i++) {
+          const wy = 98 + i * 13;
+          const wx = ((frameTick * 7 * h.direction + i * 71) % STAGE_WIDTH + STAGE_WIDTH) % STAGE_WIDTH;
+          ctx.beginPath();
+          ctx.moveTo(wx, wy);
+          ctx.lineTo(wx + h.direction * 34, wy);
+          ctx.stroke();
+        }
+        for (let i = 0; i < 8; i++) {
+          const lx = ((frameTick * 4 * h.direction + i * 83) % STAGE_WIDTH + STAGE_WIDTH) % STAGE_WIDTH;
+          const ly = 112 + i * 14 + Math.sin(frameTick * 0.18 + i) * 6;
+          ctx.fillStyle = i % 2 === 0 ? '#eab308' : '#a16207';
+          ctx.fillRect(lx, ly, 4, 3);
+        }
+        ctx.restore();
       }
     }
   }

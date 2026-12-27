@@ -119,6 +119,8 @@ export class Fighter {
   public coasterRidingWithEnemy = false;
   /** Opponent trapped riding inside Matan's roller coaster cart until wall impact */
   public coasterTrappedFrames = 0;
+  /** Mild haze/slow timer when lingering in The Smoking Area's drifting smoke cloud */
+  public smokeHazeFrames = 0;
 
   /** Prevents the same attack swing from landing more than once */
   public attackHasConnected = false;
@@ -195,6 +197,7 @@ export class Fighter {
     this.coasterActive = false;
     this.coasterRidingWithEnemy = false;
     this.coasterTrappedFrames = 0;
+    this.smokeHazeFrames = 0;
     this.glitchAnchorX = this.x;
     this.attackHasConnected = false;
     this.specialActionTriggered = false;
@@ -284,6 +287,7 @@ export class Fighter {
     if (this.speedBoostFrames > 0) speed *= 1.38;
     if (this.gorillaModeFrames > 0) speed *= 1.12;
     if (this.glitchFrames > 0) speed *= 0.58;
+    if (this.smokeHazeFrames > 0) speed *= 0.74;
     return speed;
   }
 

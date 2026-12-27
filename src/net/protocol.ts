@@ -117,6 +117,7 @@ export interface FighterSnapshot {
   cst: boolean;
   cstr: boolean;
   cstt: number;
+  smk?: number;
   cc: number;
   gnd: boolean;
   op: boolean;

@@ -91,7 +91,9 @@ export function renderStageSelect(
             <div class="brand-badge">${
               state.online
                 ? `ONLINE ROOM ${state.online.roomCode} • ${isGuest ? 'WAITING FOR HOST' : 'HOST ARENA PICK'}`
-                : 'STEP 2 OF 2 • ARENA PICK'
+                : state.mode === 'CPU'
+                  ? 'STEP 2 OF 3 • ARENA PICK'
+                  : 'STEP 2 OF 2 • ARENA PICK'
             }</div>
             <h1 class="game-title stage-screen-title">${isGuest ? 'HOST PICKING STAGE...' : 'SELECT STAGE'}</h1>
           </div>
@@ -181,14 +183,14 @@ export function renderStageSelect(
             `
             : `
               <div class="stage-nav-hint">
-                <span><kbd>←</kbd><kbd>→</kbd> / <kbd>A</kbd><kbd>D</kbd> Pick Arena</span>
-                <span><kbd>Enter</kbd> / <kbd>Space</kbd> Start Fight</span>
+                <span><kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> / <kbd>WASD</kbd> Pick Arena</span>
+                <span><kbd>Enter</kbd> / <kbd>Space</kbd> ${state.mode === 'CPU' ? 'Choose Difficulty' : 'Start Fight'}</span>
                 <span><kbd>Esc</kbd> Back</span>
               </div>
               <div class="stage-footer-actions">
                 <button type="button" id="stage-back-footer-btn" class="arcade-btn arcade-btn-ghost">◀ CHANGE FIGHTERS</button>
                 <button type="button" id="stage-confirm-btn" class="arcade-btn arcade-btn-primary start-fight-btn">
-                  START FIGHT ON ${activeStage.name} ▶
+                  ${state.mode === 'CPU' ? 'NEXT: CPU DIFFICULTY ▶' : `START FIGHT ON ${activeStage.name} ▶`}
                 </button>
               </div>
             `
@@ -234,16 +236,24 @@ export function renderStageSelect(
 
   const handleKeyDown = (e: KeyboardEvent) => {
     if (e.repeat) return;
+    const cols = 3;
+    const idx = Math.max(0, STAGES.findIndex((s) => s.id === state.stageId));
     if (e.code === 'ArrowRight' || e.code === 'KeyD') {
       e.preventDefault();
-      const idx = STAGES.findIndex((s) => s.id === state.stageId);
       const next = STAGES[(idx + 1) % STAGES.length];
       if (next) cb.onSelectStage(next.id);
     } else if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
       e.preventDefault();
-      const idx = STAGES.findIndex((s) => s.id === state.stageId);
       const prev = STAGES[(idx - 1 + STAGES.length) % STAGES.length];
       if (prev) cb.onSelectStage(prev.id);
+    } else if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+      e.preventDefault();
+      const down = STAGES[(idx + cols) % STAGES.length];
+      if (down) cb.onSelectStage(down.id);
+    } else if (e.code === 'ArrowUp' || e.code === 'KeyW') {
+      e.preventDefault();
+      const up = STAGES[(idx - cols + STAGES.length) % STAGES.length];
+      if (up) cb.onSelectStage(up.id);
     } else if (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space') {
       e.preventDefault();
       cb.onConfirmStage();

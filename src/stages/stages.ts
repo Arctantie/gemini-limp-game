@@ -12,7 +12,19 @@ export type HazardKind =
   // Nachson Class (English & Computer Lab)
   | 'COMPUTER_SURGE'
   | 'ROLLING_CHAIR'
-  | 'TEXTBOOK_DROP';
+  | 'TEXTBOOK_DROP'
+  // The School Cafeteria
+  | 'SPILLED_DRINK'
+  | 'LUNCH_TRAY'
+  | 'FOOD_CART'
+  // The Auditorium
+  | 'MIC_FEEDBACK'
+  | 'SPOTLIGHT_FLARE'
+  | 'SANDBAG_DROP'
+  // The Smoking Area
+  | 'PATROL_FLASHLIGHT'
+  | 'SMOKE_CLOUD'
+  | 'OUTDOOR_GUST';
 
 export interface StageHazardDescriptor {
   kind: HazardKind;
@@ -27,7 +39,7 @@ export interface StageConfig {
   name: string;
   subtitle: string;
   accentColor: string;
-  floorTheme: 'lab_table' | 'workshop' | 'classroom';
+  floorTheme: 'lab_table' | 'workshop' | 'classroom' | 'cafeteria' | 'auditorium' | 'smoking_area';
   hazardSummary: string;
   hazards: StageHazardDescriptor[];
   /**
@@ -86,6 +98,48 @@ export const STAGES: StageConfig[] = [
       { kind: 'TEXTBOOK_DROP', name: 'POP-QUIZ DROP', telegraphFrames: 74, activeFrames: 42, damage: 9 },
     ],
     // Classic completely flat competitive stage
+    platforms: [],
+  },
+  {
+    id: 'school_cafeteria',
+    name: 'THE SCHOOL CAFETERIA',
+    subtitle: 'Green Tables & Lunch Counter',
+    accentColor: '#22c55e',
+    floorTheme: 'cafeteria',
+    hazardSummary: 'Spilled Drink • Lunch Tray • Food Cart',
+    hazards: [
+      { kind: 'SPILLED_DRINK', name: 'SPILLED DRINK PATCH', telegraphFrames: 64, activeFrames: 300, damage: 0 },
+      { kind: 'LUNCH_TRAY', name: 'FLYING LUNCH TRAY', telegraphFrames: 68, activeFrames: 105, damage: 7 },
+      { kind: 'FOOD_CART', name: 'CAFETERIA BELL CART', telegraphFrames: 72, activeFrames: 115, damage: 10 },
+    ],
+    platforms: [],
+  },
+  {
+    id: 'auditorium',
+    name: 'THE AUDITORIUM',
+    subtitle: 'Stage Curtains & Spotlights',
+    accentColor: '#e11d48',
+    floorTheme: 'auditorium',
+    hazardSummary: 'Mic Feedback • Spotlight • Sandbag Drop',
+    hazards: [
+      { kind: 'MIC_FEEDBACK', name: 'MIC FEEDBACK RING', telegraphFrames: 72, activeFrames: 58, damage: 8 },
+      { kind: 'SPOTLIGHT_FLARE', name: 'SPOTLIGHT FLARE', telegraphFrames: 78, activeFrames: 56, damage: 9 },
+      { kind: 'SANDBAG_DROP', name: 'SANDBAG DROP', telegraphFrames: 74, activeFrames: 46, damage: 9 },
+    ],
+    platforms: [],
+  },
+  {
+    id: 'smoking_area',
+    name: 'THE SMOKING AREA',
+    subtitle: 'Brick Wall & Bench Canopy',
+    accentColor: '#eab308',
+    floorTheme: 'smoking_area',
+    hazardSummary: 'Patrol Beam • Smoke Cloud • Wind Gust',
+    hazards: [
+      { kind: 'PATROL_FLASHLIGHT', name: 'TEACHER FLASHLIGHT', telegraphFrames: 72, activeFrames: 110, damage: 7 },
+      { kind: 'SMOKE_CLOUD', name: 'SMOKE CLOUD HAZE', telegraphFrames: 62, activeFrames: 260, damage: 0 },
+      { kind: 'OUTDOOR_GUST', name: 'OUTDOOR WIND GUST', telegraphFrames: 68, activeFrames: 130, damage: 0 },
+    ],
     platforms: [],
   },
 ];

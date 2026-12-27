@@ -32,8 +32,9 @@ import {
   loadFighterSprites,
   preloadRosterSprites,
 } from '../rendering/spriteLoader';
-import { getStageConfig } from '../stages/stages';
+import { getStageConfig, STAGES } from '../stages/stages';
 import { renderCharacterSelect } from './characterSelect';
+import { renderCpuDifficultySelect } from './cpuDifficultySelect';
 import { renderOnlineLobby } from './onlineLobby';
 import { openQuickAddModal } from './quickAddModal';
 import { renderStageSelect } from './stageSelect';
@@ -45,7 +46,7 @@ import {
   type TouchMoveMode,
 } from './touchControls';
 
-type AppScreen = 'SELECT' | 'ONLINE_LOBBY' | 'STAGE_SELECT' | 'MATCH';
+type AppScreen = 'SELECT' | 'ONLINE_LOBBY' | 'STAGE_SELECT' | 'CPU_DIFFICULTY' | 'MATCH';
 
 const CPU_DIFFICULTY_STORAGE_KEY = 'aviv_showdown_cpu_difficulty';
 
@@ -122,7 +123,12 @@ export class AvivShowdownApp {
   private portraitDismissed = false;
   private matchLaunchToken = 0;
   private cleanupStageSelect: (() => void) | null = null;
+  private cleanupCpuDifficulty: (() => void) | null = null;
   private cleanupMatchKeys: (() => void) | null = null;
+  private gamepadRafId: number | null = null;
+  private gamepadToastEl: HTMLDivElement | null = null;
+  private gamepadToastTimer: number | null = null;
+  private pauseToggleFn: ((open: boolean) => void) | null = null;
 
   constructor(root: HTMLElement) {
     this.root = root;
@@ -139,6 +145,12 @@ export class AvivShowdownApp {
 
     window.addEventListener('resize', this.handleViewportChange);
     window.addEventListener('orientationchange', this.handleViewportChange);
+
+    this.input.gamepads.setConnectionListener((message) => {
+      this.showGamepadToast(message);
+      this.refreshControllerLegend();
+    });
+    this.startGamepadMenuPoller();
 
     this.renderCurrentScreen();
     void this.preloadAllSprites();
@@ -162,6 +174,8 @@ export class AvivShowdownApp {
       this.renderSelectScreen();
     } else if (this.screen === 'STAGE_SELECT') {
       this.renderStageSelectScreen();
+    } else if (this.screen === 'CPU_DIFFICULTY') {
+      this.renderCpuDifficultyScreen();
     }
   }
 
@@ -176,6 +190,224 @@ export class AvivShowdownApp {
       this.cleanupStageSelect();
       this.cleanupStageSelect = null;
     }
+  }
+
+  private teardownCpuDifficulty(): void {
+    if (this.cleanupCpuDifficulty) {
+      this.cleanupCpuDifficulty();
+      this.cleanupCpuDifficulty = null;
+    }
+  }
+
+  private showGamepadToast(message: string): void {
+    if (!this.gamepadToastEl) {
+      const el = document.createElement('div');
+      el.id = 'gamepad-toast';
+      el.className = 'gamepad-toast';
+      el.setAttribute('role', 'status');
+      el.setAttribute('aria-live', 'polite');
+      document.body.appendChild(el);
+      this.gamepadToastEl = el;
+    }
+    this.gamepadToastEl.textContent = `🎮 ${message}`;
+    this.gamepadToastEl.classList.add('is-visible');
+    if (this.gamepadToastTimer !== null) {
+      window.clearTimeout(this.gamepadToastTimer);
+    }
+    this.gamepadToastTimer = window.setTimeout(() => {
+      this.gamepadToastEl?.classList.remove('is-visible');
+      this.gamepadToastTimer = null;
+    }, 3000);
+  }
+
+  private refreshControllerLegend(): void {
+    const legend = this.root.querySelector('#controls-legend');
+    if (!legend) return;
+    const [p1Pad, p2Pad] = this.input.gamepads.getConnectedSlots();
+    const existing = legend.querySelector('#controller-legend-group');
+    if (!p1Pad && !p2Pad) {
+      existing?.remove();
+      return;
+    }
+    const label = p1Pad && p2Pad ? '🎮 P1/P2 PAD' : '🎮 P1 PAD';
+    const html = `
+      <span class="legend-tag legend-pad">${label}</span>
+      <span><kbd>L-Stick/D-Pad</kbd> Move</span>
+      <span><kbd>A</kbd> Jump</span>
+      <span><kbd>X</kbd> Light</span>
+      <span><kbd>Y</kbd> Heavy</span>
+      <span><kbd>B</kbd> Special</span>
+      <span><kbd>LB/LT</kbd> Block</span>
+      <span><kbd>RB</kbd> Grab</span>
+      <span><kbd>RT</kbd> Dash</span>
+      <span><kbd>Start</kbd> Pause</span>
+    `;
+    if (existing) {
+      existing.innerHTML = html;
+    } else {
+      const div = document.createElement('div');
+      div.id = 'controller-legend-group';
+      div.className = 'legend-group controller-legend-group';
+      div.innerHTML = html;
+      legend.appendChild(div);
+    }
+  }
+
+  private startGamepadMenuPoller(): void {
+    if (this.gamepadRafId !== null) return;
+    const tick = () => {
+      this.gamepadRafId = window.requestAnimationFrame(tick);
+      const inActiveCombat =
+        this.screen === 'MATCH' && !this.isPaused && this.match?.phase !== 'MATCH_OVER';
+      if (inActiveCombat) {
+        this.input.gamepads.syncMenuPrev();
+        return;
+      }
+
+      const ev = this.input.gamepads.pollMenuEvent();
+      if (!ev) return;
+
+      this.sound.unlock();
+
+      if (this.screen === 'MATCH') {
+        if (this.isPaused) {
+          if (ev.confirm || ev.back || ev.pause) {
+            this.sound.playMenuBlip();
+            this.pauseToggleFn?.(false);
+          }
+          return;
+        }
+        if (this.match?.phase === 'MATCH_OVER') {
+          if (ev.confirm) {
+            (this.root.querySelector('#rematch-btn') as HTMLButtonElement | null)?.click();
+          } else if (ev.back) {
+            (
+              (this.root.querySelector('#victory-stage-btn') as HTMLButtonElement | null) ??
+              (this.root.querySelector('#victory-disconnect-btn') as HTMLButtonElement | null)
+            )?.click();
+          }
+        }
+        return;
+      }
+
+      if (this.screen === 'ONLINE_LOBBY') {
+        if (ev.back) {
+          (
+            (this.root.querySelector('#lobby-back-btn') as HTMLButtonElement | null) ??
+            (this.root.querySelector('#online-return-menu-btn') as HTMLButtonElement | null)
+          )?.click();
+        }
+        return;
+      }
+
+      if (this.screen === 'SELECT' && !this.isOnlineGuest) {
+        const slot = this.isOnlineHost ? 0 : this.activeSlot;
+        const currentId = slot === 0 ? this.p1Id : this.p2Id;
+        const idx = Math.max(0, this.roster.findIndex((f) => f.id === currentId));
+        const gridEl = this.root.querySelector('#roster-grid') as HTMLElement | null;
+        let cols = 7;
+        if (gridEl) {
+          const styleCols = window.getComputedStyle(gridEl).gridTemplateColumns;
+          const count = styleCols ? styleCols.split(' ').filter(Boolean).length : 0;
+          if (count > 0) cols = count;
+        }
+        let nextIdx = idx;
+        if (ev.right) nextIdx = (idx + 1) % this.roster.length;
+        else if (ev.left) nextIdx = (idx - 1 + this.roster.length) % this.roster.length;
+        else if (ev.down) nextIdx = (idx + cols) % this.roster.length;
+        else if (ev.up) nextIdx = (idx - cols + this.roster.length) % this.roster.length;
+
+        if (nextIdx !== idx && this.roster[nextIdx]) {
+          const fighterId = this.roster[nextIdx].id;
+          this.sound.playMenuBlip();
+          if (slot === 0) {
+            this.p1Id = fighterId;
+            if (this.isOnlineHost) {
+              this.onlineP1Ready = false;
+              this.broadcastLobbyState();
+            }
+          } else {
+            this.p2Id = fighterId;
+          }
+          this.renderSelectScreen();
+          return;
+        }
+        if (ev.confirm) {
+          if (this.isOnlineHost && (!this.onlineP1Ready || !this.onlineP2Ready)) {
+            (this.root.querySelector('#online-ready-btn') as HTMLButtonElement | null)?.click();
+          } else {
+            (this.root.querySelector('#next-stage-btn') as HTMLButtonElement | null)?.click();
+          }
+          return;
+        }
+        if (ev.back && !this.isOnlineConnected && this.activeSlot === 1) {
+          this.sound.playMenuBlip();
+          this.activeSlot = 0;
+          this.renderSelectScreen();
+        }
+        return;
+      }
+
+      if (this.screen === 'STAGE_SELECT' && !this.isOnlineGuest) {
+        const cols = 3;
+        const idx = Math.max(0, STAGES.findIndex((s) => s.id === this.stageId));
+        let nextStage = null;
+        if (ev.right) nextStage = STAGES[(idx + 1) % STAGES.length];
+        else if (ev.left) nextStage = STAGES[(idx - 1 + STAGES.length) % STAGES.length];
+        else if (ev.down) nextStage = STAGES[(idx + cols) % STAGES.length];
+        else if (ev.up) nextStage = STAGES[(idx - cols + STAGES.length) % STAGES.length];
+        if (nextStage) {
+          this.sound.playMenuBlip();
+          this.stageId = nextStage.id;
+          if (this.isOnlineHost) {
+            this.broadcastLobbyState();
+          }
+          this.renderStageSelectScreen();
+          return;
+        }
+        if (ev.confirm) {
+          (this.root.querySelector('#stage-confirm-btn') as HTMLButtonElement | null)?.click();
+          return;
+        }
+        if (ev.back) {
+          (this.root.querySelector('#stage-back-btn') as HTMLButtonElement | null)?.click();
+        }
+        return;
+      }
+
+      if (this.screen === 'CPU_DIFFICULTY') {
+        const tiers: readonly CpuDifficulty[] = ['easy', 'medium', 'hard'];
+        const idx = Math.max(0, tiers.indexOf(this.cpuDifficulty));
+        if (ev.right || ev.down) {
+          this.sound.playMenuBlip();
+          this.cpuDifficulty = tiers[(idx + 1) % tiers.length];
+          saveCpuDifficulty(this.cpuDifficulty);
+          this.renderCpuDifficultyScreen();
+          return;
+        }
+        if (ev.left || ev.up) {
+          this.sound.playMenuBlip();
+          this.cpuDifficulty = tiers[(idx - 1 + tiers.length) % tiers.length];
+          saveCpuDifficulty(this.cpuDifficulty);
+          this.renderCpuDifficultyScreen();
+          return;
+        }
+        if (ev.confirm) {
+          this.sound.playMenuConfirm();
+          saveCpuDifficulty(this.cpuDifficulty);
+          this.screen = 'MATCH';
+          this.portraitDismissed = false;
+          this.renderCurrentScreen();
+          return;
+        }
+        if (ev.back) {
+          this.sound.playMenuBlip();
+          this.screen = 'STAGE_SELECT';
+          this.renderCurrentScreen();
+        }
+      }
+    };
+    this.gamepadRafId = window.requestAnimationFrame(tick);
   }
 
   private ensurePeerSession(): PeerSession {
@@ -359,6 +591,7 @@ export class AvivShowdownApp {
 
   private renderCurrentScreen(): void {
     this.teardownStageSelect();
+    this.teardownCpuDifficulty();
     if (this.screen === 'ONLINE_LOBBY') {
       this.stopMatch();
       this.renderOnlineLobbyScreen();
@@ -368,6 +601,9 @@ export class AvivShowdownApp {
     } else if (this.screen === 'STAGE_SELECT') {
       this.stopMatch();
       this.renderStageSelectScreen();
+    } else if (this.screen === 'CPU_DIFFICULTY') {
+      this.stopMatch();
+      this.renderCpuDifficultyScreen();
     } else {
       void this.launchMatchScreen();
     }
@@ -375,6 +611,7 @@ export class AvivShowdownApp {
 
   private renderOnlineLobbyScreen(): void {
     this.teardownStageSelect();
+    this.teardownCpuDifficulty();
     this.input.setMatchActive(false);
     renderOnlineLobby(
       this.root,
@@ -430,6 +667,7 @@ export class AvivShowdownApp {
 
   private renderSelectScreen(): void {
     this.teardownStageSelect();
+    this.teardownCpuDifficulty();
     this.input.setMatchActive(false);
     const onlineMeta =
       this.isOnlineConnected && this.peer?.role
@@ -447,7 +685,6 @@ export class AvivShowdownApp {
         roster: this.roster,
         sprites: this.sprites,
         mode: this.mode,
-        cpuDifficulty: this.cpuDifficulty,
         p1Id: this.p1Id,
         p2Id: this.p2Id,
         activeSlot: this.activeSlot,
@@ -501,13 +738,6 @@ export class AvivShowdownApp {
             return;
           }
           this.mode = mode;
-          this.renderSelectScreen();
-        },
-        onChangeCpuDifficulty: (difficulty) => {
-          this.sound.unlock();
-          this.sound.playMenuBlip();
-          this.cpuDifficulty = difficulty;
-          saveCpuDifficulty(difficulty);
           this.renderSelectScreen();
         },
         onToggleHouseRule: (rule) => {
@@ -614,6 +844,7 @@ export class AvivShowdownApp {
 
   private renderStageSelectScreen(): void {
     this.teardownStageSelect();
+    this.teardownCpuDifficulty();
     this.input.setMatchActive(false);
     const p1 = this.roster.find((f) => f.id === this.p1Id) ?? this.roster[0];
     const p2 = this.roster.find((f) => f.id === this.p2Id) ?? this.roster[1] ?? this.roster[0];
@@ -649,6 +880,11 @@ export class AvivShowdownApp {
           if (this.isOnlineGuest) return;
           this.sound.unlock();
           this.sound.playMenuConfirm();
+          if (!this.isOnlineConnected && this.mode === 'CPU') {
+            this.screen = 'CPU_DIFFICULTY';
+            this.renderCurrentScreen();
+            return;
+          }
           this.screen = 'MATCH';
           this.portraitDismissed = false;
           if (this.isOnlineHost) {
@@ -679,6 +915,56 @@ export class AvivShowdownApp {
         onDisconnectOnline: () => {
           this.sound.playMenuBlip();
           this.disconnectOnlineAndReturnToMenu();
+        },
+      }
+    );
+  }
+
+  private renderCpuDifficultyScreen(): void {
+    this.teardownStageSelect();
+    this.teardownCpuDifficulty();
+    this.input.setMatchActive(false);
+    const p1 = this.roster.find((f) => f.id === this.p1Id) ?? this.roster[0];
+    const p2 = this.roster.find((f) => f.id === this.p2Id) ?? this.roster[1] ?? this.roster[0];
+
+    this.cleanupCpuDifficulty = renderCpuDifficultySelect(
+      this.root,
+      {
+        p1,
+        p2,
+        sprites: this.sprites,
+        stageId: this.stageId,
+        cpuDifficulty: this.cpuDifficulty,
+        houseRules: { ...this.houseRules },
+        muted: this.sound.isMuted(),
+      },
+      {
+        onFocusDifficulty: (difficulty) => {
+          this.sound.unlock();
+          this.sound.playMenuBlip();
+          this.cpuDifficulty = difficulty;
+          saveCpuDifficulty(difficulty);
+          this.renderCpuDifficultyScreen();
+        },
+        onSelectDifficulty: (difficulty) => {
+          this.sound.unlock();
+          this.sound.playMenuConfirm();
+          this.cpuDifficulty = difficulty;
+          saveCpuDifficulty(difficulty);
+          this.screen = 'MATCH';
+          this.portraitDismissed = false;
+          this.renderCurrentScreen();
+        },
+        onBack: () => {
+          this.sound.unlock();
+          this.sound.playMenuBlip();
+          this.screen = 'STAGE_SELECT';
+          this.renderCurrentScreen();
+        },
+        onToggleMute: () => {
+          this.sound.unlock();
+          this.sound.toggleMute();
+          this.renderCpuDifficultyScreen();
         },
       }
     );
@@ -894,6 +1180,8 @@ export class AvivShowdownApp {
         this.input.clearAll();
       }
     };
+    this.pauseToggleFn = setPauseOpen;
+    this.refreshControllerLegend();
 
     const preventZoom = (e: Event) => e.preventDefault();
     matchScreen.addEventListener('dblclick', preventZoom, { passive: false });
@@ -1261,6 +1549,20 @@ export class AvivShowdownApp {
           this.match.step(p1In, p2In);
         }
 
+        if (this.input.consumeGamepadStartPressed()) {
+          this.sound.unlock();
+          if (this.match.phase === 'RIVAL_INTRO') {
+            if (isGuest) {
+              this.peer?.send({ type: 'ADVANCE_INTRO' });
+            } else {
+              this.match.advanceRivalIntro();
+            }
+          } else if (this.match.phase !== 'MATCH_OVER') {
+            this.sound.playMenuBlip();
+            setPauseOpen(!this.isPaused);
+          }
+        }
+
         if (this.touchControls) {
           const hideForIntro = this.match.phase === 'RIVAL_INTRO' || this.isPaused;
           this.touchControls.element.classList.toggle('is-intro-hidden', hideForIntro);
@@ -1298,6 +1600,7 @@ export class AvivShowdownApp {
   private stopMatch(): void {
     this.matchLaunchToken++;
     this.isPaused = false;
+    this.pauseToggleFn = null;
     this.guestMatchOverCallback = null;
     this.hostSoundRecorder = null;
     if (this.cleanupMatchKeys) {
