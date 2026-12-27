@@ -1,0 +1,6 @@
+{
+  "projects": {
+    "default": "dub-spring-33zd3",
+    "production": "dub-spring-33zd3"
+  }
+}
