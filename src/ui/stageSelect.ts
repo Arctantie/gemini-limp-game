@@ -5,6 +5,7 @@ import type {
   MatchMode,
   StageId,
 } from '../engine/types';
+import type { NetRole } from '../net/protocol';
 import { drawSpriteContain, getCachedFighterSprites } from '../rendering/spriteLoader';
 import { renderStageThumbnail } from '../rendering/stageRenderer';
 import { STAGES } from '../stages/stages';
@@ -17,6 +18,10 @@ export interface StageSelectState {
   stageId: StageId;
   houseRules: HouseRules;
   muted: boolean;
+  online?: {
+    role: NetRole;
+    roomCode: string;
+  };
 }
 
 export interface StageSelectCallbacks {
@@ -24,6 +29,7 @@ export interface StageSelectCallbacks {
   onConfirmStage: () => void;
   onBack: () => void;
   onToggleMute: () => void;
+  onDisconnectOnline?: () => void;
 }
 
 function renderMiniPortrait(
@@ -60,6 +66,7 @@ function getRuleTags(rules: HouseRules): string[] {
 
 /**
  * Renders the dedicated Stage Select screen right after Character Select.
+ * In Online 1v1, the Host picks and launches the Stage while the Guest sees live stage previews.
  * Returns a cleanup callback that detaches keyboard navigation listeners.
  */
 export function renderStageSelect(
@@ -69,15 +76,24 @@ export function renderStageSelect(
 ): () => void {
   const activeStage = STAGES.find((s) => s.id === state.stageId) ?? STAGES[0];
   const ruleTags = getRuleTags(state.houseRules);
+  const isGuest = state.online?.role === 'GUEST';
 
   container.innerHTML = `
     <section class="stage-select-screen" id="stage-select-screen">
       <header class="arcade-header stage-select-header">
         <div class="stage-header-left">
-          <button type="button" id="stage-back-btn" class="arcade-btn arcade-btn-ghost">◀ BACK</button>
+          ${
+            isGuest
+              ? `<button type="button" id="stage-disconnect-btn" class="arcade-btn arcade-btn-ghost">DISCONNECT</button>`
+              : `<button type="button" id="stage-back-btn" class="arcade-btn arcade-btn-ghost">◀ BACK</button>`
+          }
           <div class="brand-lockup">
-            <div class="brand-badge">STEP 2 OF 2 • ARENA PICK</div>
-            <h1 class="game-title stage-screen-title">SELECT STAGE</h1>
+            <div class="brand-badge">${
+              state.online
+                ? `ONLINE ROOM ${state.online.roomCode} • ${isGuest ? 'WAITING FOR HOST' : 'HOST ARENA PICK'}`
+                : 'STEP 2 OF 2 • ARENA PICK'
+            }</div>
+            <h1 class="game-title stage-screen-title">${isGuest ? 'HOST PICKING STAGE...' : 'SELECT STAGE'}</h1>
           </div>
         </div>
 
@@ -94,7 +110,13 @@ export function renderStageSelect(
         </div>
 
         <div class="header-controls">
-          <span class="match-mode-pill">${state.mode === 'CPU' ? '1P VS CPU' : 'LOCAL 2P'}</span>
+          <span class="match-mode-pill">${
+            state.mode === 'ONLINE_1V1'
+              ? `ONLINE • ${state.online?.roomCode ?? ''}`
+              : state.mode === 'CPU'
+                ? '1P VS CPU'
+                : 'LOCAL 2P'
+          }</span>
           <button type="button" id="stage-mute-btn" class="arcade-btn arcade-btn-ghost">
             ${state.muted ? 'SFX: OFF' : 'SFX: ON'}
           </button>
@@ -122,6 +144,7 @@ export function renderStageSelect(
               aria-selected="${selected}"
               class="stage-select-card ${selected ? 'is-selected' : ''}"
               style="--stage-accent:${stage.accentColor}"
+              ${isGuest ? 'disabled' : ''}
             >
               <div class="stage-preview-wrap">
                 <canvas
@@ -130,7 +153,7 @@ export function renderStageSelect(
                   height="180"
                   data-stage-thumb="${stage.id}"
                 ></canvas>
-                ${selected ? '<span class="stage-selected-pill">SELECTED</span>' : ''}
+                ${selected ? `<span class="stage-selected-pill">${isGuest ? 'HOST PICK' : 'SELECTED'}</span>` : ''}
               </div>
               <div class="stage-select-meta">
                 <div class="stage-select-name">${stage.name}</div>
@@ -149,17 +172,27 @@ export function renderStageSelect(
       </div>
 
       <footer class="stage-select-footer">
-        <div class="stage-nav-hint">
-          <span><kbd>←</kbd><kbd>→</kbd> / <kbd>A</kbd><kbd>D</kbd> Pick Arena</span>
-          <span><kbd>Enter</kbd> / <kbd>Space</kbd> Start Fight</span>
-          <span><kbd>Esc</kbd> Back</span>
-        </div>
-        <div class="stage-footer-actions">
-          <button type="button" id="stage-back-footer-btn" class="arcade-btn arcade-btn-ghost">◀ CHANGE FIGHTERS</button>
-          <button type="button" id="stage-confirm-btn" class="arcade-btn arcade-btn-primary start-fight-btn">
-            START FIGHT ON ${activeStage.name} ▶
-          </button>
-        </div>
+        ${
+          isGuest
+            ? `
+              <div class="room-status-pill is-pulsing" id="guest-stage-wait-status" style="margin:0 auto;">
+                WAITING FOR HOST TO START MATCH ON ${activeStage.name}...
+              </div>
+            `
+            : `
+              <div class="stage-nav-hint">
+                <span><kbd>←</kbd><kbd>→</kbd> / <kbd>A</kbd><kbd>D</kbd> Pick Arena</span>
+                <span><kbd>Enter</kbd> / <kbd>Space</kbd> Start Fight</span>
+                <span><kbd>Esc</kbd> Back</span>
+              </div>
+              <div class="stage-footer-actions">
+                <button type="button" id="stage-back-footer-btn" class="arcade-btn arcade-btn-ghost">◀ CHANGE FIGHTERS</button>
+                <button type="button" id="stage-confirm-btn" class="arcade-btn arcade-btn-primary start-fight-btn">
+                  START FIGHT ON ${activeStage.name} ▶
+                </button>
+              </div>
+            `
+        }
       </footer>
     </section>
   `;
@@ -176,9 +209,15 @@ export function renderStageSelect(
     }
   });
 
+  container.querySelector('#stage-mute-btn')?.addEventListener('click', cb.onToggleMute);
+  container.querySelector('#stage-disconnect-btn')?.addEventListener('click', () => cb.onDisconnectOnline?.());
+
+  if (isGuest) {
+    return () => {};
+  }
+
   container.querySelector('#stage-back-btn')?.addEventListener('click', cb.onBack);
   container.querySelector('#stage-back-footer-btn')?.addEventListener('click', cb.onBack);
-  container.querySelector('#stage-mute-btn')?.addEventListener('click', cb.onToggleMute);
   container.querySelector('#stage-confirm-btn')?.addEventListener('click', cb.onConfirmStage);
 
   container.querySelectorAll<HTMLButtonElement>('button[data-stage-id]').forEach((btn) => {

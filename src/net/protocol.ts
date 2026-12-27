@@ -1,0 +1,191 @@
+import type {
+  CalloutBanner,
+  FighterState,
+  FloatingText,
+  HouseRules,
+  ImpactRing,
+  MatchPhase,
+  MatchSummary,
+  MidRoundDrop,
+  Particle,
+  Projectile,
+  RivalIntroState,
+  Shockwave,
+  SlashArc,
+  StageId,
+  SuperFlash,
+} from '../engine/types';
+import type { ActiveHazard } from '../stages/hazards';
+
+export type NetRole = 'HOST' | 'GUEST';
+export type OnlineScreen = 'SELECT' | 'STAGE_SELECT' | 'MATCH';
+
+/** Unambiguous 5-character room code alphabet (omits 0/O and 1/I). */
+const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+export const ROOM_CODE_LENGTH = 5;
+export const PEER_ID_PREFIX = 'aviv-showdown-';
+
+export function generateRoomCode(): string {
+  let code = '';
+  for (let i = 0; i < ROOM_CODE_LENGTH; i++) {
+    code += CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)];
+  }
+  return code;
+}
+
+export function sanitizeRoomCode(raw: string): string {
+  return raw
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '')
+    .slice(0, ROOM_CODE_LENGTH);
+}
+
+export function toPeerId(code: string): string {
+  return `${PEER_ID_PREFIX}${sanitizeRoomCode(code)}`;
+}
+
+/** One-shot audio events forwarded from Host -> Guest inside state snapshots. */
+export type NetSfxEvent =
+  | 'light'
+  | 'heavy'
+  | 'hit'
+  | 'hitHeavy'
+  | 'block'
+  | 'parry'
+  | 'dash'
+  | 'throw'
+  | 'pickup'
+  | 'suddenDeath'
+  | 'hazardWarn'
+  | 'hazardHit'
+  | 'jump'
+  | 'roundStart'
+  | 'fight'
+  | 'ko'
+  | 'victory'
+  | 'dialogue0'
+  | 'dialogue1'
+  | 'sp_special'
+  | 'sp_slam'
+  | 'sp_dash'
+  | 'sp_projectile'
+  | 'sp_uppercut';
+
+/** Compact fighter snapshot broadcast at ~30 Hz from Host to Guest. */
+export interface FighterSnapshot {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  fac: 1 | -1;
+  st: FighterState;
+  sf: number;
+  at: number;
+  hp: number;
+  mhp: number;
+  dhp: number;
+  sp: number;
+  scd: number;
+  gm: number;
+  gbf: number;
+  bhf: number;
+  pff: number;
+  dcf: number;
+  dd: 1 | -1;
+  itr: boolean;
+  hsf: number;
+  hff: number;
+  inv: number;
+  bbf: number;
+  pf: number;
+  slf: number;
+  glf: number;
+  sbf: number;
+  frf: number;
+  gmf: number;
+  flf: number;
+  stf: number;
+  blf: number;
+  wgf: number;
+  cc: number;
+  gnd: boolean;
+  op: boolean;
+}
+
+/** Compact authoritative match state snapshot sent ~25-30 Hz by Host. */
+export interface MatchStateSnapshot {
+  t: number;
+  ph: MatchPhase;
+  pf: number;
+  rn: number;
+  rw: [number, number];
+  tm: number;
+  sd: boolean;
+  wi: number;
+  sh: number;
+  rf: number;
+  fb: number;
+  lw: 0 | 1 | null;
+  mw: 0 | 1 | null;
+  rer: 'KO' | 'TIME' | 'DRAW';
+  ri: RivalIntroState | null;
+  co: CalloutBanner | null;
+  sf: SuperFlash | null;
+  f: [FighterSnapshot, FighterSnapshot];
+  pr: Projectile[];
+  sw: Shockwave[];
+  hz: ActiveHazard[];
+  dr: MidRoundDrop[];
+  sfx: NetSfxEvent[];
+  rings: ImpactRing[];
+  slashes: SlashArc[];
+  texts: FloatingText[];
+  bursts: Particle[];
+  summary?: MatchSummary;
+}
+
+/** Lightweight Guest -> Host input packet (sent on change + periodic heartbeat). */
+export interface GuestInputPacket {
+  type: 'GUEST_INPUT';
+  seq: number;
+  left: boolean;
+  right: boolean;
+  up: boolean;
+  down: boolean;
+  light: boolean;
+  heavy: boolean;
+  block: boolean;
+  special: boolean;
+  dash: -1 | 0 | 1;
+  grab: boolean;
+  /** Latched edge triggers since last packet so fast taps are never lost over WebRTC jitter */
+  upTap?: boolean;
+  downTap?: boolean;
+  lightTap?: boolean;
+  heavyTap?: boolean;
+  blockTap?: boolean;
+  specialTap?: boolean;
+}
+
+export interface LobbyStatePacket {
+  type: 'LOBBY_STATE';
+  screen: OnlineScreen;
+  p1Id: string;
+  p2Id: string;
+  p1Ready: boolean;
+  p2Ready: boolean;
+  stageId: StageId;
+  houseRules: HouseRules;
+  matchSeq: number;
+  rematchPending?: boolean;
+}
+
+export type NetMessage =
+  | { type: 'HELLO'; role: NetRole }
+  | LobbyStatePacket
+  | { type: 'GUEST_PICK'; fighterId: string; ready: boolean }
+  | GuestInputPacket
+  | { type: 'STATE_SNAP'; snap: MatchStateSnapshot }
+  | { type: 'ADVANCE_INTRO'; skipAll?: boolean }
+  | { type: 'REMATCH_REQ'; from: NetRole }
+  | { type: 'LEAVE'; reason?: string };

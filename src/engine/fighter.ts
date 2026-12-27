@@ -179,6 +179,11 @@ export class Fighter {
     return this.grounded && this.onPlatform;
   }
 
+  public applyNetGrounding(grounded: boolean, onPlatform: boolean): void {
+    this.grounded = grounded;
+    this.onPlatform = onPlatform;
+  }
+
   public get canBlock(): boolean {
     return this.guardBrokenFrames <= 0 && this.guardMeter > 0;
   }

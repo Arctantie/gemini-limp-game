@@ -3,6 +3,7 @@ import type { InputState } from '../engine/types';
 export type VirtualAction =
   | 'left'
   | 'right'
+  | 'down'
   | 'jump'
   | 'light'
   | 'heavy'
@@ -39,23 +40,24 @@ function emptyRaw(): RawPlayerState {
   };
 }
 
-const DOUBLE_TAP_WINDOW_MS = 240;
+const DOUBLE_TAP_WINDOW_MS = 280;
 const MOBILE_DROP_WINDOW_MS = 420;
 const SIMULTANEOUS_THROW_WINDOW_MS = 95;
 
 /**
  * Manages full keyboard input (P1 + P2) and virtual multi-touch controls:
- * - Double-tap Left/Right for PC Dodge Dash
+ * - Double-tap Left/Right for PC & D-Pad Dodge Dash, plus Joystick double-flick Dash
  * - Simultaneous Light + Heavy (within ~95ms window) for PC Guard-Break Throw
- * - Compact virtual Dash & contextual Grab (plus mobile double-tap Heavy Grab)
- * - One-way platform drop-through (PC: S / ArrowDown; Mobile: double-tap Block)
- * - Clean edge-triggered Parry & Rival Intro skip detection
+ * - Contextual mobile Grab (plus double-tap Heavy Grab)
+ * - One-way platform drop-through (PC: S / ArrowDown; Mobile: Down on D-Pad/Joystick or double-tap Block)
+ * - Combined single-player polling for Online 1v1 so either player can use WASD, Arrows, or Touch
  */
 export class InputManager {
   private readonly pressedCodes = new Set<string>();
   private readonly virtualActions: Record<VirtualAction, boolean> = {
     left: false,
     right: false,
+    down: false,
     jump: false,
     light: false,
     heavy: false,
@@ -67,6 +69,7 @@ export class InputManager {
 
   private prevP1: RawPlayerState = emptyRaw();
   private prevP2: RawPlayerState = emptyRaw();
+  private prevCombined: RawPlayerState = emptyRaw();
   private matchActive = false;
 
   // Double-tap dash timers per player & direction
@@ -95,6 +98,11 @@ export class InputManager {
     }
   }
 
+  /** Directly queues a directional Dodge Dash from mobile Joystick double-flick or D-Pad double-tap. */
+  public triggerVirtualDash(dir: -1 | 1): void {
+    this.pendingDashDir[0] = dir;
+  }
+
   public setVirtualAction(action: VirtualAction, active: boolean): void {
     const wasActive = this.virtualActions[action];
     this.virtualActions[action] = active;
@@ -106,7 +114,7 @@ export class InputManager {
           ? -1
           : this.virtualActions.right
             ? 1
-            : 1; // Defaults forward (match engine resolves facing if neutral!)
+            : 1;
         this.pendingDashDir[0] = dir;
       } else if (action === 'grab') {
         this.pendingThrow[0] = true;
@@ -119,7 +127,7 @@ export class InputManager {
           this.lastVirtualHeavyMs = now;
         }
       } else if (action === 'block') {
-        // Mobile ergonomics: double-tapping Block while on a platform drops through (no extra buttons!)
+        // Fallback drop-through via quick double-tap Block as well as dedicated Down direction
         if (now - this.lastVirtualBlockMs <= MOBILE_DROP_WINDOW_MS) {
           this.pendingDrop[0] = true;
           this.lastVirtualBlockMs = 0;
@@ -137,6 +145,7 @@ export class InputManager {
     });
     this.prevP1 = emptyRaw();
     this.prevP2 = emptyRaw();
+    this.prevCombined = emptyRaw();
     this.pendingDashDir = [0, 0];
     this.pendingThrow = [false, false];
     this.pendingDrop = [false, false];
@@ -152,7 +161,7 @@ export class InputManager {
     const p1Raw: RawPlayerState = {
       left: this.pressedCodes.has('KeyA') || this.virtualActions.left,
       right: this.pressedCodes.has('KeyD') || this.virtualActions.right,
-      down: this.pressedCodes.has('KeyS'),
+      down: this.pressedCodes.has('KeyS') || this.virtualActions.down,
       jump: this.pressedCodes.has('KeyW') || this.virtualActions.jump,
       light: this.pressedCodes.has('KeyF') || this.virtualActions.light,
       heavy: this.pressedCodes.has('KeyG') || this.virtualActions.heavy,
@@ -184,6 +193,62 @@ export class InputManager {
     this.prevP1 = p1Raw;
     this.prevP2 = p2Raw;
     return [p1, p2];
+  }
+
+  /**
+   * Single-device combined poll used in Online 1v1 so either player can play comfortably
+   * with WASD + F/G/H/Space, Arrow keys + J/K/L/Enter, or mobile touch controls.
+   */
+  public pollCombinedLocalInput(): InputState {
+    const combinedRaw: RawPlayerState = {
+      left:
+        this.pressedCodes.has('KeyA') ||
+        this.pressedCodes.has('ArrowLeft') ||
+        this.virtualActions.left,
+      right:
+        this.pressedCodes.has('KeyD') ||
+        this.pressedCodes.has('ArrowRight') ||
+        this.virtualActions.right,
+      down:
+        this.pressedCodes.has('KeyS') ||
+        this.pressedCodes.has('ArrowDown') ||
+        this.virtualActions.down,
+      jump:
+        this.pressedCodes.has('KeyW') ||
+        this.pressedCodes.has('ArrowUp') ||
+        this.virtualActions.jump,
+      light:
+        this.pressedCodes.has('KeyF') ||
+        this.pressedCodes.has('KeyJ') ||
+        this.virtualActions.light,
+      heavy:
+        this.pressedCodes.has('KeyG') ||
+        this.pressedCodes.has('KeyK') ||
+        this.virtualActions.heavy,
+      block:
+        this.pressedCodes.has('KeyH') ||
+        this.pressedCodes.has('KeyL') ||
+        this.pressedCodes.has('KeyS') ||
+        this.pressedCodes.has('ArrowDown') ||
+        this.virtualActions.block,
+      special:
+        this.pressedCodes.has('Space') ||
+        this.pressedCodes.has('Enter') ||
+        this.pressedCodes.has('NumpadEnter') ||
+        this.virtualActions.special,
+      dash: this.virtualActions.dash,
+      grab: this.virtualActions.grab,
+    };
+
+    // Merge any double-tap dash from Arrow keys into slot 0
+    if (this.pendingDashDir[0] === 0 && this.pendingDashDir[1] !== 0) {
+      this.pendingDashDir[0] = this.pendingDashDir[1];
+    }
+    this.pendingDashDir[1] = 0;
+
+    const result = this.toInputState(0, combinedRaw, this.prevCombined);
+    this.prevCombined = combinedRaw;
+    return result;
   }
 
   private toInputState(playerIdx: 0 | 1, cur: RawPlayerState, prev: RawPlayerState): InputState {

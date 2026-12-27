@@ -145,7 +145,7 @@ export type FighterState =
   | 'HITSTUN'
   | 'KO';
 
-export type MatchMode = 'CPU' | 'LOCAL_2P';
+export type MatchMode = 'CPU' | 'LOCAL_2P' | 'ONLINE_1V1';
 
 export type StageId = 'orna_classroom' | 'steampunk_lab' | 'nachson_class';
 

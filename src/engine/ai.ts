@@ -16,12 +16,94 @@ export class FighterAI {
   private decisionCooldown = 14;
   private attackCooldown = 0;
   private platformActionCooldown = 0;
+  /** Natural human-like reaction timer before firing a ready Special (prevents frame-1 robotic spam) */
+  private specialReactionTimer = 0;
+  private wasSpecialReady = false;
 
   public reset(): void {
     this.intent = 'APPROACH';
     this.decisionCooldown = 18;
     this.attackCooldown = 0;
     this.platformActionCooldown = 0;
+    this.specialReactionTimer = 0;
+    this.wasSpecialReady = false;
+  }
+
+  private isSpecialInGoodRange(
+    self: Fighter,
+    dist: number,
+    sameHeight: boolean,
+    dy: number
+  ): { readyNow: boolean; shouldApproach: boolean; shouldBackOff: boolean } {
+    const spType = self.config.specialMove.type;
+    switch (spType) {
+      case 'BANANA_BUFF':
+      case 'GORILLA_MODE':
+      case 'LIAN_AIRSTRIKE':
+      case 'STINKY_RAIN':
+      case 'CANADIAN_FLASHBANG':
+      case 'FRC_AUTONOMOUS':
+        // Self-buffs and full-stage specials are always good to fire (prefer slight breathing room if melee)
+        return { readyNow: true, shouldApproach: false, shouldBackOff: false };
+
+      case 'EPILEPSY_FREEZE':
+        return {
+          readyNow: dist <= 340,
+          shouldApproach: dist > 340,
+          shouldBackOff: false,
+        };
+
+      case 'PHONE_VIDEO':
+        return {
+          readyNow: sameHeight && dist <= 210,
+          shouldApproach: dist > 210,
+          shouldBackOff: false,
+        };
+
+      case 'PROJECTILE':
+      case 'MEDICINE_DOT':
+      case 'CARD_21_SILENCE':
+      case 'VIBECODE_GLITCH':
+      case 'GUITAR_NOTES':
+      case 'OREO_BOOMERANG':
+        // Fire cleanly from mid/long range, or even close range when on same level (never deadlock at 100% meter!)
+        return {
+          readyNow: sameHeight && dist >= 42 && dist <= 430,
+          shouldApproach: dist > 430,
+          shouldBackOff: sameHeight && dist < 42,
+        };
+
+      case 'BILBO_CHARGE':
+        return {
+          readyNow: dist >= 40 && dist <= 450,
+          shouldApproach: dist > 450,
+          shouldBackOff: dist < 40,
+        };
+
+      case 'DASH_STRIKE':
+        return {
+          readyNow: sameHeight && dist >= 36 && dist <= 220,
+          shouldApproach: dist > 220,
+          shouldBackOff: false,
+        };
+
+      case 'AREA_SLAM':
+        return {
+          readyNow: dist <= 130 && Math.abs(dy) <= 44,
+          shouldApproach: dist > 130,
+          shouldBackOff: false,
+        };
+
+      case 'UPPERCUT_LAUNCH':
+        return {
+          readyNow: dist <= 78 && Math.abs(dy) <= 56,
+          shouldApproach: dist > 78,
+          shouldBackOff: false,
+        };
+
+      default:
+        return { readyNow: dist <= 260, shouldApproach: dist > 260, shouldBackOff: false };
+    }
   }
 
   public computeInput(
@@ -55,7 +137,7 @@ export class FighterAI {
     const dx = opponent.x - self.x;
     const dy = opponent.y - self.y; // negative = opponent is higher, positive = opponent is lower
     const dist = Math.abs(dx);
-    const sameHeight = Math.abs(dy) <= 30;
+    const sameHeight = Math.abs(dy) <= 32;
     const towardDir: 1 | -1 = dx >= 0 ? 1 : -1;
     const towardLeft = dx < 0;
     const canDefend = !suddenDeathActive && self.canBlock && self.guardMeter >= 26;
@@ -63,6 +145,27 @@ export class FighterAI {
     if (this.attackCooldown > 0) this.attackCooldown--;
     if (this.decisionCooldown > 0) this.decisionCooldown--;
     if (this.platformActionCooldown > 0) this.platformActionCooldown--;
+
+    // Track natural reaction delay once Special meter & cooldown become ready
+    const meterAndCooldownReady =
+      !self.isSilenced &&
+      !self.isFrozen &&
+      !self.isFleeing &&
+      self.specialMeter >= SPECIAL_METER_COST &&
+      self.specialCooldownMs <= 0;
+
+    if (meterAndCooldownReady) {
+      if (!this.wasSpecialReady) {
+        this.wasSpecialReady = true;
+        // Brief natural 0.35s-0.75s human-like reaction window before firing
+        this.specialReactionTimer = 20 + Math.floor(Math.random() * 26);
+      } else if (this.specialReactionTimer > 0) {
+        this.specialReactionTimer--;
+      }
+    } else {
+      this.wasSpecialReady = false;
+      this.specialReactionTimer = 0;
+    }
 
     // Continue 3-hit auto-combo cleanly when in COMBO_1 or COMBO_2!
     if (!self.isSilenced && sameHeight && (self.state === 'COMBO_1' || self.state === 'COMBO_2') && dist < 56) {
@@ -122,6 +225,43 @@ export class FighterAI {
       }
       if (canDefend && !incomingProjectile.isSpecial) {
         input.block = true;
+        return input;
+      }
+    }
+
+    const opponentAttacking =
+      opponent.state === 'LIGHT_ATTACK' ||
+      opponent.state === 'COMBO_1' ||
+      opponent.state === 'COMBO_2' ||
+      opponent.state === 'COMBO_3' ||
+      opponent.state === 'HEAVY_ATTACK' ||
+      opponent.state === 'SPECIAL';
+
+    // === PRIORITY SPECIAL MOVE EXECUTION (when meter + cooldown ready & natural delay elapsed) ===
+    if (meterAndCooldownReady && this.specialReactionTimer <= 0) {
+      const spRange = this.isSpecialInGoodRange(self, dist, sameHeight, dy);
+
+      if (spRange.readyNow) {
+        // Release BLOCK if holding guard while opponent isn't actively swinging so canUseSpecial unlocks next tick
+        if (self.state === 'BLOCK' && !opponentAttacking) {
+          return input;
+        }
+        if (self.canUseSpecial(SPECIAL_METER_COST)) {
+          input.special = true;
+          input.specialPressed = true;
+          this.attackCooldown = 34;
+          // Space out repeated specials cleanly even when Infinite Meter house rule is enabled
+          this.specialReactionTimer = 54 + Math.floor(Math.random() * 48);
+          return input;
+        }
+      } else if (spRange.shouldBackOff && self.isGrounded && !opponentAttacking) {
+        // Step back slightly to create ideal projectile spacing instead of deadlocking at point-blank
+        if (towardLeft) input.right = true;
+        else input.left = true;
+        return input;
+      } else if (spRange.shouldApproach && self.isGrounded && sameHeight) {
+        if (towardLeft) input.left = true;
+        else input.right = true;
         return input;
       }
     }
@@ -201,13 +341,6 @@ export class FighterAI {
       }
     }
 
-    const opponentAttacking =
-      opponent.state === 'LIGHT_ATTACK' ||
-      opponent.state === 'COMBO_1' ||
-      opponent.state === 'COMBO_2' ||
-      opponent.state === 'COMBO_3' ||
-      opponent.state === 'HEAVY_ATTACK' ||
-      opponent.state === 'SPECIAL';
     if (opponentAttacking && sameHeight && dist < 74 && this.intent === 'DEFEND' && canDefend && opponent.state !== 'SPECIAL') {
       input.block = true;
       return input;
@@ -259,39 +392,6 @@ export class FighterAI {
       if (opponent.state === 'BLOCK' && sameHeight && dist <= THROW_RANGE && self.isGrounded && Math.random() < 0.28) {
         input.throwPressed = true;
         this.attackCooldown = 32;
-        return input;
-      }
-
-      const canSpecial = self.canUseSpecial(SPECIAL_METER_COST);
-      const spType = self.config.specialMove.type;
-
-      const goodSpecialRange =
-        spType === 'BANANA_BUFF' ||
-        spType === 'GORILLA_MODE' ||
-        spType === 'LIAN_AIRSTRIKE' ||
-        spType === 'STINKY_RAIN' ||
-        spType === 'CANADIAN_FLASHBANG' ||
-        spType === 'FRC_AUTONOMOUS' ||
-        (spType === 'EPILEPSY_FREEZE' && dist <= 320) ||
-        (spType === 'PHONE_VIDEO' && sameHeight && dist <= 205) ||
-        ((spType === 'MEDICINE_DOT' ||
-          spType === 'CARD_21_SILENCE' ||
-          spType === 'VIBECODE_GLITCH' ||
-          spType === 'GUITAR_NOTES' ||
-          spType === 'OREO_BOOMERANG' ||
-          spType === 'PROJECTILE') &&
-          sameHeight &&
-          dist >= 65 &&
-          dist <= 380) ||
-        (spType === 'BILBO_CHARGE' && dist >= 55 && dist <= 420) ||
-        (spType === 'DASH_STRIKE' && sameHeight && dist >= 65 && dist <= 200) ||
-        (spType === 'AREA_SLAM' && dist <= 120) ||
-        (spType === 'UPPERCUT_LAUNCH' && dist <= 60);
-
-      if (canSpecial && goodSpecialRange && Math.random() < 0.22) {
-        input.special = true;
-        input.specialPressed = true;
-        this.attackCooldown = 36;
         return input;
       }
 

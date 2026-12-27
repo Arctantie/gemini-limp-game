@@ -16,6 +16,14 @@ import {
   saveCustomFighter,
 } from '../fighters/customRoster';
 import { InputManager } from '../input/inputManager';
+import { PeerSession, type PeerConnectionState } from '../net/peerSession';
+import type { GuestInputPacket, LobbyStatePacket, NetMessage } from '../net/protocol';
+import {
+  GuestMatchSyncer,
+  HostSnapshotBuilder,
+  HostSoundRecorder,
+  RemoteInputAssembler,
+} from '../net/sync';
 import { ArenaRenderer } from '../rendering/arenaRenderer';
 import {
   drawSpriteContain,
@@ -24,11 +32,18 @@ import {
 } from '../rendering/spriteLoader';
 import { getStageConfig } from '../stages/stages';
 import { renderCharacterSelect } from './characterSelect';
+import { renderOnlineLobby } from './onlineLobby';
 import { openQuickAddModal } from './quickAddModal';
 import { renderStageSelect } from './stageSelect';
-import { isTouchOrNarrowDevice, TouchControls } from './touchControls';
+import {
+  getSavedTouchMoveMode,
+  isTouchOrNarrowDevice,
+  saveTouchMoveMode,
+  TouchControls,
+  type TouchMoveMode,
+} from './touchControls';
 
-type AppScreen = 'SELECT' | 'STAGE_SELECT' | 'MATCH';
+type AppScreen = 'SELECT' | 'ONLINE_LOBBY' | 'STAGE_SELECT' | 'MATCH';
 
 export class AvivShowdownApp {
   private readonly root: HTMLElement;
@@ -52,14 +67,37 @@ export class AvivShowdownApp {
     stageHazardsOff: false,
   };
 
+  // Persistent mobile movement style preference ("joystick" | "dpad")
+  private touchMoveMode: TouchMoveMode = getSavedTouchMoveMode();
+
+  // Online 1v1 PeerJS session & synced lobby/match state
+  private peer: PeerSession | null = null;
+  private peerState: PeerConnectionState = 'IDLE';
+  private onlineJoinCodeDraft = '';
+  private onlineStatusMsg = '';
+  private onlineErrorMsg: string | null = null;
+  private onlineP1Ready = false;
+  private onlineP2Ready = false;
+  private onlineMatchSeq = 0;
+  private activeOnlineMatchSeq = -1;
+  private guestRequestedRematch = false;
+
+  // Match-scoped P2P sync helpers
+  private hostSoundRecorder: HostSoundRecorder | null = null;
+  private hostSnapshotBuilder = new HostSnapshotBuilder();
+  private remoteInput = new RemoteInputAssembler();
+  private guestSyncer = new GuestMatchSyncer();
+  private guestMatchOverCallback: ((summary: MatchSummary) => void) | null = null;
+
   private match: MatchEngine | null = null;
   private loop: FixedTimestepLoop | null = null;
+  private isPaused = false;
   private touchControls: TouchControls | null = null;
   private showTouchPadOverride: boolean | null = null;
   private portraitDismissed = false;
   private matchLaunchToken = 0;
   private cleanupStageSelect: (() => void) | null = null;
-  private cleanupMatchIntroKeys: (() => void) | null = null;
+  private cleanupMatchKeys: (() => void) | null = null;
 
   constructor(root: HTMLElement) {
     this.root = root;
@@ -79,6 +117,18 @@ export class AvivShowdownApp {
 
     this.renderCurrentScreen();
     void this.preloadAllSprites();
+  }
+
+  private get isOnlineConnected(): boolean {
+    return this.mode === 'ONLINE_1V1' && Boolean(this.peer?.isConnected && this.peer.role);
+  }
+
+  private get isOnlineHost(): boolean {
+    return this.isOnlineConnected && this.peer?.role === 'HOST';
+  }
+
+  private get isOnlineGuest(): boolean {
+    return this.isOnlineConnected && this.peer?.role === 'GUEST';
   }
 
   private async preloadAllSprites(): Promise<void> {
@@ -103,9 +153,191 @@ export class AvivShowdownApp {
     }
   }
 
+  private ensurePeerSession(): PeerSession {
+    if (!this.peer) {
+      this.peer = new PeerSession({
+        onStateChange: (state, detail) => {
+          this.peerState = state;
+          if (state === 'ERROR') {
+            this.onlineErrorMsg = detail ?? 'Connection failed.';
+            this.onlineStatusMsg = '';
+          } else {
+            this.onlineStatusMsg = detail ?? '';
+            if (state === 'WAITING' || state === 'CONNECTING' || state === 'CONNECTED') {
+              this.onlineErrorMsg = null;
+            }
+          }
+
+          if (state === 'CONNECTED') {
+            this.sound.playMenuConfirm();
+            this.mode = 'ONLINE_1V1';
+            this.onlineP1Ready = false;
+            this.onlineP2Ready = false;
+            this.guestRequestedRematch = false;
+            this.screen = 'SELECT';
+            this.renderCurrentScreen();
+            if (this.peer?.role === 'HOST') {
+              this.broadcastLobbyState();
+            }
+          } else if (this.screen === 'ONLINE_LOBBY') {
+            this.renderOnlineLobbyScreen();
+          }
+        },
+        onMessage: (msg) => this.handleNetMessage(msg),
+        onDisconnect: (reason) => {
+          this.stopMatch();
+          this.onlineP1Ready = false;
+          this.onlineP2Ready = false;
+          this.guestRequestedRematch = false;
+          this.onlineErrorMsg = reason;
+          this.onlineStatusMsg = '';
+          this.screen = 'ONLINE_LOBBY';
+          this.renderCurrentScreen();
+        },
+      });
+    }
+    return this.peer;
+  }
+
+  private disconnectOnlineAndReturnToMenu(): void {
+    this.stopMatch();
+    if (this.peer) {
+      this.peer.disconnect(true, 'Opponent left the lobby.');
+    }
+    this.peerState = 'IDLE';
+    this.onlineErrorMsg = null;
+    this.onlineStatusMsg = '';
+    this.onlineP1Ready = false;
+    this.onlineP2Ready = false;
+    this.guestRequestedRematch = false;
+    this.mode = 'CPU';
+    this.screen = 'SELECT';
+    this.renderCurrentScreen();
+  }
+
+  private broadcastLobbyState(): void {
+    if (!this.isOnlineHost || !this.peer) return;
+    const onlineScreen =
+      this.screen === 'MATCH'
+        ? 'MATCH'
+        : this.screen === 'STAGE_SELECT'
+          ? 'STAGE_SELECT'
+          : 'SELECT';
+
+    const packet: LobbyStatePacket = {
+      type: 'LOBBY_STATE',
+      screen: onlineScreen,
+      p1Id: this.p1Id,
+      p2Id: this.p2Id,
+      p1Ready: this.onlineP1Ready,
+      p2Ready: this.onlineP2Ready,
+      stageId: this.stageId,
+      houseRules: { ...this.houseRules },
+      matchSeq: this.onlineMatchSeq,
+      rematchPending: this.guestRequestedRematch,
+    };
+    this.peer.send(packet);
+  }
+
+  private handleNetMessage(msg: NetMessage): void {
+    if (msg.type === 'HELLO') {
+      if (this.isOnlineHost) {
+        this.broadcastLobbyState();
+      }
+      return;
+    }
+
+    if (msg.type === 'GUEST_PICK' && this.isOnlineHost) {
+      if (this.roster.some((f) => f.id === msg.fighterId)) {
+        this.p2Id = msg.fighterId;
+      }
+      this.onlineP2Ready = msg.ready;
+      this.sound.playMenuBlip();
+      this.broadcastLobbyState();
+      if (this.screen === 'SELECT') {
+        this.renderSelectScreen();
+      }
+      return;
+    }
+
+    if (msg.type === 'LOBBY_STATE' && this.isOnlineGuest) {
+      const prevScreen = this.screen;
+      const prevSeq = this.activeOnlineMatchSeq;
+
+      this.p1Id = this.roster.some((f) => f.id === msg.p1Id) ? msg.p1Id : this.roster[0].id;
+      this.p2Id = this.roster.some((f) => f.id === msg.p2Id)
+        ? msg.p2Id
+        : (this.roster[1]?.id ?? this.roster[0].id);
+      this.onlineP1Ready = msg.p1Ready;
+      this.onlineP2Ready = msg.p2Ready;
+      this.stageId = msg.stageId;
+      this.houseRules = { ...msg.houseRules };
+      this.onlineMatchSeq = msg.matchSeq;
+      this.guestRequestedRematch = Boolean(msg.rematchPending);
+
+      if (msg.screen === 'MATCH') {
+        if (prevScreen !== 'MATCH' || prevSeq !== msg.matchSeq) {
+          this.activeOnlineMatchSeq = msg.matchSeq;
+          this.screen = 'MATCH';
+          this.portraitDismissed = false;
+          this.stopMatch();
+          void this.launchMatchScreen();
+        }
+      } else if (msg.screen === 'STAGE_SELECT') {
+        this.screen = 'STAGE_SELECT';
+        this.renderCurrentScreen();
+      } else {
+        this.screen = 'SELECT';
+        this.renderCurrentScreen();
+      }
+      return;
+    }
+
+    if (msg.type === 'GUEST_INPUT' && this.isOnlineHost) {
+      this.remoteInput.receive(msg);
+      return;
+    }
+
+    if (msg.type === 'ADVANCE_INTRO' && this.isOnlineHost) {
+      if (this.match && this.match.phase === 'RIVAL_INTRO') {
+        if (msg.skipAll) this.match.skipRivalIntro();
+        else this.match.advanceRivalIntro();
+      }
+      return;
+    }
+
+    if (msg.type === 'REMATCH_REQ') {
+      if (this.isOnlineHost && msg.from === 'GUEST') {
+        this.guestRequestedRematch = true;
+        this.sound.playMenuBlip();
+        const rematchBtn = this.root.querySelector('#rematch-btn') as HTMLButtonElement | null;
+        if (rematchBtn) {
+          rematchBtn.textContent = 'REMATCH (P2 READY!)';
+          rematchBtn.classList.add('is-pulsing');
+        }
+        this.broadcastLobbyState();
+      }
+      return;
+    }
+
+    if (msg.type === 'STATE_SNAP' && this.isOnlineGuest) {
+      if (this.match && this.guestMatchOverCallback) {
+        this.guestSyncer.applySnapshot(
+          this.match,
+          msg.snap,
+          this.sound,
+          this.guestMatchOverCallback
+        );
+      }
+    }
+  }
+
   private renderCurrentScreen(): void {
     this.teardownStageSelect();
-    if (this.screen === 'SELECT') {
+    if (this.screen === 'ONLINE_LOBBY') {
+      this.stopMatch();
+      this.renderOnlineLobbyScreen();
+    } else if (this.screen === 'SELECT') {
       this.stopMatch();
       this.renderSelectScreen();
     } else if (this.screen === 'STAGE_SELECT') {
@@ -116,9 +348,74 @@ export class AvivShowdownApp {
     }
   }
 
+  private renderOnlineLobbyScreen(): void {
+    this.teardownStageSelect();
+    this.input.setMatchActive(false);
+    renderOnlineLobby(
+      this.root,
+      {
+        connectionState: this.peerState,
+        roomCode: this.peer?.roomCode ?? '',
+        joinCodeDraft: this.onlineJoinCodeDraft,
+        statusMessage: this.onlineStatusMsg,
+        errorMessage: this.onlineErrorMsg,
+        muted: this.sound.isMuted(),
+      },
+      {
+        onCreateRoom: () => {
+          this.sound.unlock();
+          this.sound.playMenuConfirm();
+          this.onlineErrorMsg = null;
+          const peer = this.ensurePeerSession();
+          peer.hostRoom();
+          this.renderOnlineLobbyScreen();
+        },
+        onJoinCodeInput: (code) => {
+          this.onlineJoinCodeDraft = code;
+        },
+        onJoinRoom: (code) => {
+          this.sound.unlock();
+          this.sound.playMenuConfirm();
+          this.onlineJoinCodeDraft = code;
+          this.onlineErrorMsg = null;
+          const peer = this.ensurePeerSession();
+          peer.joinRoom(code);
+          this.renderOnlineLobbyScreen();
+        },
+        onCancelWait: () => {
+          this.sound.playMenuBlip();
+          this.peer?.disconnect(false);
+          this.peerState = 'IDLE';
+          this.onlineStatusMsg = '';
+          this.onlineErrorMsg = null;
+          this.renderOnlineLobbyScreen();
+        },
+        onReturnToMenu: () => {
+          this.sound.playMenuBlip();
+          this.disconnectOnlineAndReturnToMenu();
+        },
+        onToggleMute: () => {
+          this.sound.unlock();
+          this.sound.toggleMute();
+          this.renderOnlineLobbyScreen();
+        },
+      }
+    );
+  }
+
   private renderSelectScreen(): void {
     this.teardownStageSelect();
     this.input.setMatchActive(false);
+    const onlineMeta =
+      this.isOnlineConnected && this.peer?.role
+        ? {
+            role: this.peer.role,
+            roomCode: this.peer.roomCode,
+            p1Ready: this.onlineP1Ready,
+            p2Ready: this.onlineP2Ready,
+          }
+        : undefined;
+
     renderCharacterSelect(
       this.root,
       {
@@ -130,11 +427,28 @@ export class AvivShowdownApp {
         activeSlot: this.activeSlot,
         houseRules: { ...this.houseRules },
         muted: this.sound.isMuted(),
+        touchMoveMode: this.touchMoveMode,
+        online: onlineMeta,
       },
       {
         onSelectFighter: (slot, fighterId) => {
           this.sound.unlock();
           this.sound.playMenuBlip();
+          if (this.isOnlineHost) {
+            this.p1Id = fighterId;
+            this.onlineP1Ready = false;
+            this.broadcastLobbyState();
+            this.renderSelectScreen();
+            return;
+          }
+          if (this.isOnlineGuest) {
+            this.p2Id = fighterId;
+            this.onlineP2Ready = false;
+            this.peer?.send({ type: 'GUEST_PICK', fighterId, ready: false });
+            this.renderSelectScreen();
+            return;
+          }
+
           if (slot === 0) {
             this.p1Id = fighterId;
             this.activeSlot = 1;
@@ -144,6 +458,7 @@ export class AvivShowdownApp {
           this.renderSelectScreen();
         },
         onSwitchActiveSlot: (slot) => {
+          if (this.isOnlineConnected) return;
           this.sound.unlock();
           this.sound.playMenuBlip();
           this.activeSlot = slot;
@@ -152,18 +467,36 @@ export class AvivShowdownApp {
         onChangeMode: (mode) => {
           this.sound.unlock();
           this.sound.playMenuBlip();
+          if (mode === 'ONLINE_1V1') {
+            this.mode = 'ONLINE_1V1';
+            this.onlineErrorMsg = null;
+            this.screen = 'ONLINE_LOBBY';
+            this.renderCurrentScreen();
+            return;
+          }
           this.mode = mode;
           this.renderSelectScreen();
         },
         onToggleHouseRule: (rule) => {
+          if (this.isOnlineGuest) return;
           this.sound.unlock();
           this.sound.playMenuBlip();
           this.houseRules[rule] = !this.houseRules[rule];
+          if (this.isOnlineHost) {
+            this.broadcastLobbyState();
+          }
           this.renderSelectScreen();
         },
         onToggleMute: () => {
           this.sound.unlock();
           this.sound.toggleMute();
+          this.renderSelectScreen();
+        },
+        onChangeTouchMoveMode: (mode) => {
+          this.sound.unlock();
+          this.sound.playMenuBlip();
+          this.touchMoveMode = mode;
+          saveTouchMoveMode(mode);
           this.renderSelectScreen();
         },
         onOpenQuickAdd: () => {
@@ -206,8 +539,38 @@ export class AvivShowdownApp {
           }
           this.renderSelectScreen();
         },
+        onToggleOnlineReady: () => {
+          this.sound.unlock();
+          this.sound.playMenuConfirm();
+          if (this.isOnlineHost) {
+            this.onlineP1Ready = !this.onlineP1Ready;
+            this.broadcastLobbyState();
+            this.renderSelectScreen();
+          } else if (this.isOnlineGuest) {
+            this.onlineP2Ready = !this.onlineP2Ready;
+            this.peer?.send({
+              type: 'GUEST_PICK',
+              fighterId: this.p2Id,
+              ready: this.onlineP2Ready,
+            });
+            this.renderSelectScreen();
+          }
+        },
+        onDisconnectOnline: () => {
+          this.sound.playMenuBlip();
+          this.disconnectOnlineAndReturnToMenu();
+        },
         onProceedToStageSelect: () => {
           this.sound.unlock();
+          if (this.isOnlineHost) {
+            if (!this.onlineP1Ready || !this.onlineP2Ready) return;
+            this.sound.playMenuConfirm();
+            this.screen = 'STAGE_SELECT';
+            this.broadcastLobbyState();
+            this.renderCurrentScreen();
+            return;
+          }
+          if (this.isOnlineGuest) return;
           this.sound.playMenuConfirm();
           this.screen = 'STAGE_SELECT';
           this.renderCurrentScreen();
@@ -221,6 +584,10 @@ export class AvivShowdownApp {
     this.input.setMatchActive(false);
     const p1 = this.roster.find((f) => f.id === this.p1Id) ?? this.roster[0];
     const p2 = this.roster.find((f) => f.id === this.p2Id) ?? this.roster[1] ?? this.roster[0];
+    const onlineMeta =
+      this.isOnlineConnected && this.peer?.role
+        ? { role: this.peer.role, roomCode: this.peer.roomCode }
+        : undefined;
 
     this.cleanupStageSelect = renderStageSelect(
       this.root,
@@ -232,31 +599,53 @@ export class AvivShowdownApp {
         stageId: this.stageId,
         houseRules: { ...this.houseRules },
         muted: this.sound.isMuted(),
+        online: onlineMeta,
       },
       {
         onSelectStage: (stageId) => {
+          if (this.isOnlineGuest) return;
           this.sound.unlock();
           this.sound.playMenuBlip();
           this.stageId = stageId;
+          if (this.isOnlineHost) {
+            this.broadcastLobbyState();
+          }
           this.renderStageSelectScreen();
         },
         onConfirmStage: () => {
+          if (this.isOnlineGuest) return;
           this.sound.unlock();
           this.sound.playMenuConfirm();
           this.screen = 'MATCH';
           this.portraitDismissed = false;
+          if (this.isOnlineHost) {
+            this.onlineMatchSeq++;
+            this.activeOnlineMatchSeq = this.onlineMatchSeq;
+            this.guestRequestedRematch = false;
+            this.broadcastLobbyState();
+          }
           this.renderCurrentScreen();
         },
         onBack: () => {
+          if (this.isOnlineGuest) return;
           this.sound.unlock();
           this.sound.playMenuBlip();
           this.screen = 'SELECT';
+          if (this.isOnlineHost) {
+            this.onlineP1Ready = false;
+            this.onlineP2Ready = false;
+            this.broadcastLobbyState();
+          }
           this.renderCurrentScreen();
         },
         onToggleMute: () => {
           this.sound.unlock();
           this.sound.toggleMute();
           this.renderStageSelectScreen();
+        },
+        onDisconnectOnline: () => {
+          this.sound.playMenuBlip();
+          this.disconnectOnlineAndReturnToMenu();
         },
       }
     );
@@ -282,6 +671,9 @@ export class AvivShowdownApp {
     const p2Config = this.roster.find((f) => f.id === this.p2Id) ?? this.roster[1] ?? this.roster[0];
     const stageConfig = getStageConfig(this.stageId);
     const ruleBadges = this.getActiveRuleBadges();
+    const isOnline = this.isOnlineConnected;
+    const isHost = this.isOnlineHost;
+    const isGuest = this.isOnlineGuest;
 
     const [p1Sprites, p2Sprites] = await Promise.all([
       loadFighterSprites(p1Config),
@@ -294,25 +686,40 @@ export class AvivShowdownApp {
       return;
     }
 
+    this.isPaused = false;
+
     const matchConfig: MatchConfig = {
-      mode: this.mode,
+      mode: isOnline ? 'ONLINE_1V1' : this.mode,
       stageId: this.stageId,
       houseRules: { ...this.houseRules },
     };
+
+    const modePillText = isOnline
+      ? `ONLINE • ${this.peer?.roomCode ?? ''} (${isHost ? 'P1' : 'P2'})`
+      : this.mode === 'CPU'
+        ? '1P VS CPU'
+        : 'LOCAL 2P';
 
     this.root.innerHTML = `
       <section class="match-screen" id="match-screen">
         <header class="match-topbar">
           <div class="match-topbar-left">
-            <button type="button" id="back-to-select-btn" class="arcade-btn arcade-btn-ghost compact-btn">◀ ROSTER</button>
-            <button type="button" id="back-to-stage-btn" class="arcade-btn arcade-btn-ghost compact-btn">STAGE</button>
-            <span class="match-mode-pill">${this.mode === 'CPU' ? '1P VS CPU' : 'LOCAL 2P'}</span>
+            ${
+              isOnline
+                ? `<button type="button" id="online-leave-match-btn" class="arcade-btn arcade-btn-ghost compact-btn">◀ LEAVE</button>`
+                : `
+                  <button type="button" id="back-to-select-btn" class="arcade-btn arcade-btn-ghost compact-btn">◀ ROSTER</button>
+                  <button type="button" id="back-to-stage-btn" class="arcade-btn arcade-btn-ghost compact-btn">STAGE</button>
+                `
+            }
+            <span class="match-mode-pill">${modePillText}</span>
             <span class="match-stage-pill" id="match-stage-pill">${stageConfig.name}</span>
             ${ruleBadges.map((b) => `<span class="match-rule-pill">${b}</span>`).join('')}
           </div>
           <div class="match-topbar-title">AVIV SHOWDOWN</div>
           <div class="match-topbar-right">
             <button type="button" id="toggle-touch-btn" class="arcade-btn arcade-btn-ghost compact-btn">TOUCH PAD</button>
+            <button type="button" id="match-pause-btn" class="arcade-btn arcade-btn-ghost compact-btn">${isOnline ? '⚙ PAD' : '❚❚ PAUSE'}</button>
             <button type="button" id="match-mute-btn" class="arcade-btn arcade-btn-ghost compact-btn">
               ${this.sound.isMuted() ? 'SFX: OFF' : 'SFX: ON'}
             </button>
@@ -322,6 +729,35 @@ export class AvivShowdownApp {
         <div class="arena-viewport" id="arena-viewport">
           <div class="arena-frame">
             <canvas id="game-canvas" class="pixel-canvas arena-canvas"></canvas>
+
+            <!-- In-Match Pause / Touch Controls Preferences Overlay -->
+            <div class="pause-overlay is-hidden" id="pause-overlay" role="dialog" aria-label="Pause Menu">
+              <div class="pause-card">
+                <div class="victory-kicker">${isOnline ? 'CONTROLS & SETTINGS (MATCH LIVE)' : 'GAME PAUSED'}</div>
+                <h2 class="pause-title">${isOnline ? 'MOBILE & AUDIO' : 'PAUSED'}</h2>
+
+                <div class="pause-setting-row">
+                  <span class="pause-setting-label">LEFT-HAND MOVE STYLE</span>
+                  <div class="mode-toggle" role="group" aria-label="Movement Style">
+                    <button type="button" id="pause-move-joystick-btn" class="mode-btn ${this.touchMoveMode === 'joystick' ? 'is-active' : ''}">JOYSTICK</button>
+                    <button type="button" id="pause-move-dpad-btn" class="mode-btn ${this.touchMoveMode === 'dpad' ? 'is-active' : ''}">D-PAD</button>
+                  </div>
+                </div>
+                <p class="pause-hint">Double-flick Joystick ↔ or double-tap D-Pad ◀/▶ to Dodge Dash.</p>
+
+                <div class="pause-actions">
+                  <button type="button" id="pause-resume-btn" class="arcade-btn arcade-btn-primary">RESUME</button>
+                  ${
+                    isOnline
+                      ? `<button type="button" id="pause-disconnect-btn" class="arcade-btn arcade-btn-ghost">DISCONNECT</button>`
+                      : `
+                        <button type="button" id="pause-stage-btn" class="arcade-btn arcade-btn-secondary">CHANGE STAGE</button>
+                        <button type="button" id="pause-roster-btn" class="arcade-btn arcade-btn-ghost">CHARACTER SELECT</button>
+                      `
+                  }
+                </div>
+              </div>
+            </div>
 
             <!-- Post-Match Victory Overlay with Match Stats & Badges -->
             <div class="victory-overlay is-hidden" id="victory-overlay" role="dialog" aria-live="polite">
@@ -337,9 +773,17 @@ export class AvivShowdownApp {
                 </div>
                 <div class="victory-stats-grid" id="victory-stats-grid"></div>
                 <div class="victory-actions">
-                  <button type="button" id="rematch-btn" class="arcade-btn arcade-btn-primary">REMATCH</button>
-                  <button type="button" id="victory-stage-btn" class="arcade-btn arcade-btn-secondary">CHANGE STAGE</button>
-                  <button type="button" id="victory-select-btn" class="arcade-btn arcade-btn-ghost">CHANGE FIGHTERS</button>
+                  <button type="button" id="rematch-btn" class="arcade-btn arcade-btn-primary">
+                    ${isGuest ? 'REQUEST REMATCH' : 'REMATCH'}
+                  </button>
+                  ${
+                    isGuest
+                      ? `<button type="button" id="victory-disconnect-btn" class="arcade-btn arcade-btn-ghost">LEAVE ROOM</button>`
+                      : `
+                        <button type="button" id="victory-stage-btn" class="arcade-btn arcade-btn-secondary">CHANGE STAGE</button>
+                        <button type="button" id="victory-select-btn" class="arcade-btn arcade-btn-ghost">CHANGE FIGHTERS</button>
+                      `
+                  }
                 </div>
               </div>
             </div>
@@ -347,26 +791,42 @@ export class AvivShowdownApp {
         </div>
 
         <footer class="controls-legend" id="controls-legend">
-          <div class="legend-group">
-            <span class="legend-tag legend-p1">P1</span>
-            <span><kbd>WASD</kbd> Move/Jump/Drop</span>
-            <span><kbd>2×A/D</kbd> Dash</span>
-            <span><kbd>F</kbd> Combo</span>
-            <span><kbd>G</kbd> Kick</span>
-            <span><kbd>F+G</kbd> Throw</span>
-            <span><kbd>H</kbd> Block/Parry</span>
-            <span><kbd>Space</kbd> Special</span>
-          </div>
-          <div class="legend-group ${this.mode === 'CPU' ? 'is-dimmed' : ''}">
-            <span class="legend-tag legend-p2">${this.mode === 'CPU' ? 'CPU' : 'P2'}</span>
-            <span><kbd>↑←↓→</kbd> Move/Drop</span>
-            <span><kbd>2×←/→</kbd> Dash</span>
-            <span><kbd>J</kbd> Combo</span>
-            <span><kbd>K</kbd> Kick</span>
-            <span><kbd>J+K</kbd> Throw</span>
-            <span><kbd>L</kbd> Block/Parry</span>
-            <span><kbd>Enter</kbd> Special</span>
-          </div>
+          ${
+            isOnline
+              ? `
+                <div class="legend-group">
+                  <span class="legend-tag ${isHost ? 'legend-p1' : 'legend-p2'}">YOU (${isHost ? 'P1' : 'P2'})</span>
+                  <span><kbd>WASD</kbd> / <kbd>↑←↓→</kbd> Move/Jump/Drop</span>
+                  <span><kbd>2×↔</kbd> Dash</span>
+                  <span><kbd>F</kbd>/<kbd>J</kbd> Combo</span>
+                  <span><kbd>G</kbd>/<kbd>K</kbd> Kick</span>
+                  <span><kbd>H</kbd>/<kbd>L</kbd> Block/Parry</span>
+                  <span><kbd>Space</kbd>/<kbd>Enter</kbd> Special</span>
+                </div>
+              `
+              : `
+                <div class="legend-group">
+                  <span class="legend-tag legend-p1">P1</span>
+                  <span><kbd>WASD</kbd> Move/Jump/Drop</span>
+                  <span><kbd>2×A/D</kbd> Dash</span>
+                  <span><kbd>F</kbd> Combo</span>
+                  <span><kbd>G</kbd> Kick</span>
+                  <span><kbd>F+G</kbd> Throw</span>
+                  <span><kbd>H</kbd> Block/Parry</span>
+                  <span><kbd>Space</kbd> Special</span>
+                </div>
+                <div class="legend-group ${this.mode === 'CPU' ? 'is-dimmed' : ''}">
+                  <span class="legend-tag legend-p2">${this.mode === 'CPU' ? 'CPU' : 'P2'}</span>
+                  <span><kbd>↑←↓→</kbd> Move/Drop</span>
+                  <span><kbd>2×←/→</kbd> Dash</span>
+                  <span><kbd>J</kbd> Combo</span>
+                  <span><kbd>K</kbd> Kick</span>
+                  <span><kbd>J+K</kbd> Throw</span>
+                  <span><kbd>L</kbd> Block/Parry</span>
+                  <span><kbd>Enter</kbd> Special</span>
+                </div>
+              `
+          }
         </footer>
 
         <!-- Mobile Portrait Orientation Guard -->
@@ -384,6 +844,7 @@ export class AvivShowdownApp {
     const matchScreen = this.root.querySelector('#match-screen') as HTMLElement;
     const canvas = this.root.querySelector('#game-canvas') as HTMLCanvasElement;
     const viewport = this.root.querySelector('#arena-viewport') as HTMLDivElement;
+    const pauseOverlay = this.root.querySelector('#pause-overlay') as HTMLDivElement;
     const victoryOverlay = this.root.querySelector('#victory-overlay') as HTMLDivElement;
     const victoryHeadline = this.root.querySelector('#victory-headline') as HTMLElement;
     const victorySub = this.root.querySelector('#victory-sub') as HTMLElement;
@@ -391,6 +852,14 @@ export class AvivShowdownApp {
     const victoryStatsGrid = this.root.querySelector('#victory-stats-grid') as HTMLDivElement;
     const victoryPortrait = this.root.querySelector('#victory-portrait') as HTMLCanvasElement;
     const rotateOverlay = this.root.querySelector('#rotate-overlay') as HTMLDivElement;
+
+    const setPauseOpen = (open: boolean) => {
+      this.isPaused = open;
+      pauseOverlay.classList.toggle('is-hidden', !open);
+      if (open) {
+        this.input.clearAll();
+      }
+    };
 
     const preventZoom = (e: Event) => e.preventDefault();
     matchScreen.addEventListener('dblclick', preventZoom, { passive: false });
@@ -404,37 +873,109 @@ export class AvivShowdownApp {
     canvas.addEventListener('pointerdown', () => {
       this.sound.unlock();
       if (this.match && this.match.phase === 'RIVAL_INTRO') {
-        this.match.advanceRivalIntro();
-      }
-    });
-
-    // Any key press during RIVAL_INTRO advances line (or Escape skips straight to Round 1)
-    const onIntroKeyDown = (e: KeyboardEvent) => {
-      if (e.repeat || !this.match || this.match.phase !== 'RIVAL_INTRO') return;
-      if (e.code === 'Escape') {
-        e.preventDefault();
-        this.match.skipRivalIntro();
-      } else if (
-        this.match.rivalIntro &&
-        this.match.rivalIntro.beatFrames > 10 &&
-        !['ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'MetaLeft', 'MetaRight'].includes(e.code)
-      ) {
-        // Non-gameplay keys (e.g. Q, E, Z, X, Tab) also advance cleanly
-        const handledByInputManager = new Set([
-          'KeyW', 'KeyF', 'KeyG', 'KeyH', 'KeyS', 'Space',
-          'ArrowUp', 'ArrowDown', 'KeyJ', 'KeyK', 'KeyL', 'Enter', 'NumpadEnter',
-        ]);
-        if (!handledByInputManager.has(e.code)) {
+        if (isGuest) {
+          this.peer?.send({ type: 'ADVANCE_INTRO' });
+        } else {
           this.match.advanceRivalIntro();
         }
       }
-    };
-    window.addEventListener('keydown', onIntroKeyDown);
-    this.cleanupMatchIntroKeys = () => window.removeEventListener('keydown', onIntroKeyDown);
+    });
 
-    this.touchControls = new TouchControls(this.input, () => this.sound.unlock());
+    const onMatchKeyDown = (e: KeyboardEvent) => {
+      if (e.repeat || !this.match) return;
+      if (this.match.phase === 'RIVAL_INTRO') {
+        if (e.code === 'Escape') {
+          e.preventDefault();
+          if (isGuest) this.peer?.send({ type: 'ADVANCE_INTRO', skipAll: true });
+          else this.match.skipRivalIntro();
+        } else if (
+          this.match.rivalIntro &&
+          this.match.rivalIntro.beatFrames > 10 &&
+          !['ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'MetaLeft', 'MetaRight'].includes(e.code)
+        ) {
+          const handledByInputManager = new Set([
+            'KeyW', 'KeyF', 'KeyG', 'KeyH', 'KeyS', 'Space',
+            'ArrowUp', 'ArrowDown', 'KeyJ', 'KeyK', 'KeyL', 'Enter', 'NumpadEnter',
+          ]);
+          if (!handledByInputManager.has(e.code)) {
+            if (isGuest) this.peer?.send({ type: 'ADVANCE_INTRO' });
+            else this.match.advanceRivalIntro();
+          }
+        }
+        return;
+      }
+
+      if (e.code === 'Escape' && this.match.phase !== 'MATCH_OVER') {
+        e.preventDefault();
+        setPauseOpen(!this.isPaused);
+      }
+    };
+    window.addEventListener('keydown', onMatchKeyDown);
+    this.cleanupMatchKeys = () => window.removeEventListener('keydown', onMatchKeyDown);
+
+    this.touchControls = new TouchControls(
+      this.input,
+      () => this.sound.unlock(),
+      this.touchMoveMode
+    );
     viewport.appendChild(this.touchControls.element);
     this.syncTouchVisibility();
+
+    // Pause menu controls
+    const syncPauseMoveButtons = () => {
+      this.root
+        .querySelector('#pause-move-joystick-btn')
+        ?.classList.toggle('is-active', this.touchMoveMode === 'joystick');
+      this.root
+        .querySelector('#pause-move-dpad-btn')
+        ?.classList.toggle('is-active', this.touchMoveMode === 'dpad');
+    };
+
+    this.root.querySelector('#match-pause-btn')?.addEventListener('click', () => {
+      this.sound.unlock();
+      this.sound.playMenuBlip();
+      setPauseOpen(!this.isPaused);
+    });
+    this.root.querySelector('#pause-resume-btn')?.addEventListener('click', () => {
+      this.sound.playMenuBlip();
+      setPauseOpen(false);
+    });
+    this.root.querySelector('#pause-move-joystick-btn')?.addEventListener('click', () => {
+      this.sound.playMenuBlip();
+      this.touchMoveMode = 'joystick';
+      saveTouchMoveMode('joystick');
+      this.touchControls?.setMoveMode('joystick');
+      syncPauseMoveButtons();
+    });
+    this.root.querySelector('#pause-move-dpad-btn')?.addEventListener('click', () => {
+      this.sound.playMenuBlip();
+      this.touchMoveMode = 'dpad';
+      saveTouchMoveMode('dpad');
+      this.touchControls?.setMoveMode('dpad');
+      syncPauseMoveButtons();
+    });
+    this.root.querySelector('#pause-stage-btn')?.addEventListener('click', () => {
+      this.sound.playMenuBlip();
+      this.screen = 'STAGE_SELECT';
+      this.renderCurrentScreen();
+    });
+    this.root.querySelector('#pause-roster-btn')?.addEventListener('click', () => {
+      this.sound.playMenuBlip();
+      this.screen = 'SELECT';
+      this.renderCurrentScreen();
+    });
+    this.root.querySelector('#pause-disconnect-btn')?.addEventListener('click', () => {
+      this.sound.playMenuBlip();
+      this.disconnectOnlineAndReturnToMenu();
+    });
+    this.root.querySelector('#online-leave-match-btn')?.addEventListener('click', () => {
+      this.sound.playMenuBlip();
+      this.disconnectOnlineAndReturnToMenu();
+    });
+    this.root.querySelector('#victory-disconnect-btn')?.addEventListener('click', () => {
+      this.sound.playMenuBlip();
+      this.disconnectOnlineAndReturnToMenu();
+    });
 
     this.root.querySelector('#back-to-select-btn')?.addEventListener('click', () => {
       this.sound.playMenuBlip();
@@ -470,114 +1011,228 @@ export class AvivShowdownApp {
       rotateOverlay.classList.add('is-dismissed');
     }
 
-    this.root.querySelector('#rematch-btn')?.addEventListener('click', () => {
+    this.root.querySelector('#rematch-btn')?.addEventListener('click', (e) => {
       this.sound.playMenuConfirm();
+      if (isGuest) {
+        this.peer?.send({ type: 'REMATCH_REQ', from: 'GUEST' });
+        const btn = e.currentTarget as HTMLButtonElement;
+        btn.textContent = 'WAITING FOR HOST...';
+        btn.disabled = true;
+        return;
+      }
+      if (isHost) {
+        this.onlineMatchSeq++;
+        this.activeOnlineMatchSeq = this.onlineMatchSeq;
+        this.guestRequestedRematch = false;
+        this.broadcastLobbyState();
+      }
       this.stopMatch();
-      // Rematch preserves exact stage & House Rules!
       void this.launchMatchScreen();
     });
 
     this.root.querySelector('#victory-stage-btn')?.addEventListener('click', () => {
       this.sound.playMenuBlip();
       this.screen = 'STAGE_SELECT';
+      if (isHost) {
+        this.broadcastLobbyState();
+      }
       this.renderCurrentScreen();
     });
 
     this.root.querySelector('#victory-select-btn')?.addEventListener('click', () => {
       this.sound.playMenuBlip();
       this.screen = 'SELECT';
+      if (isHost) {
+        this.onlineP1Ready = false;
+        this.onlineP2Ready = false;
+        this.broadcastLobbyState();
+      }
       this.renderCurrentScreen();
     });
 
-    const renderer = new ArenaRenderer(canvas);
-    this.match = new MatchEngine(p1Config, p2Config, matchConfig, this.sound, {
-      onMatchOver: (summary: MatchSummary) => {
-        const winnerIndex = summary.winnerIndex;
-        const winner = winnerIndex !== null ? this.match!.fighters[winnerIndex] : null;
-        const winSprites = winnerIndex === 0 ? p1Sprites : p2Sprites;
-        victoryHeadline.textContent = winner ? `${winner.config.name} WINS!` : 'DRAW MATCH!';
-        victorySub.textContent = `FINAL SCORE: ${summary.roundWins[0]} - ${summary.roundWins[1]}`;
+    const showVictoryOverlay = (summary: MatchSummary) => {
+      if (!this.match) return;
+      const winnerIndex = summary.winnerIndex;
+      const winner = winnerIndex !== null ? this.match.fighters[winnerIndex] : null;
+      const winSprites = winnerIndex === 0 ? p1Sprites : p2Sprites;
+      victoryHeadline.textContent = winner ? `${winner.config.name} WINS!` : 'DRAW MATCH!';
+      victorySub.textContent = `FINAL SCORE: ${summary.roundWins[0]} - ${summary.roundWins[1]}`;
 
-        const streakVal =
-          winnerIndex === 0
-            ? summary.winStreaks[0]
-            : winnerIndex === 1
-              ? summary.winStreaks[1]
-              : 0;
-        const totalMatchKOs = summary.stats[0].kos + summary.stats[1].kos;
-        victoryStreak.textContent =
-          streakVal > 0
-            ? `WIN STREAK: ${streakVal} IN A ROW • MATCH KOs: ${totalMatchKOs}`
-            : `MATCH KOs: ${totalMatchKOs}`;
+      const streakVal =
+        winnerIndex === 0
+          ? summary.winStreaks[0]
+          : winnerIndex === 1
+            ? summary.winStreaks[1]
+            : 0;
+      const totalMatchKOs = summary.stats[0].kos + summary.stats[1].kos;
+      victoryStreak.textContent =
+        streakVal > 0
+          ? `WIN STREAK: ${streakVal} IN A ROW • MATCH KOs: ${totalMatchKOs}`
+          : `MATCH KOs: ${totalMatchKOs}`;
 
-        const vctx = victoryPortrait.getContext('2d');
-        if (vctx) {
-          vctx.imageSmoothingEnabled = false;
-          vctx.clearRect(0, 0, victoryPortrait.width, victoryPortrait.height);
-          drawSpriteContain(
-            vctx,
-            winSprites.portraitSource,
-            winSprites.portraitWidth,
-            winSprites.portraitHeight,
-            4,
-            4,
-            victoryPortrait.width - 8,
-            victoryPortrait.height - 8
-          );
-        }
+      const vctx = victoryPortrait.getContext('2d');
+      if (vctx) {
+        vctx.imageSmoothingEnabled = false;
+        vctx.clearRect(0, 0, victoryPortrait.width, victoryPortrait.height);
+        drawSpriteContain(
+          vctx,
+          winSprites.portraitSource,
+          winSprites.portraitWidth,
+          winSprites.portraitHeight,
+          4,
+          4,
+          victoryPortrait.width - 8,
+          victoryPortrait.height - 8
+        );
+      }
 
-        // Render per-player Match Stats + Dynamic Matchup Badges
-        victoryStatsGrid.innerHTML = [0, 1]
-          .map((idx) => {
-            const f = this.match!.fighters[idx as 0 | 1];
-            const st = summary.stats[idx as 0 | 1];
-            const bgs = summary.badges[idx as 0 | 1];
-            const slotLabel = idx === 0 ? 'P1' : this.mode === 'CPU' ? 'CPU' : 'P2';
-            const blockSec = (st.blockFrames / 60).toFixed(1);
-            return `
-              <div class="vstat-col ${idx === 0 ? 'vstat-p1' : 'vstat-p2'}">
-                <div class="vstat-head">
-                  <span class="vstat-slot">${slotLabel}</span>
-                  <span class="vstat-name">${f.config.name}</span>
-                </div>
-                <div class="vstat-lines">
-                  <span>DMG: <strong>${Math.round(st.damageDealt)}</strong></span>
-                  <span>KOs: <strong>${st.kos}</strong></span>
-                  <span>PARRIES: <strong>${st.parries}</strong></span>
-                  <span>THROWS: <strong>${st.throwsLanded}</strong></span>
-                  <span>SPECIALS: <strong>${st.specialsUsed}</strong></span>
-                  <span>BLOCK: <strong>${blockSec}s</strong></span>
-                </div>
-                <div class="vstat-badges">
-                  ${bgs
-                    .map(
-                      (b) =>
-                        `<span class="match-badge" style="border-color:${b.color};color:${b.color}" title="${b.description}">${b.label}</span>`
-                    )
-                    .join('')}
-                </div>
+      victoryStatsGrid.innerHTML = [0, 1]
+        .map((idx) => {
+          const f = this.match!.fighters[idx as 0 | 1];
+          const st = summary.stats[idx as 0 | 1];
+          const bgs = summary.badges[idx as 0 | 1];
+          const slotLabel =
+            idx === 0 ? 'P1' : this.mode === 'CPU' ? 'CPU' : 'P2';
+          const blockSec = (st.blockFrames / 60).toFixed(1);
+          return `
+            <div class="vstat-col ${idx === 0 ? 'vstat-p1' : 'vstat-p2'}">
+              <div class="vstat-head">
+                <span class="vstat-slot">${slotLabel}</span>
+                <span class="vstat-name">${f.config.name}</span>
               </div>
-            `;
-          })
-          .join('');
+              <div class="vstat-lines">
+                <span>DMG: <strong>${Math.round(st.damageDealt)}</strong></span>
+                <span>KOs: <strong>${st.kos}</strong></span>
+                <span>PARRIES: <strong>${st.parries}</strong></span>
+                <span>THROWS: <strong>${st.throwsLanded}</strong></span>
+                <span>SPECIALS: <strong>${st.specialsUsed}</strong></span>
+                <span>BLOCK: <strong>${blockSec}s</strong></span>
+              </div>
+              <div class="vstat-badges">
+                ${bgs
+                  .map(
+                    (b) =>
+                      `<span class="match-badge" style="border-color:${b.color};color:${b.color}" title="${b.description}">${b.label}</span>`
+                  )
+                  .join('')}
+              </div>
+            </div>
+          `;
+        })
+        .join('');
 
-        victoryOverlay.classList.remove('is-hidden');
+      victoryOverlay.classList.remove('is-hidden');
+    };
+
+    const renderer = new ArenaRenderer(canvas);
+    this.hostSnapshotBuilder.reset();
+    this.remoteInput.reset();
+    this.guestSyncer.reset();
+    this.guestMatchOverCallback = isGuest ? showVictoryOverlay : null;
+
+    let pendingSummaryForNet: MatchSummary | undefined;
+    this.hostSoundRecorder = isHost ? new HostSoundRecorder(this.sound) : null;
+    const activeSoundHooks = this.hostSoundRecorder ? this.hostSoundRecorder.hooks : this.sound;
+
+    this.match = new MatchEngine(p1Config, p2Config, matchConfig, activeSoundHooks, {
+      onMatchOver: (summary: MatchSummary) => {
+        if (isHost) {
+          pendingSummaryForNet = summary;
+        }
+        showVictoryOverlay(summary);
       },
     });
 
     this.input.setMatchActive(true);
     const speedMultiplier = this.houseRules.hyperSpeed ? 1.5 : 1.0;
+
+    let netTick = 0;
+    let guestInputSeq = 0;
+    let lastGuestKey = '';
+    let guestHeartbeatTicks = 0;
+
     this.loop = new FixedTimestepLoop(
       () => {
         if (!this.match) return;
-        const [p1In, p2In] = this.input.pollInputs();
-        this.match.step(p1In, p2In);
+        // Offline modes pause cleanly while the Pause menu is open
+        if (this.isPaused && !isOnline) return;
+
+        if (isGuest) {
+          // === ONLINE GUEST (P2): Send input packets & interpolate 30 Hz Host snapshots ===
+          const localIn = this.input.pollCombinedLocalInput();
+          if (this.match.phase === 'RIVAL_INTRO' && localIn.anyPressed) {
+            this.peer?.send({ type: 'ADVANCE_INTRO' });
+          }
+
+          const hasTap =
+            localIn.jumpPressed ||
+            localIn.dropPressed ||
+            localIn.lightPressed ||
+            localIn.heavyPressed ||
+            localIn.blockPressed ||
+            localIn.specialPressed ||
+            localIn.throwPressed ||
+            localIn.dashDir !== 0;
+
+          const stateKey = `${+localIn.left}${+localIn.right}${+localIn.jump}${+localIn.light}${+localIn.heavy}${+localIn.block}${+localIn.special}`;
+          guestHeartbeatTicks++;
+
+          if (hasTap || stateKey !== lastGuestKey || guestHeartbeatTicks >= 4) {
+            lastGuestKey = stateKey;
+            guestHeartbeatTicks = 0;
+            const pkt: GuestInputPacket = {
+              type: 'GUEST_INPUT',
+              seq: ++guestInputSeq,
+              left: localIn.left,
+              right: localIn.right,
+              up: localIn.jump,
+              down: localIn.dropPressed,
+              light: localIn.light,
+              heavy: localIn.heavy,
+              block: localIn.block,
+              special: localIn.special,
+              dash: localIn.dashDir,
+              grab: localIn.throwPressed,
+              upTap: localIn.jumpPressed || undefined,
+              downTap: localIn.dropPressed || undefined,
+              lightTap: localIn.lightPressed || undefined,
+              heavyTap: localIn.heavyPressed || undefined,
+              blockTap: localIn.blockPressed || undefined,
+              specialTap: localIn.specialPressed || undefined,
+            };
+            this.peer?.send(pkt);
+          }
+
+          this.guestSyncer.stepVisuals(this.match);
+        } else if (isHost) {
+          // === ONLINE HOST (P1): Authoritative 60 FPS sim + 30 Hz state snapshots ===
+          const p1In = this.input.pollCombinedLocalInput();
+          const p2In = this.remoteInput.consumeFrame();
+          this.match.step(p1In, p2In);
+          netTick++;
+
+          if (netTick % 2 === 0 || pendingSummaryForNet) {
+            const sfx = this.hostSoundRecorder?.drain() ?? [];
+            const snap = this.hostSnapshotBuilder.capture(
+              this.match,
+              sfx,
+              pendingSummaryForNet
+            );
+            pendingSummaryForNet = undefined;
+            this.peer?.send({ type: 'STATE_SNAP', snap });
+          }
+        } else {
+          // === LOCAL 1P VS CPU / LOCAL 2P ===
+          const [p1In, p2In] = this.input.pollInputs();
+          this.match.step(p1In, p2In);
+        }
+
         if (this.touchControls) {
-          // Keep touch buttons cleanly hidden during the big pre-match intro dialogue banner!
-          const hideForIntro = this.match.phase === 'RIVAL_INTRO';
+          const hideForIntro = this.match.phase === 'RIVAL_INTRO' || this.isPaused;
           this.touchControls.element.classList.toggle('is-intro-hidden', hideForIntro);
+          const localFighterIdx: 0 | 1 = isGuest ? 1 : 0;
           this.touchControls.setGrabAvailable(
-            this.match.phase === 'FIGHTING' && this.match.fighters[0].inThrowRange
+            this.match.phase === 'FIGHTING' && this.match.fighters[localFighterIdx].inThrowRange
           );
         }
       },
@@ -608,9 +1263,12 @@ export class AvivShowdownApp {
 
   private stopMatch(): void {
     this.matchLaunchToken++;
-    if (this.cleanupMatchIntroKeys) {
-      this.cleanupMatchIntroKeys();
-      this.cleanupMatchIntroKeys = null;
+    this.isPaused = false;
+    this.guestMatchOverCallback = null;
+    this.hostSoundRecorder = null;
+    if (this.cleanupMatchKeys) {
+      this.cleanupMatchKeys();
+      this.cleanupMatchKeys = null;
     }
     if (this.loop) {
       this.loop.stop();

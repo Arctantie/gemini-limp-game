@@ -790,8 +790,8 @@ select {
   inset: 0;
   pointer-events: none;
   z-index: 20;
-  padding: 8px max(12px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom))
-    max(12px, env(safe-area-inset-left));
+  padding: 10px max(14px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom))
+    max(14px, env(safe-area-inset-left));
   align-items: flex-end;
   justify-content: space-between;
   touch-action: none;
@@ -809,102 +809,508 @@ select {
   pointer-events: none;
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 8px;
 }
 
-.touch-dpad-top {
+.touch-cluster-left {
+  align-items: flex-start;
+  justify-content: flex-end;
+}
+
+.touch-cluster-right {
+  align-items: flex-end;
+  justify-content: flex-end;
+}
+
+.is-hidden {
+  display: none !important;
+}
+
+/* --- LEFT: VIRTUAL JOYSTICK --- */
+.touch-joystick-base {
+  pointer-events: auto;
+  touch-action: none;
+  position: relative;
+  width: 132px;
+  height: 132px;
+  border-radius: 50%;
+  border: 3px solid rgba(148, 163, 184, 0.55);
+  background: radial-gradient(circle at center, rgba(15, 23, 42, 0.58) 0%, rgba(7, 11, 21, 0.72) 100%);
+  box-shadow: inset 0 0 18px rgba(0, 217, 255, 0.16), 0 4px 12px rgba(0, 0, 0, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.touch-joystick-base.is-active {
+  border-color: rgba(0, 217, 255, 0.85);
+  box-shadow: inset 0 0 22px rgba(0, 217, 255, 0.28), 0 0 14px rgba(0, 217, 255, 0.25);
+}
+
+.touch-joystick-base.is-dash-flash {
+  border-color: #fde047;
+  box-shadow: inset 0 0 26px rgba(253, 224, 71, 0.6), 0 0 18px rgba(253, 224, 71, 0.55);
+}
+
+.touch-joystick-knob {
+  pointer-events: none;
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  border: 3px solid rgba(255, 255, 255, 0.85);
+  background: radial-gradient(circle at 35% 30%, #38bdf8 0%, #0284c7 65%, #0f172a 100%);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.55);
+  will-change: transform;
+}
+
+.stick-cue {
+  pointer-events: none;
+  position: absolute;
+  font-size: 10px;
+  color: rgba(226, 232, 240, 0.52);
+  line-height: 1;
+}
+
+.stick-cue-up {
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.stick-cue-down {
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.stick-cue-left {
+  left: 9px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.stick-cue-right {
+  right: 9px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.stick-dash-hint {
+  pointer-events: none;
+  position: absolute;
+  bottom: 5px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 5.5px;
+  color: rgba(253, 224, 71, 0.72);
+  white-space: nowrap;
+  letter-spacing: 0.04em;
+}
+
+/* --- LEFT: 4-WAY D-PAD --- */
+.touch-dpad-cross {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+
+.touch-dpad-center-row {
   display: flex;
   justify-content: center;
-  gap: 7px;
 }
 
+.touch-dpad-mid-row {
+  display: flex;
+  justify-content: center;
+  gap: 34px;
+}
+
+.touch-btn-dir {
+  width: 56px;
+  height: 50px;
+  border-radius: 12px;
+}
+
+/* --- RIGHT: CONTEXTUAL GRAB & ENLARGED ERGONOMIC ARC ACTION BUTTONS --- */
 .touch-grab-row {
   display: flex;
   justify-content: flex-end;
-  min-height: 30px;
-}
-
-.touch-btn-dash {
-  border-color: rgba(168, 85, 247, 0.85);
-  background: rgba(88, 28, 135, 0.56);
+  min-height: 32px;
+  margin-bottom: 2px;
 }
 
 .touch-btn-grab {
-  width: auto;
-  min-width: 82px;
-  height: 30px;
-  padding: 0 10px;
-  flex-direction: row;
-  gap: 5px;
+  width: auto !important;
+  min-width: 92px;
+  height: 32px !important;
+  padding: 0 12px;
+  flex-direction: row !important;
+  gap: 6px;
   border-color: #fb923c;
-  background: rgba(194, 65, 12, 0.82);
+  background: rgba(194, 65, 12, 0.88);
   border-radius: 999px;
+  box-shadow: 0 0 12px rgba(251, 146, 60, 0.45);
 }
 
 .touch-btn-grab.is-hidden {
+  display: flex !important;
   visibility: hidden;
   pointer-events: none;
 }
 
-.touch-dpad-row,
-.touch-action-row {
+.touch-action-arc {
   display: flex;
-  gap: 7px;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.touch-arc-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.touch-arc-top {
+  padding-right: 16px;
+}
+
+.touch-arc-bottom {
+  padding-left: 14px;
 }
 
 .touch-btn {
   pointer-events: auto;
   touch-action: none;
-  width: 58px;
-  height: 52px;
-  border: 2px solid rgba(255, 255, 255, 0.36);
-  border-radius: 12px;
-  background: rgba(14, 23, 42, 0.5);
-  color: rgba(255, 255, 255, 0.94);
+  border: 2.5px solid rgba(255, 255, 255, 0.42);
+  border-radius: 14px;
+  background: rgba(14, 23, 42, 0.56);
+  color: rgba(255, 255, 255, 0.96);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
+  gap: 3px;
   cursor: pointer;
   backdrop-filter: blur(2px);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.45);
+  transition: transform 0.06s ease, background-color 0.08s ease;
+}
+
+/* Generous 66-72px thumb hit targets for right-hand arcade action buttons */
+.touch-action-btn {
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  border-width: 3px;
 }
 
 .touch-btn.is-pressed {
-  transform: scale(0.93);
-  background: rgba(255, 183, 3, 0.78);
-  border-color: #ffffff;
-  color: #0b1120;
+  transform: scale(0.91);
+  background: rgba(255, 183, 3, 0.88) !important;
+  border-color: #ffffff !important;
+  color: #0b1120 !important;
 }
 
 .touch-btn-light {
-  border-color: rgba(46, 196, 182, 0.75);
-  background: rgba(20, 88, 82, 0.52);
+  width: 72px;
+  height: 72px;
+  border-color: rgba(46, 196, 182, 0.9);
+  background: rgba(15, 118, 110, 0.66);
 }
 
 .touch-btn-heavy {
-  border-color: rgba(230, 57, 70, 0.78);
-  background: rgba(132, 26, 38, 0.55);
+  border-color: rgba(248, 113, 113, 0.9);
+  background: rgba(153, 27, 27, 0.68);
 }
 
 .touch-btn-block {
-  border-color: rgba(0, 217, 255, 0.72);
-  background: rgba(14, 72, 98, 0.52);
+  border-color: rgba(56, 189, 248, 0.88);
+  background: rgba(14, 116, 144, 0.64);
 }
 
 .touch-btn-special {
-  border-color: rgba(255, 183, 3, 0.92);
-  background: rgba(168, 108, 0, 0.6);
+  border-color: rgba(253, 224, 71, 0.95);
+  background: rgba(180, 83, 9, 0.72);
+  box-shadow: 0 0 14px rgba(251, 191, 36, 0.35), 0 4px 10px rgba(0, 0, 0, 0.45);
 }
 
 .touch-glyph {
-  font-size: 13px;
+  font-size: 16px;
   line-height: 1;
+  text-shadow: 1px 1px 0 rgba(0, 0, 0, 0.65);
 }
 
 .touch-sub {
-  font-size: 6.5px;
-  opacity: 0.92;
+  font-size: 7px;
+  opacity: 0.96;
+  letter-spacing: 0.03em;
+}
+
+/* ================= IN-MATCH PAUSE / MOBILE SETTINGS OVERLAY ================= */
+.pause-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 32;
+  background: rgba(7, 11, 21, 0.78);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.pause-card {
+  width: min(440px, 94%);
+  background: #10192d;
+  border: 3px solid var(--gold);
+  box-shadow: 0 8px 0 #050812;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  text-align: center;
+}
+
+.pause-title {
+  margin: 0;
+  font-size: 16px;
+  color: #ffffff;
+  text-shadow: 2px 2px 0 #070b15;
+}
+
+.pause-setting-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: #0a1120;
+  border: 2px solid var(--border-pixel);
+  padding: 10px 12px;
+}
+
+.pause-setting-label {
+  font-size: 8px;
+  color: var(--gold-light);
+}
+
+.pause-hint {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: 16px;
+  color: #bfd0ea;
+  line-height: 1.2;
+}
+
+.pause-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+/* ================= ONLINE 1V1 LOBBY & READY STATES ================= */
+.online-lobby-screen {
+  min-height: 100dvh;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 18px 18px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.online-alert {
+  padding: 12px 16px;
+  border: 2px solid #f87171;
+  background: rgba(127, 29, 29, 0.38);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.online-alert-title {
+  font-size: 9px;
+  color: #fecaca;
+}
+
+.online-alert-text {
+  margin: 0;
+  flex: 1 1 320px;
+  font-family: var(--font-body);
+  font-size: 18px;
+  color: #fee2e2;
+  line-height: 1.2;
+}
+
+.online-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(280px, 1fr));
+  gap: 18px;
+  flex: 1;
+  align-items: stretch;
+}
+
+.online-card {
+  background: var(--bg-panel);
+  border: 2px solid var(--border-pixel);
+  box-shadow: 0 5px 0 #070b15;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.online-card-host {
+  border-color: rgba(230, 57, 70, 0.72);
+}
+
+.online-card-guest {
+  border-color: rgba(0, 217, 255, 0.72);
+}
+
+.online-card-badge {
+  align-self: flex-start;
+  font-size: 8px;
+  padding: 4px 8px;
+  color: #ffffff;
+}
+
+.badge-host {
+  background: var(--crimson);
+}
+
+.badge-guest {
+  background: #007ea7;
+}
+
+.online-card-title {
+  margin: 0;
+  font-size: 16px;
+  color: #ffffff;
+  text-shadow: 2px 2px 0 #070b15;
+}
+
+.online-card-desc {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: 19px;
+  line-height: 1.25;
+  color: #bfd0ea;
+}
+
+.room-code-box {
+  margin-top: auto;
+  background: #0a1120;
+  border: 2px solid var(--gold);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.room-code-label {
+  font-size: 8px;
+  color: var(--gold-light);
+  letter-spacing: 0.1em;
+}
+
+.room-code-value {
+  font-size: clamp(24px, 4vw, 34px);
+  color: #ffffff;
+  letter-spacing: 0.22em;
+  text-shadow: 3px 3px 0 #070b15;
+  padding: 6px 12px;
+  background: #13203b;
+  border: 2px solid #334e7e;
+}
+
+.room-code-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.join-room-form {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.room-code-input {
+  width: 100%;
+  font-family: var(--font-pixel);
+  font-size: 22px;
+  letter-spacing: 0.24em;
+  text-align: center;
+  text-transform: uppercase;
+  padding: 12px 14px;
+  background: #0a1120;
+  color: #ffffff;
+  border: 2px solid var(--cyan);
+  outline: none;
+}
+
+.room-code-input:focus {
+  border-color: var(--gold);
+}
+
+.online-cta-btn {
+  margin-top: auto;
+  font-size: 12px;
+  padding: 14px 16px;
+}
+
+.room-status-pill {
+  font-size: 8.5px;
+  padding: 8px 12px;
+  background: rgba(14, 116, 144, 0.26);
+  border: 2px solid var(--cyan);
+  color: #e0f2fe;
+  text-align: center;
+}
+
+.is-pulsing {
+  animation: onlinePulse 1.4s ease-in-out infinite;
+}
+
+@keyframes onlinePulse {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.62;
+  }
+}
+
+.online-lobby-note {
+  text-align: center;
+  font-family: var(--font-body);
+  font-size: 17px;
+  color: var(--text-muted);
+}
+
+.fighter-panel.is-ready {
+  box-shadow: 0 0 0 2px #4ade80, 0 4px 0 #070b15;
+}
+
+.slot-hint.is-ready-text {
+  color: #4ade80;
+  font-weight: bold;
+}
+
+.touch-mode-toggle .mode-btn {
+  font-size: 8px;
+  padding: 8px 9px;
 }
 
 /* ================= DEDICATED STAGE SELECT SCREEN & HOUSE RULES ================= */
@@ -1655,10 +2061,18 @@ select {
     pointer-events: none;
   }
 
-  .match-topbar-left {
+  .match-topbar-left,
+  .match-topbar-right {
     flex-direction: column;
-    align-items: flex-start;
     gap: 4px;
+  }
+
+  .match-topbar-left {
+    align-items: flex-start;
+  }
+
+  .match-topbar-right {
+    align-items: flex-end;
   }
 
   .match-topbar-title,
@@ -1692,24 +2106,77 @@ select {
     box-shadow: none;
   }
 
-  .touch-btn {
-    width: 54px;
-    height: 48px;
+  .touch-action-btn {
+    width: 66px;
+    height: 66px;
+  }
+
+  .touch-btn-light {
+    width: 70px;
+    height: 70px;
+  }
+
+  .touch-btn-dir {
+    width: 52px;
+    height: 46px;
+  }
+
+  .touch-joystick-base {
+    width: 122px;
+    height: 122px;
   }
 }
 
 @media (max-height: 430px) {
-  .touch-btn {
+  .touch-action-btn {
+    width: 62px;
+    height: 62px;
+  }
+
+  .touch-btn-light {
+    width: 66px;
+    height: 66px;
+  }
+
+  .touch-action-arc {
+    gap: 8px;
+  }
+
+  .touch-arc-row {
+    gap: 10px;
+  }
+
+  .touch-btn-dir {
     width: 50px;
-    height: 44px;
+    height: 42px;
+  }
+
+  .touch-dpad-mid-row {
+    gap: 28px;
+  }
+
+  .touch-joystick-base {
+    width: 116px;
+    height: 116px;
+  }
+
+  .touch-joystick-knob {
+    width: 48px;
+    height: 48px;
   }
 
   .touch-glyph {
-    font-size: 12px;
+    font-size: 14px;
   }
 
   .touch-sub {
-    font-size: 6px;
+    font-size: 6.5px;
+  }
+}
+
+@media (max-width: 720px) {
+  .online-cards-grid {
+    grid-template-columns: 1fr;
   }
 }
 

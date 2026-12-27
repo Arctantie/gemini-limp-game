@@ -1,23 +1,56 @@
 import type { InputManager, VirtualAction } from '../input/inputManager';
 
+export type TouchMoveMode = 'joystick' | 'dpad';
+
+const TOUCH_MOVE_MODE_KEY = 'aviv_showdown_touch_move_mode';
+const DOUBLE_FLICK_WINDOW_MS = 300;
+const JOYSTICK_DEADZONE = 0.24;
+const JOYSTICK_JUMP_THRESHOLD = -0.46;
+const JOYSTICK_DOWN_THRESHOLD = 0.52;
+const JOYSTICK_FLICK_THRESHOLD = 0.48;
+
+export function getSavedTouchMoveMode(): TouchMoveMode {
+  try {
+    const raw = window.localStorage.getItem(TOUCH_MOVE_MODE_KEY);
+    if (raw === 'dpad' || raw === 'joystick') return raw;
+  } catch {
+    // Ignore storage restriction
+  }
+  return 'joystick';
+}
+
+export function saveTouchMoveMode(mode: TouchMoveMode): void {
+  try {
+    window.localStorage.setItem(TOUCH_MOVE_MODE_KEY, mode);
+  } catch {
+    // Ignore storage restriction
+  }
+}
+
 /**
- * Multi-touch virtual arcade controls built with Pointer Events.
- * Explicitly prevents mobile Safari/Chrome double-tap zoom, pinch zoom,
- * and scroll/pan interference while tracking independent pointerIds per button.
- *
- * Ergonomics:
- * - Left cluster: Jump + compact Dash button above Left / Right.
- * - Right cluster: Special, Kick (double-tap at close range = Throw), Block (tap = Parry), Punch,
- *   plus a small contextual GRAB indicator pill that appears ONLY when in throw range.
+ * Upgraded Multi-Touch Virtual Arcade Controls built with independent Pointer Events:
+ * - Left cluster switches cleanly between:
+ *   1. Virtual Joystick (smooth thumbstick with tuned deadzone, Up=Jump, Down=Drop, double-flick=Dash)
+ *   2. 4-Way D-Pad (Up/Left/Right/Down, double-tap Left/Right=Dash)
+ * - Right cluster features large ergonomic arc action buttons (64-72px thumb hit targets):
+ *   Special, Kick, Block/Parry, Punch, plus a contextual Grab pill when in throw range.
+ * - Strictly enforces `touch-action: none` and prevents double-tap/pinch zoom or scrolling.
  */
 export class TouchControls {
   public readonly element: HTMLDivElement;
   private readonly input: InputManager;
   private readonly grabButton: HTMLButtonElement;
+  private readonly joystickZone: HTMLDivElement;
+  private readonly joystickKnob: HTMLDivElement;
+  private readonly dpadZone: HTMLDivElement;
+  private readonly onFirstInteraction: () => void;
+
+  private moveMode: TouchMoveMode;
   private readonly pointerToAction = new Map<number, { action: VirtualAction; btn: HTMLButtonElement }>();
   private readonly actionPointerCounts: Record<VirtualAction, number> = {
     left: 0,
     right: 0,
+    down: 0,
     jump: 0,
     light: 0,
     heavy: 0,
@@ -26,11 +59,28 @@ export class TouchControls {
     dash: 0,
     grab: 0,
   };
-  private readonly onFirstInteraction: () => void;
 
-  constructor(input: InputManager, onFirstInteraction: () => void) {
+  // Virtual Joystick independent pointer state & double-flick Dash detector
+  private stickPointerId: number | null = null;
+  private stickOriginX = 0;
+  private stickOriginY = 0;
+  private stickMaxRadius = 42;
+  private stickFlickZone: -1 | 0 | 1 = 0;
+  private lastStickFlickDir: -1 | 0 | 1 = 0;
+  private lastStickFlickMs = 0;
+
+  // D-Pad double-tap Left/Right Dash timers
+  private lastDpadTapDir: -1 | 0 | 1 = 0;
+  private lastDpadTapMs = 0;
+
+  constructor(
+    input: InputManager,
+    onFirstInteraction: () => void,
+    initialMoveMode: TouchMoveMode = getSavedTouchMoveMode()
+  ) {
     this.input = input;
     this.onFirstInteraction = onFirstInteraction;
+    this.moveMode = initialMoveMode;
 
     this.element = document.createElement('div');
     this.element.className = 'touch-controls';
@@ -44,24 +94,55 @@ export class TouchControls {
     this.element.addEventListener('gesturechange', prevent, { passive: false });
     this.element.addEventListener('gestureend', prevent, { passive: false });
 
-    // Left cluster: movement + jump + compact Dash button
+    // === LEFT CLUSTER: VIRTUAL JOYSTICK OR 4-WAY D-PAD ===
     const leftCluster = document.createElement('div');
     leftCluster.className = 'touch-cluster touch-cluster-left';
 
-    const dpadTop = document.createElement('div');
-    dpadTop.className = 'touch-dpad-top';
-    dpadTop.appendChild(this.createButton('jump', '▲', 'JUMP', 'touch-btn touch-btn-jump'));
-    dpadTop.appendChild(this.createButton('dash', '»', 'DASH', 'touch-btn touch-btn-dash'));
+    // 1. Virtual Joystick pad
+    this.joystickZone = document.createElement('div');
+    this.joystickZone.className = 'touch-joystick-base';
+    this.joystickZone.id = 'touch-joystick';
+    this.joystickZone.setAttribute('aria-label', 'Virtual Movement Joystick');
+    this.joystickZone.innerHTML = `
+      <span class="stick-cue stick-cue-up" aria-hidden="true">▲</span>
+      <span class="stick-cue stick-cue-left" aria-hidden="true">◀</span>
+      <span class="stick-cue stick-cue-right" aria-hidden="true">▶</span>
+      <span class="stick-cue stick-cue-down" aria-hidden="true">▼</span>
+      <span class="stick-dash-hint" aria-hidden="true">2×↔ DASH</span>
+    `;
+    this.joystickKnob = document.createElement('div');
+    this.joystickKnob.className = 'touch-joystick-knob';
+    this.joystickKnob.id = 'touch-joystick-knob';
+    this.joystickZone.appendChild(this.joystickKnob);
+    this.bindJoystickEvents();
 
-    const dpadRow = document.createElement('div');
-    dpadRow.className = 'touch-dpad-row';
-    dpadRow.appendChild(this.createButton('left', '◀', 'LEFT', 'touch-btn touch-btn-dir'));
-    dpadRow.appendChild(this.createButton('right', '▶', 'RIGHT', 'touch-btn touch-btn-dir'));
+    // 2. Crisp 4-Way D-Pad (Up / Left / Right / Down; double-tap Left/Right = Dash)
+    this.dpadZone = document.createElement('div');
+    this.dpadZone.className = 'touch-dpad-cross';
+    this.dpadZone.id = 'touch-dpad';
+    this.dpadZone.setAttribute('aria-label', 'Virtual Directional Pad');
 
-    leftCluster.appendChild(dpadTop);
-    leftCluster.appendChild(dpadRow);
+    const dpadTopRow = document.createElement('div');
+    dpadTopRow.className = 'touch-dpad-center-row';
+    dpadTopRow.appendChild(this.createButton('jump', '▲', 'JUMP', 'touch-btn touch-btn-dir touch-btn-up'));
 
-    // Right cluster: contextual Grab pill (shown only in close throw range) + Light, Heavy, Block, Special
+    const dpadMidRow = document.createElement('div');
+    dpadMidRow.className = 'touch-dpad-mid-row';
+    dpadMidRow.appendChild(this.createButton('left', '◀', 'LEFT', 'touch-btn touch-btn-dir'));
+    dpadMidRow.appendChild(this.createButton('right', '▶', 'RIGHT', 'touch-btn touch-btn-dir'));
+
+    const dpadBotRow = document.createElement('div');
+    dpadBotRow.className = 'touch-dpad-center-row';
+    dpadBotRow.appendChild(this.createButton('down', '▼', 'DROP', 'touch-btn touch-btn-dir touch-btn-down'));
+
+    this.dpadZone.appendChild(dpadTopRow);
+    this.dpadZone.appendChild(dpadMidRow);
+    this.dpadZone.appendChild(dpadBotRow);
+
+    leftCluster.appendChild(this.joystickZone);
+    leftCluster.appendChild(this.dpadZone);
+
+    // === RIGHT CLUSTER: ENLARGED ERGONOMIC ARC ACTION BUTTONS ===
     const rightCluster = document.createElement('div');
     rightCluster.className = 'touch-cluster touch-cluster-right';
 
@@ -71,22 +152,49 @@ export class TouchControls {
     this.grabButton.classList.add('is-hidden');
     grabRow.appendChild(this.grabButton);
 
-    const topActions = document.createElement('div');
-    topActions.className = 'touch-action-row';
-    topActions.appendChild(this.createButton('special', '★', 'SP', 'touch-btn touch-btn-special'));
-    topActions.appendChild(this.createButton('heavy', 'K', 'KICK', 'touch-btn touch-btn-heavy'));
+    const arcGrid = document.createElement('div');
+    arcGrid.className = 'touch-action-arc';
 
-    const bottomActions = document.createElement('div');
-    bottomActions.className = 'touch-action-row';
-    bottomActions.appendChild(this.createButton('block', 'B', 'BLK', 'touch-btn touch-btn-block'));
-    bottomActions.appendChild(this.createButton('light', 'P', 'PUNCH', 'touch-btn touch-btn-light'));
+    const topArc = document.createElement('div');
+    topArc.className = 'touch-arc-row touch-arc-top';
+    topArc.appendChild(
+      this.createButton('special', '★', 'SPECIAL', 'touch-btn touch-action-btn touch-btn-special')
+    );
+    topArc.appendChild(
+      this.createButton('heavy', 'K', 'KICK', 'touch-btn touch-action-btn touch-btn-heavy')
+    );
+
+    const bottomArc = document.createElement('div');
+    bottomArc.className = 'touch-arc-row touch-arc-bottom';
+    bottomArc.appendChild(
+      this.createButton('block', '🛡', 'BLOCK', 'touch-btn touch-action-btn touch-btn-block')
+    );
+    bottomArc.appendChild(
+      this.createButton('light', 'P', 'PUNCH', 'touch-btn touch-action-btn touch-btn-light')
+    );
+
+    arcGrid.appendChild(topArc);
+    arcGrid.appendChild(bottomArc);
 
     rightCluster.appendChild(grabRow);
-    rightCluster.appendChild(topActions);
-    rightCluster.appendChild(bottomActions);
+    rightCluster.appendChild(arcGrid);
 
     this.element.appendChild(leftCluster);
     this.element.appendChild(rightCluster);
+    this.applyMoveModeVisibility();
+  }
+
+  public getMoveMode(): TouchMoveMode {
+    return this.moveMode;
+  }
+
+  public setMoveMode(mode: TouchMoveMode): void {
+    if (this.moveMode === mode) return;
+    this.moveMode = mode;
+    saveTouchMoveMode(mode);
+    this.releaseJoystick();
+    this.releaseDirectionalButtons();
+    this.applyMoveModeVisibility();
   }
 
   public setGrabAvailable(available: boolean): void {
@@ -94,6 +202,7 @@ export class TouchControls {
   }
 
   public reset(): void {
+    this.releaseJoystick();
     for (const { btn } of this.pointerToAction.values()) {
       btn.classList.remove('is-pressed');
     }
@@ -103,6 +212,127 @@ export class TouchControls {
       this.input.setVirtualAction(action, false);
     });
     this.setGrabAvailable(false);
+  }
+
+  private applyMoveModeVisibility(): void {
+    const isStick = this.moveMode === 'joystick';
+    this.joystickZone.classList.toggle('is-hidden', !isStick);
+    this.dpadZone.classList.toggle('is-hidden', isStick);
+  }
+
+  private releaseDirectionalButtons(): void {
+    for (const dir of ['left', 'right', 'jump', 'down'] as const) {
+      this.actionPointerCounts[dir] = 0;
+      this.input.setVirtualAction(dir, false);
+    }
+  }
+
+  private bindJoystickEvents(): void {
+    const base = this.joystickZone;
+    const prevent = (e: Event) => e.preventDefault();
+    base.addEventListener('contextmenu', prevent);
+    base.addEventListener('dblclick', prevent, { passive: false });
+    base.addEventListener('touchend', prevent, { passive: false });
+    base.addEventListener('touchmove', prevent, { passive: false });
+
+    base.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      this.onFirstInteraction();
+      if (this.stickPointerId !== null) return;
+      this.stickPointerId = e.pointerId;
+      try {
+        base.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore capture failure on synthetic pointers
+      }
+      const rect = base.getBoundingClientRect();
+      this.stickOriginX = rect.left + rect.width / 2;
+      this.stickOriginY = rect.top + rect.height / 2;
+      this.stickMaxRadius = Math.max(30, rect.width * 0.36);
+      this.stickFlickZone = 0;
+      base.classList.add('is-active');
+      this.updateJoystickVector(e.clientX, e.clientY);
+    });
+
+    base.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== this.stickPointerId) return;
+      e.preventDefault();
+      this.updateJoystickVector(e.clientX, e.clientY);
+    });
+
+    const onRelease = (e: PointerEvent) => {
+      if (e.pointerId !== this.stickPointerId) return;
+      this.releaseJoystick();
+    };
+    base.addEventListener('pointerup', onRelease);
+    base.addEventListener('pointercancel', onRelease);
+    base.addEventListener('lostpointercapture', onRelease);
+  }
+
+  private updateJoystickVector(clientX: number, clientY: number): void {
+    const rawDx = clientX - this.stickOriginX;
+    const rawDy = clientY - this.stickOriginY;
+    const dist = Math.hypot(rawDx, rawDy);
+    const maxR = this.stickMaxRadius;
+    const clampedDist = Math.min(dist, maxR);
+    const angle = Math.atan2(rawDy, rawDx);
+    const kx = dist > 0.001 ? Math.cos(angle) * clampedDist : 0;
+    const ky = dist > 0.001 ? Math.sin(angle) * clampedDist : 0;
+
+    this.joystickKnob.style.transform = `translate(${kx.toFixed(1)}px, ${ky.toFixed(1)}px)`;
+
+    const nx = kx / maxR;
+    const ny = ky / maxR;
+
+    const leftActive = nx <= -JOYSTICK_DEADZONE;
+    const rightActive = nx >= JOYSTICK_DEADZONE;
+    const jumpActive = ny <= JOYSTICK_JUMP_THRESHOLD;
+    const downActive = ny >= JOYSTICK_DOWN_THRESHOLD;
+
+    this.input.setVirtualAction('left', leftActive);
+    this.input.setVirtualAction('right', rightActive);
+    this.input.setVirtualAction('jump', jumpActive);
+    this.input.setVirtualAction('down', downActive);
+
+    // Double-swipe / double-flick horizontal Dash detection (~300ms window)
+    const flickDir: -1 | 0 | 1 =
+      nx <= -JOYSTICK_FLICK_THRESHOLD ? -1 : nx >= JOYSTICK_FLICK_THRESHOLD ? 1 : 0;
+
+    if (flickDir !== 0 && this.stickFlickZone !== flickDir) {
+      const now = performance.now();
+      if (this.lastStickFlickDir === flickDir && now - this.lastStickFlickMs <= DOUBLE_FLICK_WINDOW_MS) {
+        this.input.triggerVirtualDash(flickDir);
+        this.lastStickFlickDir = 0;
+        this.lastStickFlickMs = 0;
+        this.flashStickDash();
+      } else {
+        this.lastStickFlickDir = flickDir;
+        this.lastStickFlickMs = now;
+      }
+      this.stickFlickZone = flickDir;
+    } else if (Math.abs(nx) < JOYSTICK_DEADZONE * 0.85) {
+      this.stickFlickZone = 0;
+    }
+  }
+
+  private flashStickDash(): void {
+    this.joystickZone.classList.add('is-dash-flash');
+    window.setTimeout(() => {
+      this.joystickZone.classList.remove('is-dash-flash');
+    }, 180);
+  }
+
+  private releaseJoystick(): void {
+    this.stickPointerId = null;
+    this.stickFlickZone = 0;
+    this.joystickZone.classList.remove('is-active');
+    this.joystickKnob.style.transform = 'translate(0px, 0px)';
+    if (this.moveMode === 'joystick') {
+      this.input.setVirtualAction('left', false);
+      this.input.setVirtualAction('right', false);
+      this.input.setVirtualAction('jump', false);
+      this.input.setVirtualAction('down', false);
+    }
   }
 
   private createButton(
@@ -133,6 +363,21 @@ export class TouchControls {
         // Ignore capture failure on synthetic pointers
       }
       if (this.pointerToAction.has(e.pointerId)) return;
+
+      // D-Pad double-tap Left/Right Dodge Dash detection!
+      if (action === 'left' || action === 'right') {
+        const dir: -1 | 1 = action === 'left' ? -1 : 1;
+        const now = performance.now();
+        if (this.lastDpadTapDir === dir && now - this.lastDpadTapMs <= DOUBLE_FLICK_WINDOW_MS) {
+          this.input.triggerVirtualDash(dir);
+          this.lastDpadTapDir = 0;
+          this.lastDpadTapMs = 0;
+        } else {
+          this.lastDpadTapDir = dir;
+          this.lastDpadTapMs = now;
+        }
+      }
+
       this.pointerToAction.set(e.pointerId, { action, btn });
       this.actionPointerCounts[action]++;
       this.input.setVirtualAction(action, true);
