@@ -42,10 +42,20 @@ import {
   HostSoundRecorder,
   RemoteInputAssembler,
 } from '../net/sync';
+import { renderLevelBadgeHtml } from '../progression/badges';
+import {
+  loadProgression,
+  recordCompletedMatchXp,
+  resolveFighterPortraitUrl,
+  setSelectedAltSkin,
+  type MatchXpOutcome,
+  type ProgressionData,
+} from '../progression/progressionStore';
 import { ArenaRenderer } from '../rendering/arenaRenderer';
 import {
   drawSpriteContain,
   loadFighterSprites,
+  loadSpritesWithAltPortrait,
   preloadRosterSprites,
 } from '../rendering/spriteLoader';
 import { getStageConfig, STAGES } from '../stages/stages';
@@ -67,6 +77,7 @@ import {
 } from './installReminder';
 import { openMessageCreatorAction } from './messageCreatorModal';
 import { renderOnlineLobby } from './onlineLobby';
+import { openProgressionModal } from './progressionModal';
 import { openQuickAddModal } from './quickAddModal';
 import { renderStageSelect } from './stageSelect';
 import {
@@ -82,6 +93,7 @@ import {
   TutorialChecklistHud,
   type TutorialInputHintMode,
 } from './tutorialOverlay';
+import { renderXpFeedback } from './xpFeedback';
 
 type AppScreen =
   | 'SELECT'
@@ -148,6 +160,12 @@ export class AvivShowdownApp {
     stageHazardsOff: false,
   };
 
+  // Account progression (Levels 1–50, XP, Battle Pass, alt skins, Win 3 challenges)
+  private progression: ProgressionData = loadProgression();
+  private pendingXpOutcome: MatchXpOutcome | null = null;
+  private hasAwardedMatchXp = false;
+  private progressionModalClose: (() => void) | null = null;
+
   // Campaign mode state
   private campaignSave: CampaignSaveData = loadCampaignSave();
   private campaignSelectedChapter: number = this.campaignSave.unlockedChapter;
@@ -177,6 +195,8 @@ export class AvivShowdownApp {
   private onlineErrorMsg: string | null = null;
   private onlineP1Ready = false;
   private onlineP2Ready = false;
+  private onlineP1Level = this.progression.level;
+  private onlineP2Level = 1;
   private onlineMatchSeq = 0;
   private activeOnlineMatchSeq = -1;
   private guestRequestedRematch = false;
@@ -274,6 +294,15 @@ export class AvivShowdownApp {
 
   private async preloadAllSprites(): Promise<void> {
     this.sprites = await preloadRosterSprites(this.roster);
+    await Promise.all(
+      this.roster.map(async (fighter) => {
+        const altUrl = resolveFighterPortraitUrl(fighter, this.progression);
+        if (altUrl) {
+          const updated = await loadSpritesWithAltPortrait(fighter, altUrl);
+          this.sprites.set(fighter.id, updated);
+        }
+      })
+    );
     if (this.screen === 'SELECT') {
       this.renderSelectScreen();
     } else if (this.screen === 'STAGE_SELECT') {
@@ -375,11 +404,36 @@ export class AvivShowdownApp {
     document.body.appendChild(modal.element);
   }
 
+  private openProgressionPage(): void {
+    this.sound.unlock();
+    this.sound.playMenuBlip();
+    if (this.progressionModalClose) return;
+    this.progression = loadProgression();
+    const modal = openProgressionModal({
+      progression: this.progression,
+      roster: this.roster,
+      onChange: () => {
+        this.sound.playMenuBlip();
+        void this.preloadAllSprites();
+      },
+      onClose: () => {
+        this.progressionModalClose = null;
+        this.input.gamepads.syncMenuPrev();
+        this.sound.playMenuBlip();
+        if (this.screen === 'SELECT') {
+          this.renderSelectScreen();
+        }
+      },
+    });
+    this.progressionModalClose = modal.close;
+    document.body.appendChild(modal.element);
+  }
+
   private startGamepadMenuPoller(): void {
     if (this.gamepadRafId !== null) return;
     const tick = () => {
       this.gamepadRafId = window.requestAnimationFrame(tick);
-      if (this.controlsModalClose) {
+      if (this.controlsModalClose || this.progressionModalClose) {
         // Keep the live tester free to read every button (including Circle/B & Options)
         // without accidentally triggering menu navigation behind the modal.
         this.input.gamepads.syncMenuPrev();
@@ -559,6 +613,14 @@ export class AvivShowdownApp {
             this.onlineP1Ready = false;
             this.onlineP2Ready = false;
             this.guestRequestedRematch = false;
+            if (this.peer?.role === 'HOST') {
+              this.onlineP1Level = this.progression.level;
+            } else if (this.peer?.role === 'GUEST') {
+              this.onlineP2Level = this.progression.level;
+            }
+            if (this.peer?.role) {
+              this.peer.send({ type: 'HELLO', role: this.peer.role, level: this.progression.level });
+            }
             this.screen = 'SELECT';
             this.renderCurrentScreen();
             if (this.peer?.role === 'HOST') {
@@ -623,6 +685,8 @@ export class AvivShowdownApp {
       onlineFormat: this.onlineFormat,
       teamA2Id: this.teamA2Id,
       teamB2Id: this.teamB2Id,
+      p1Level: this.progression.level,
+      p2Level: this.onlineP2Level,
     };
     this.peer.send(packet);
   }
@@ -630,7 +694,18 @@ export class AvivShowdownApp {
   private handleNetMessage(msg: NetMessage): void {
     if (msg.type === 'HELLO') {
       if (this.isOnlineHost) {
+        if (typeof msg.level === 'number' && msg.level >= 1) {
+          this.onlineP2Level = Math.min(50, Math.floor(msg.level));
+        }
         this.broadcastLobbyState();
+        if (this.screen === 'SELECT') {
+          this.renderSelectScreen();
+        }
+      } else if (this.isOnlineGuest && typeof msg.level === 'number' && msg.level >= 1) {
+        this.onlineP1Level = Math.min(50, Math.floor(msg.level));
+        if (this.screen === 'SELECT') {
+          this.renderSelectScreen();
+        }
       }
       return;
     }
@@ -638,6 +713,9 @@ export class AvivShowdownApp {
     if (msg.type === 'GUEST_PICK' && this.isOnlineHost) {
       if (this.roster.some((f) => f.id === msg.fighterId)) {
         this.p2Id = msg.fighterId;
+      }
+      if (typeof msg.level === 'number' && msg.level >= 1) {
+        this.onlineP2Level = Math.min(50, Math.floor(msg.level));
       }
       this.onlineP2Ready = msg.ready;
       this.sound.playMenuBlip();
@@ -668,6 +746,10 @@ export class AvivShowdownApp {
       }
       this.onlineP1Ready = msg.p1Ready;
       this.onlineP2Ready = msg.p2Ready;
+      if (typeof msg.p1Level === 'number' && msg.p1Level >= 1) {
+        this.onlineP1Level = Math.min(50, Math.floor(msg.p1Level));
+      }
+      this.onlineP2Level = this.progression.level;
       this.stageId = msg.stageId;
       this.houseRules = { ...msg.houseRules };
       this.onlineMatchSeq = msg.matchSeq;
@@ -941,6 +1023,13 @@ export class AvivShowdownApp {
         playerName: p1.name,
         remainingHpRatio: this.campaignSave.activeRun?.hpRatio ?? pending.remainingHpRatio,
         speedBonus: this.campaignSave.activeRun?.speedBonus ?? 0,
+        xpContainerHook: this.pendingXpOutcome
+          ? (el) => {
+              if (this.pendingXpOutcome) {
+                renderXpFeedback(el, this.pendingXpOutcome);
+              }
+            }
+          : undefined,
       },
       {
         onPickPerk: (perkId) => {
@@ -950,12 +1039,14 @@ export class AvivShowdownApp {
           const nextNum = Math.min(CAMPAIGN_CHAPTERS.length, pending.chapter.chapterNumber + 1);
           const fid = this.campaignSave.activeRun?.fighterId ?? this.campaignSelectedFighterId;
           this.pendingPerkState = null;
+          this.pendingXpOutcome = null;
           this.startCampaignChapter(nextNum, fid, true);
         },
         onFinishCampaign: () => {
           this.sound.unlock();
           this.sound.playMenuBlip();
           this.pendingPerkState = null;
+          this.pendingXpOutcome = null;
           this.activeCampaignChapter = null;
           this.screen = 'SELECT';
           this.renderCurrentScreen();
@@ -964,6 +1055,7 @@ export class AvivShowdownApp {
           this.sound.unlock();
           this.sound.playMenuBlip();
           this.pendingPerkState = null;
+          this.pendingXpOutcome = null;
           this.activeCampaignChapter = null;
           this.screen = 'CAMPAIGN';
           this.renderCurrentScreen();
@@ -985,6 +1077,7 @@ export class AvivShowdownApp {
         statusMessage: this.onlineStatusMsg,
         errorMessage: this.onlineErrorMsg,
         muted: this.sound.isMuted(),
+        localLevel: this.progression.level,
       },
       {
         onCreateRoom: () => {
@@ -1040,6 +1133,8 @@ export class AvivShowdownApp {
             p1Ready: this.onlineP1Ready,
             p2Ready: this.onlineP2Ready,
             onlineFormat: this.onlineFormat,
+            p1Level: this.peer.role === 'HOST' ? this.progression.level : this.onlineP1Level,
+            p2Level: this.peer.role === 'GUEST' ? this.progression.level : this.onlineP2Level,
           }
         : undefined;
 
@@ -1060,6 +1155,8 @@ export class AvivShowdownApp {
         muted: this.sound.isMuted(),
         touchMoveMode: this.touchMoveMode,
         activeTitle: getActiveCampaignTitleText(this.campaignSave),
+        accountLevel: this.progression.level,
+        selectedAltSkins: { ...this.progression.selectedAltSkins },
         online: onlineMeta,
       },
       {
@@ -1076,7 +1173,12 @@ export class AvivShowdownApp {
           if (this.isOnlineGuest) {
             this.p2Id = fighterId;
             this.onlineP2Ready = false;
-            this.peer?.send({ type: 'GUEST_PICK', fighterId, ready: false });
+            this.peer?.send({
+              type: 'GUEST_PICK',
+              fighterId,
+              ready: false,
+              level: this.progression.level,
+            });
             this.renderSelectScreen();
             return;
           }
@@ -1178,6 +1280,26 @@ export class AvivShowdownApp {
           this.screen = 'CAMPAIGN';
           this.renderCurrentScreen();
         },
+        onOpenProgression: () => {
+          this.openProgressionPage();
+        },
+        onSelectAltSkin: (fighterId, skinId) => {
+          this.sound.unlock();
+          this.sound.playMenuBlip();
+          setSelectedAltSkin(this.progression, fighterId, skinId);
+          const fighter = this.roster.find((f) => f.id === fighterId);
+          if (fighter) {
+            const altUrl = resolveFighterPortraitUrl(fighter, this.progression);
+            void loadSpritesWithAltPortrait(fighter, altUrl).then((loaded) => {
+              this.sprites.set(fighter.id, loaded);
+              if (this.screen === 'SELECT') {
+                this.renderSelectScreen();
+              }
+            });
+          } else {
+            this.renderSelectScreen();
+          }
+        },
         onOpenTutorial: () => {
           this.sound.unlock();
           this.sound.playMenuConfirm();
@@ -1273,6 +1395,7 @@ export class AvivShowdownApp {
               type: 'GUEST_PICK',
               fighterId: this.p2Id,
               ready: this.onlineP2Ready,
+              level: this.progression.level,
             });
             this.renderSelectScreen();
           }
@@ -1482,11 +1605,18 @@ export class AvivShowdownApp {
     const isHost = this.isOnlineHost;
     const isGuest = this.isOnlineGuest;
 
+    this.hasAwardedMatchXp = false;
+    this.pendingXpOutcome = null;
+
+    const p1AltUrl = resolveFighterPortraitUrl(p1Config, this.progression);
+    const p2AltUrl = resolveFighterPortraitUrl(p2Config, this.progression);
+    const a2AltUrl = is2v2 ? resolveFighterPortraitUrl(teamA2Config, this.progression) : null;
+    const b2AltUrl = is2v2 ? resolveFighterPortraitUrl(teamB2Config, this.progression) : null;
     const [p1Sprites, p2Sprites, a2Sprites, b2Sprites] = await Promise.all([
-      loadFighterSprites(p1Config),
-      loadFighterSprites(p2Config),
-      is2v2 ? loadFighterSprites(teamA2Config) : Promise.resolve(null),
-      is2v2 ? loadFighterSprites(teamB2Config) : Promise.resolve(null),
+      loadSpritesWithAltPortrait(p1Config, p1AltUrl),
+      loadSpritesWithAltPortrait(p2Config, p2AltUrl),
+      is2v2 ? loadSpritesWithAltPortrait(teamA2Config, a2AltUrl) : Promise.resolve(null),
+      is2v2 ? loadSpritesWithAltPortrait(teamB2Config, b2AltUrl) : Promise.resolve(null),
     ]);
     this.sprites.set(p1Config.id, p1Sprites);
     this.sprites.set(p2Config.id, p2Sprites);
@@ -1528,6 +1658,12 @@ export class AvivShowdownApp {
         ? ['HUMAN', 'CPU', 'HUMAN', 'CPU']
         : [...this.teamControls]
       : undefined;
+    const playerLevels: [number | null, number | null] = isOnline
+      ? [
+          isHost ? this.progression.level : this.onlineP1Level,
+          isGuest ? this.progression.level : this.onlineP2Level,
+        ]
+      : [this.progression.level, null];
 
     const matchConfig: MatchConfig = {
       mode: isOnline ? (is2v2 ? 'ONLINE_2V2' : 'ONLINE_1V1') : this.mode,
@@ -1536,6 +1672,7 @@ export class AvivShowdownApp {
       cpuDifficulty: campChapter ? campChapter.difficulty : this.cpuDifficulty,
       tutorialMode: this.isTutorialMatch || undefined,
       teamControls: effectiveTeamControls,
+      playerLevels,
       campaignModifiers: campChapter
         ? {
             chapterNumber: campChapter.chapterNumber,
@@ -1628,11 +1765,13 @@ export class AvivShowdownApp {
                 <div class="victory-winner-row">
                   <canvas id="victory-portrait" width="96" height="96" class="pixel-canvas victory-portrait"></canvas>
                   <div>
+                    <div id="victory-level-badge-slot"></div>
                     <h2 id="victory-headline" class="victory-headline">WINNER!</h2>
                     <p id="victory-sub" class="victory-sub">2 - 0</p>
                     <p id="victory-streak" class="victory-streak"></p>
                   </div>
                 </div>
+                <div id="victory-xp-slot" class="xp-feedback-slot"></div>
                 <div class="victory-stats-grid" id="victory-stats-grid"></div>
                 <div class="victory-actions">
                   <button type="button" id="rematch-btn" class="arcade-btn arcade-btn-primary">
@@ -2010,6 +2149,42 @@ export class AvivShowdownApp {
         })
         .join('');
 
+      const awardXpOnce = (summaryObj: MatchSummary): MatchXpOutcome | null => {
+        if (this.isTutorialMatch || this.hasAwardedMatchXp) return this.pendingXpOutcome;
+        this.hasAwardedMatchXp = true;
+        const localSlot: 0 | 1 = isGuest ? 1 : 0;
+        const localFighter = this.match?.fighters[localSlot];
+        const didWin = summaryObj.winnerIndex === localSlot;
+        const isDraw = summaryObj.winnerIndex === null;
+        const outcome = recordCompletedMatchXp(this.progression, {
+          didWin,
+          isDraw,
+          mode: isOnline ? 'ONLINE_1V1' : this.mode,
+          isCampaign: Boolean(campChapter),
+          fighterId: localFighter?.config.id ?? (localSlot === 0 ? p1Config.id : p2Config.id),
+        });
+        this.pendingXpOutcome = outcome;
+        if (isHost) {
+          this.onlineP1Level = this.progression.level;
+        } else if (isGuest) {
+          this.onlineP2Level = this.progression.level;
+        }
+        return outcome;
+      };
+
+      const victoryBadgeSlot = this.root.querySelector('#victory-level-badge-slot') as HTMLElement | null;
+      const victoryXpSlot = this.root.querySelector('#victory-xp-slot') as HTMLElement | null;
+      const xpOutcome = awardXpOnce(summary);
+      if (victoryBadgeSlot) {
+        victoryBadgeSlot.innerHTML = renderLevelBadgeHtml(this.progression.level, {
+          compact: true,
+          showTierLabel: true,
+        });
+      }
+      if (victoryXpSlot && xpOutcome) {
+        renderXpFeedback(victoryXpSlot, xpOutcome);
+      }
+
       victoryOverlay.classList.remove('is-hidden');
       if (recordCompletedMatchForInstallReminder()) {
         window.setTimeout(() => {
@@ -2035,6 +2210,16 @@ export class AvivShowdownApp {
         }
         if (campChapter && this.match && summary.winnerIndex === 0) {
           recordCompletedMatchForInstallReminder();
+          if (!this.isTutorialMatch && !this.hasAwardedMatchXp) {
+            this.hasAwardedMatchXp = true;
+            this.pendingXpOutcome = recordCompletedMatchXp(this.progression, {
+              didWin: true,
+              isDraw: false,
+              mode: 'CPU',
+              isCampaign: true,
+              fighterId: p1Config.id,
+            });
+          }
           const p1f = this.match.fighters[0];
           const hpRatio = p1f.health / Math.max(1, p1f.maxHealth);
           const stars = computeChapterStars(

@@ -10,6 +10,7 @@ import {
 import type { Fighter } from '../engine/fighter';
 import type { MatchEngine } from '../engine/match';
 import type { LoadedFighterSprites } from '../engine/types';
+import { drawCanvasLevelBadge } from '../progression/badges';
 import { drawSpriteContain } from './spriteLoader';
 
 /**
@@ -455,7 +456,21 @@ function drawRivalIntroBox(
   ctx.textBaseline = 'middle';
   ctx.fillText(nameplateText, plateX + plateW / 2, plateY + plateH / 2 + 0.5);
 
-  // Optional Star-Unlocked Campaign Title Badge beside nameplate
+  // Optional Account Level Badge & Star-Unlocked Campaign Title Badge beside nameplate
+  const playerLevel = isP1Turn
+    ? match.config.playerLevels?.[0] ?? null
+    : match.config.playerLevels?.[1] ?? null;
+  let nextBadgeX = isP1Turn ? plateX + plateW + 6 : plateX - 6;
+
+  if (playerLevel !== null && playerLevel >= 1) {
+    const estW = Math.ceil(ctx.measureText(`★ LV ${playerLevel}`).width + 10);
+    const bx = isP1Turn
+      ? Math.min(boxX + boxW - estW - 8, nextBadgeX)
+      : Math.max(boxX + 8, nextBadgeX - estW);
+    const drawnW = drawCanvasLevelBadge(ctx, playerLevel, bx, boxY - 7);
+    nextBadgeX = isP1Turn ? bx + drawnW + 5 : bx - 5;
+  }
+
   const titleBadge = isP1Turn
     ? match.config.campaignModifiers?.p1Title
     : match.config.campaignModifiers?.p2Title;
@@ -464,14 +479,18 @@ function drawRivalIntroBox(
     ctx.font = 'bold 5.5px "Press Start 2P", monospace';
     const bw = ctx.measureText(badgeLabel).width + 12;
     const bh = 13;
-    const bx = isP1Turn ? Math.min(boxX + boxW - bw - 8, plateX + plateW + 6) : Math.max(boxX + 8, plateX - bw - 6);
+    const bx = isP1Turn
+      ? Math.min(boxX + boxW - bw - 8, nextBadgeX)
+      : Math.max(boxX + 8, nextBadgeX - bw);
     const by = boxY - 7;
-    ctx.fillStyle = '#070b15';
-    ctx.fillRect(bx - 1, by - 1, bw + 2, bh + 2);
-    ctx.fillStyle = '#facc15';
-    ctx.fillRect(bx, by, bw, bh);
-    ctx.fillStyle = '#0b1120';
-    ctx.fillText(badgeLabel, bx + bw / 2, by + bh / 2 + 0.5);
+    if (bx >= boxX + 4 && bx + bw <= boxX + boxW - 4) {
+      ctx.fillStyle = '#070b15';
+      ctx.fillRect(bx - 1, by - 1, bw + 2, bh + 2);
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(bx, by, bw, bh);
+      ctx.fillStyle = '#0b1120';
+      ctx.fillText(badgeLabel, bx + bw / 2, by + bh / 2 + 0.5);
+    }
   }
 
   // 4. Large, High-Contrast Pre-Wrapped Typewriter Dialogue Text

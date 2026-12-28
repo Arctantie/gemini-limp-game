@@ -1,5 +1,6 @@
 import type { PeerConnectionState } from '../net/peerSession';
 import { sanitizeRoomCode } from '../net/protocol';
+import { renderLevelBadgeHtml } from '../progression/badges';
 
 export interface OnlineLobbyViewState {
   connectionState: PeerConnectionState;
@@ -8,6 +9,7 @@ export interface OnlineLobbyViewState {
   statusMessage: string;
   errorMessage: string | null;
   muted: boolean;
+  localLevel: number;
 }
 
 export interface OnlineLobbyCallbacks {
@@ -36,6 +38,7 @@ export function renderOnlineLobby(
           <h1 class="game-title">ONLINE 1V1 LOBBY</h1>
         </div>
         <div class="header-controls">
+          ${renderLevelBadgeHtml(state.localLevel, { compact: true, showTierLabel: true, id: 'online-lobby-level-badge' })}
           <button type="button" id="lobby-back-btn" class="arcade-btn arcade-btn-ghost">◀ RETURN TO MENU</button>
           <button type="button" id="lobby-mute-btn" class="arcade-btn arcade-btn-ghost">
             ${state.muted ? 'SFX: OFF' : 'SFX: ON'}

@@ -258,6 +258,39 @@ export async function preloadRosterSprites(
 }
 
 /**
+ * Loads a fighter's sprites with an optional alternate portrait override.
+ * Falls back safely to the fighter's default portrait if the alt PNG is missing.
+ */
+export async function loadSpritesWithAltPortrait(
+  fighter: FighterConfig,
+  altPortraitUrl: string | null | undefined
+): Promise<LoadedFighterSprites> {
+  const base = await loadFighterSprites(fighter);
+  if (!altPortraitUrl?.trim()) return base;
+
+  const resolvedAlt = resolveSpriteAssetUrl(altPortraitUrl);
+  const altImg = await loadRawImage(resolvedAlt);
+  if (!altImg) return base;
+
+  const useForBodyHead = fighter.spriteMode === 'head';
+  return {
+    ...base,
+    ...(useForBodyHead
+      ? {
+          spriteSource: altImg,
+          spriteWidth: altImg.naturalWidth,
+          spriteHeight: altImg.naturalHeight,
+          spriteLoaded: true,
+        }
+      : {}),
+    portraitSource: altImg,
+    portraitWidth: altImg.naturalWidth,
+    portraitHeight: altImg.naturalHeight,
+    portraitLoaded: true,
+  };
+}
+
+/**
  * Reads an uploaded transparent PNG sprite directly as a raw data URL without
  * running any photo cropping, downscaling, or color quantization.
  */

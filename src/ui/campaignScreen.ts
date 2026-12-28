@@ -285,6 +285,7 @@ export interface CampaignPerkScreenState {
   playerName: string;
   remainingHpRatio: number;
   speedBonus: number;
+  xpContainerHook?: (el: HTMLElement) => void;
 }
 
 export interface CampaignPerkCallbacks {
@@ -327,6 +328,8 @@ export function renderCampaignPerkScreen(
                 : '(CHAPTER CLEARED)'
           }</span>
         </div>
+
+        <div id="camp-xp-feedback-slot" class="xp-feedback-slot"></div>
 
         <div class="camp-unlock-notices">
           ${
@@ -386,4 +389,9 @@ export function renderCampaignPerkScreen(
   container.querySelector('#camp-finish-hub-btn')?.addEventListener('click', cb.onReturnHub);
   container.querySelector('#camp-finish-menu-btn')?.addEventListener('click', cb.onFinishCampaign);
   container.querySelector('#camp-save-exit-btn')?.addEventListener('click', cb.onReturnHub);
+
+  const xpSlot = container.querySelector('#camp-xp-feedback-slot') as HTMLElement | null;
+  if (xpSlot && state.xpContainerHook) {
+    state.xpContainerHook(xpSlot);
+  }
 }

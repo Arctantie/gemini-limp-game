@@ -179,6 +179,8 @@ export interface FighterConfig {
   introLines?: string[];
   /** Optional 2-line rival banter keyed by opponent fighter id: [thisFighterLine, opponentReply] */
   rivalIntros?: Record<string, [string, string]>;
+  /** Optional alternate skins (cosmetic portraits unlocked via Battle Pass) */
+  altSkins?: Array<{ skinId: string; label: string; portrait: string }>;
   /** True for characters added at runtime via Quick Add modal (stored in localStorage) */
   isCustom?: boolean;
 }
@@ -261,6 +263,8 @@ export interface MatchConfig {
   tutorialMode?: boolean;
   /** Per-slot control assignment for 2v2 mode: [TeamA-1, TeamA-2, TeamB-1, TeamB-2] */
   teamControls?: SlotControl[];
+  /** Optional display-only account levels [P1, P2] shown in Pre-Match Intro badges */
+  playerLevels?: [number | null, number | null];
 }
 
 export type MatchPhase =

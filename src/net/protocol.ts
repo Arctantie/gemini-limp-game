@@ -216,12 +216,15 @@ export interface LobbyStatePacket {
   onlineFormat?: '1v1' | '2v2';
   teamA2Id?: string;
   teamB2Id?: string;
+  /** Optional display-only Account Levels synced for lobby/intro badges */
+  p1Level?: number;
+  p2Level?: number;
 }
 
 export type NetMessage =
-  | { type: 'HELLO'; role: NetRole }
+  | { type: 'HELLO'; role: NetRole; level?: number }
   | LobbyStatePacket
-  | { type: 'GUEST_PICK'; fighterId: string; ready: boolean }
+  | { type: 'GUEST_PICK'; fighterId: string; ready: boolean; level?: number }
   | GuestInputPacket
   | { type: 'STATE_SNAP'; snap: MatchStateSnapshot }
   | { type: 'ADVANCE_INTRO'; skipAll?: boolean }

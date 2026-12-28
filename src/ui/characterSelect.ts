@@ -7,6 +7,8 @@ import type {
 } from '../engine/types';
 import { SPECIAL_MOVE_ARCHETYPES } from '../fighters/roster';
 import type { NetRole } from '../net/protocol';
+import { renderLevelBadgeHtml } from '../progression/badges';
+import { getUnlockedAltSkinsForFighter } from '../progression/battlePass';
 import { drawSpriteContain, getCachedFighterSprites } from '../rendering/spriteLoader';
 import type { TouchMoveMode } from './touchControls';
 
@@ -16,6 +18,8 @@ export interface OnlineSelectMeta {
   p1Ready: boolean;
   p2Ready: boolean;
   onlineFormat?: '1v1' | '2v2';
+  p1Level?: number;
+  p2Level?: number;
 }
 
 export interface CharacterSelectState {
@@ -33,6 +37,8 @@ export interface CharacterSelectState {
   muted: boolean;
   touchMoveMode: TouchMoveMode;
   activeTitle?: string;
+  accountLevel: number;
+  selectedAltSkins: Record<string, string | null>;
   online?: OnlineSelectMeta;
 }
 
@@ -44,6 +50,8 @@ export interface CharacterSelectCallbacks {
   onToggleTeamSlotControl: (slot: 1 | 2 | 3) => void;
   onChangeMode: (mode: MatchMode) => void;
   onOpenCampaign: () => void;
+  onOpenProgression: () => void;
+  onSelectAltSkin: (fighterId: string, skinId: string | null) => void;
   onOpenTutorial: () => void;
   onToggleHouseRule: (rule: keyof HouseRules) => void;
   onToggleMute: () => void;
@@ -258,6 +266,21 @@ export function renderCharacterSelect(
         ? 'STEP 1 OF 3 • FIGHTER SELECT'
         : 'STEP 1 OF 2 • FIGHTER SELECT';
 
+  const renderAltSkinToggle = (fighter: FighterConfig): string => {
+    const unlocked = getUnlockedAltSkinsForFighter(fighter.id, state.accountLevel);
+    if (unlocked.length === 0) return '';
+    const activeSkinId = state.selectedAltSkins[fighter.id] ?? null;
+    const isAltActive = Boolean(activeSkinId && unlocked.some((u) => u.reward.skinId === activeSkinId));
+    const altOptions = [
+      `<button type="button" class="alt-skin-pill ${!isAltActive ? 'is-active' : ''}" data-alt-fighter="${fighter.id}" data-alt-skin="">DEFAULT</button>`,
+      ...unlocked.map(
+        (u) =>
+          `<button type="button" class="alt-skin-pill ${activeSkinId === u.reward.skinId ? 'is-active' : ''}" data-alt-fighter="${fighter.id}" data-alt-skin="${u.reward.skinId}">${u.reward.label.toUpperCase()}</button>`
+      ),
+    ];
+    return `<div class="alt-skin-toggle" role="group" aria-label="${fighter.name} Skin">${altOptions.join('')}</div>`;
+  };
+
   container.innerHTML = `
     <section class="select-screen ${is2v2 ? 'is-2v2-select' : ''}" id="character-select-screen">
       <header class="arcade-header">
@@ -267,6 +290,8 @@ export function renderCharacterSelect(
         </div>
 
         <div class="header-controls">
+          ${renderLevelBadgeHtml(state.accountLevel, { compact: true, showTierLabel: true, id: 'header-level-badge' })}
+          <button type="button" id="open-progression-btn" class="arcade-btn arcade-btn-pass">★ PASS / CHALLENGES</button>
           ${
             online
               ? `
@@ -322,6 +347,7 @@ export function renderCharacterSelect(
               <article class="fighter-panel team-panel team-panel-a ${myTeamSlot === 0 || myTeamSlot === 1 ? 'is-focused' : ''} ${online?.p1Ready ? 'is-ready' : ''}" id="team-a-panel">
                 <div class="panel-header">
                   <span class="slot-tag slot-tag-team-a">TEAM A • BLUE</span>
+                  ${online && online.p1Level ? renderLevelBadgeHtml(online.p1Level, { compact: true, id: 'online-p1-level-badge' }) : ''}
                   <span class="slot-hint">${online ? (online.p1Ready ? 'READY ✓' : 'HOST SIDE') : 'CLICK SLOT TO PICK'}</span>
                 </div>
                 <div class="team-slots-stack">
@@ -335,6 +361,7 @@ export function renderCharacterSelect(
               <article class="fighter-panel fighter-panel-p1 ${mySlot === 0 ? 'is-focused' : ''} ${online?.p1Ready ? 'is-ready' : ''}" id="p1-panel">
                 <div class="panel-header">
                   <span class="slot-tag slot-tag-p1">${online ? 'P1 • HOST' : 'PLAYER 1'}</span>
+                  ${online && online.p1Level ? renderLevelBadgeHtml(online.p1Level, { compact: true, id: 'online-p1-level-badge' }) : ''}
                   <span class="slot-hint ${online?.p1Ready ? 'is-ready-text' : ''}" id="p1-status-hint">${p1SlotHint}</span>
                 </div>
                 <div class="panel-hero">
@@ -349,6 +376,7 @@ export function renderCharacterSelect(
                         ? `<div class="player-title-badge" id="p1-title-badge">★ ${state.activeTitle}</div>`
                         : ''
                     }
+                    ${renderAltSkinToggle(p1)}
                     <div class="palette-dots">
                       <span class="p-dot" style="background:${p1.palette.shirt}" title="Shirt"></span>
                       <span class="p-dot" style="background:${p1.palette.outfit}" title="Pants"></span>
@@ -514,6 +542,7 @@ export function renderCharacterSelect(
               <article class="fighter-panel team-panel team-panel-b ${myTeamSlot === 2 || myTeamSlot === 3 ? 'is-focused' : ''} ${online?.p2Ready ? 'is-ready' : ''}" id="team-b-panel">
                 <div class="panel-header">
                   <span class="slot-tag slot-tag-team-b">TEAM B • RED</span>
+                  ${online && online.p2Level ? renderLevelBadgeHtml(online.p2Level, { compact: true, id: 'online-p2-level-badge' }) : ''}
                   <span class="slot-hint">${online ? (online.p2Ready ? 'READY ✓' : 'GUEST SIDE') : 'CLICK SLOT TO PICK'}</span>
                 </div>
                 <div class="team-slots-stack">
@@ -529,6 +558,7 @@ export function renderCharacterSelect(
                   <span class="slot-tag slot-tag-p2">${
                     online ? 'P2 • GUEST' : state.mode === 'CPU' ? 'CPU OPPONENT' : 'PLAYER 2'
                   }</span>
+                  ${online && online.p2Level ? renderLevelBadgeHtml(online.p2Level, { compact: true, id: 'online-p2-level-badge' }) : ''}
                   <span class="slot-hint ${online?.p2Ready ? 'is-ready-text' : ''}" id="p2-status-hint">${p2SlotHint}</span>
                 </div>
                 <div class="panel-hero">
@@ -538,6 +568,7 @@ export function renderCharacterSelect(
                   <div class="hero-identity">
                     <h2 class="fighter-name">${p2.name}</h2>
                     <p class="fighter-tagline">${p2.tagline}</p>
+                    ${renderAltSkinToggle(p2)}
                     <div class="palette-dots">
                       <span class="p-dot" style="background:${p2.palette.shirt}" title="Shirt"></span>
                       <span class="p-dot" style="background:${p2.palette.outfit}" title="Pants"></span>
@@ -629,8 +660,18 @@ export function renderCharacterSelect(
   container.querySelector('#mode-online-btn')?.addEventListener('click', () => cb.onChangeMode('ONLINE_1V1'));
   container.querySelector('#online-fmt-1v1-btn')?.addEventListener('click', () => cb.onToggleOnlineFormat?.('1v1'));
   container.querySelector('#online-fmt-2v2-btn')?.addEventListener('click', () => cb.onToggleOnlineFormat?.('2v2'));
+  container.querySelector('#open-progression-btn')?.addEventListener('click', cb.onOpenProgression);
   container.querySelector('#open-campaign-btn')?.addEventListener('click', cb.onOpenCampaign);
   container.querySelector('#open-tutorial-btn')?.addEventListener('click', cb.onOpenTutorial);
+
+  container.querySelectorAll<HTMLButtonElement>('button[data-alt-fighter]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const fighterId = btn.dataset.altFighter;
+      const skinId = btn.dataset.altSkin || null;
+      if (fighterId) cb.onSelectAltSkin(fighterId, skinId);
+    });
+  });
   container.querySelector('#move-mode-joystick-btn')?.addEventListener('click', () => cb.onChangeTouchMoveMode('joystick'));
   container.querySelector('#move-mode-dpad-btn')?.addEventListener('click', () => cb.onChangeTouchMoveMode('dpad'));
   container.querySelector('#open-quick-add-btn')?.addEventListener('click', cb.onOpenQuickAdd);
