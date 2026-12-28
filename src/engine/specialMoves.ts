@@ -37,6 +37,9 @@ export interface SpecialMoveContext {
   trimOreoMines: (ownerIndex: 0 | 1) => void;
   getOpponent: (caster: Fighter) => Fighter;
   applyMotoBurnoutTick: (caster: Fighter, isFinalHit: boolean) => void;
+  applyGalactusChompTick: (caster: Fighter, isSpitOut: boolean) => void;
+  applyFootBiteHit: (caster: Fighter) => void;
+  applyFlagKnockback: (caster: Fighter, centerX: number, radius: number) => void;
   applyPhoneFlashArc: (caster: Fighter) => void;
   applyDirectStatus: (
     caster: Fighter,
@@ -260,8 +263,36 @@ export function activateSpecialMove(
     case 'M16_BARRAGE':
     case 'PROTEST_DRIVEBY':
     case 'WOLT_ABULAFYA_DELIVERY':
+    case 'PAPA_LOUIE_PIZZA':
+    case 'AI_PROMPT_BURST':
+    case 'PING_PONG_SWARM_60':
+    case 'PARROT_EGG_FLOCK':
+    case 'JAMAICAN_DANCE_LOCK':
+    case 'FLAG_TERRITORY_HOUSE':
+    case 'SCAR_DOG_RIDE':
+    case 'YOGA_DRAGON_BEAM':
+    case 'CHISEL_MOG_BATTLE':
+    case 'PODIUM_DEBATE':
+      fighter.vx = 0;
+      fighter.invulnerableFrames = 18;
+      break;
+    case 'GALACTUS_CHOMP':
+      fighter.vx = 0;
+      fighter.invulnerableFrames = 24;
+      fighter.galactusScaleFrames = 195;
+      fighter.galactusChewFrames = 0;
+      break;
+    case 'FOOT_BITE_DEBILITATE':
       fighter.vx = 0;
       fighter.invulnerableFrames = 14;
+      fighter.footBiteActiveFrames = 0;
+      break;
+    case 'LATHE_SPEAR_THRUST':
+      fighter.vx = 0;
+      fighter.invulnerableFrames = 20;
+      fighter.specialInvulnActive = true;
+      fighter.latheWindupFrames = 150;
+      fighter.latheThrustFrames = 0;
       break;
     case 'BEER_SCREWDRIVER':
       fighter.vx = 0;
@@ -1990,6 +2021,902 @@ export function updateSpecialMove(fighter: Fighter, ctx: SpecialMoveContext): bo
         ctx.triggerScreenShake(5);
       }
       return f >= 28;
+    }
+
+    case 'GALACTUS_CHOMP': {
+      // PELEG ("Galactus"): scales up into a giant, lunges forward to chomp;
+      // if opponent is within close bite range, traps/hides them and chews for ~2.5s (150f)
+      // with periodic chomp ticks, then spits them out horizontally with heavy knockback!
+      const target = ctx.getOpponent(fighter);
+
+      // Phase 2: Actively chewing a caught opponent
+      if (fighter.galactusChewFrames > 0) {
+        fighter.vx = 0;
+        fighter.galactusScaleFrames = Math.max(fighter.galactusScaleFrames, 12);
+        fighter.galactusChewFrames--;
+
+        // If target was KO'd mid-chew, immediately spit out & clean up
+        if (target.state === 'KO') {
+          target.eatenByGalactusFrames = 0;
+          fighter.galactusChewFrames = 0;
+          fighter.galactusScaleFrames = 0;
+          return true;
+        }
+
+        // Keep opponent trapped/hidden inside Peleg's mouth
+        target.eatenByGalactusFrames = Math.max(target.eatenByGalactusFrames, 6);
+        target.x = fighter.x + fighter.facing * 10;
+        target.y = fighter.y;
+        target.vx = 0;
+        target.vy = 0;
+
+        // Periodic chomp ticks every 30 frames (5 ticks over 2.5s)
+        if (fighter.galactusChewFrames > 1 && fighter.galactusChewFrames % 30 === 0) {
+          ctx.applyGalactusChompTick(fighter, false);
+          ctx.triggerScreenShake(5.5);
+          ctx.spawnParticles(
+            createBurstParticles(
+              fighter.x + fighter.facing * 18,
+              fighter.y - 58,
+              '#e879f9',
+              10,
+              1.4,
+              4.2,
+              0.14,
+              'square',
+              '#fde047'
+            )
+          );
+          ctx.spawnFloatingText({
+            x: fighter.x + (Math.random() - 0.5) * 20,
+            y: fighter.y - 96,
+            vy: -0.75,
+            text: fighter.galactusChewFrames % 60 === 0 ? 'CHOMP!' : 'CRUNCH!',
+            color: '#e879f9',
+            life: 24,
+            maxLife: 24,
+          });
+        }
+
+        // Final spit-out!
+        if (fighter.galactusChewFrames <= 0) {
+          target.eatenByGalactusFrames = 0;
+          target.x = fighter.x + fighter.facing * 26;
+          target.y = Math.min(target.y, GROUND_Y - 10);
+          ctx.applyGalactusChompTick(fighter, true);
+          ctx.triggerScreenShake(9);
+          ctx.playSound('slam');
+          ctx.spawnRing({
+            x: fighter.x + fighter.facing * 24,
+            y: fighter.y - 54,
+            radius: 8,
+            maxRadius: 68,
+            color: '#c084fc',
+            lineWidth: 4,
+            life: 16,
+            maxLife: 16,
+          });
+          ctx.spawnParticles(
+            createBurstParticles(
+              fighter.x + fighter.facing * 24,
+              fighter.y - 54,
+              '#c084fc',
+              20,
+              2.2,
+              6.2,
+              0.12,
+              'star',
+              '#fde047'
+            )
+          );
+          ctx.spawnFloatingText({
+            x: fighter.x + fighter.facing * 28,
+            y: fighter.y - 88,
+            vy: -0.9,
+            text: 'SPAT OUT!!',
+            color: '#f0abfc',
+            life: 36,
+            maxLife: 36,
+          });
+          fighter.galactusScaleFrames = 0;
+          return true;
+        }
+        return false;
+      }
+
+      // Phase 1: Grow into giant & lunge forward to chomp
+      fighter.galactusScaleFrames = Math.max(fighter.galactusScaleFrames, 14);
+      if (f === 4) {
+        ctx.spawnFloatingText({
+          x: fighter.x,
+          y: fighter.y - 92,
+          vy: -0.6,
+          text: 'GALACTUS MODE!',
+          color: '#e879f9',
+          life: 32,
+          maxLife: 32,
+        });
+        ctx.spawnRing({
+          x: fighter.x,
+          y: fighter.y - 42,
+          radius: 10,
+          maxRadius: 72,
+          color: '#a855f7',
+          lineWidth: 4,
+          life: 16,
+          maxLife: 16,
+        });
+      }
+
+      if (f >= 12 && f <= 26) {
+        fighter.vx = fighter.facing * 6.0;
+        if (!fighter.specialActionTriggered && target.state !== 'KO' && target.invulnerableFrames <= 0) {
+          const dx = (target.x - fighter.x) * fighter.facing;
+          const dy = Math.abs(target.y - fighter.y);
+          if (dx >= -20 && dx <= 76 && dy <= 64) {
+            // CAUGHT! Enter 2.5s chew state
+            fighter.specialActionTriggered = true;
+            fighter.vx = 0;
+            fighter.galactusChewFrames = 150;
+            fighter.galactusScaleFrames = 165;
+            target.eatenByGalactusFrames = 156;
+            target.x = fighter.x + fighter.facing * 10;
+            target.y = fighter.y;
+            target.vx = 0;
+            target.vy = 0;
+            ctx.playSound('slam');
+            ctx.triggerScreenShake(7.5);
+            ctx.spawnParticles(
+              createBurstParticles(
+                fighter.x + fighter.facing * 20,
+                fighter.y - 56,
+                '#e879f9',
+                18,
+                1.8,
+                5.2,
+                0.12,
+                'star',
+                '#ffffff'
+              )
+            );
+            ctx.spawnFloatingText({
+              x: fighter.x,
+              y: fighter.y - 98,
+              vy: -0.7,
+              text: 'EATEN!!',
+              color: '#fde047',
+              life: 34,
+              maxLife: 34,
+            });
+            return false;
+          }
+        }
+      } else {
+        fighter.vx *= 0.72;
+      }
+
+      if (f >= 34) {
+        fighter.galactusScaleFrames = 0;
+        fighter.galactusChewFrames = 0;
+        return true;
+      }
+      return false;
+    }
+
+    case 'FOOT_BITE_DEBILITATE': {
+      // AMIT HAIMI ("Hummus"): lunges slightly forward to catch the opponent by the feet;
+      // on catch, lifts them briefly, bites their feet for high damage, and applies a ~3.5s (210f)
+      // debuff inflicting slowed movement speed and disabled jumping!
+      const target = ctx.getOpponent(fighter);
+
+      if (fighter.footBiteActiveFrames > 0) {
+        fighter.vx = 0;
+        fighter.footBiteActiveFrames--;
+
+        if (target.state === 'KO') {
+          target.footBiteLiftedFrames = 0;
+          fighter.footBiteActiveFrames = 0;
+          return true;
+        }
+
+        // Hold target lifted by the feet right in front of Amit Haimi
+        target.footBiteLiftedFrames = Math.max(target.footBiteLiftedFrames, 4);
+        target.x = fighter.x + fighter.facing * 22;
+        target.y = Math.min(GROUND_Y - 16, fighter.y - 16);
+        target.vx = 0;
+        target.vy = 0;
+
+        // Bite impact midway through lift!
+        if (fighter.footBiteActiveFrames === 16) {
+          ctx.applyFootBiteHit(fighter);
+          target.footDebuffFrames = 210; // 3.5 seconds of Slow + No Jump!
+          ctx.triggerScreenShake(8);
+          ctx.spawnRing({
+            x: target.x,
+            y: target.y - 8,
+            radius: 6,
+            maxRadius: 52,
+            color: '#f59e0b',
+            lineWidth: 3.5,
+            life: 16,
+            maxLife: 16,
+          });
+          ctx.spawnParticles(
+            createBurstParticles(target.x, target.y - 8, '#f59e0b', 20, 1.8, 5.4, 0.14, 'spark', '#fde68a')
+          );
+          ctx.spawnFloatingText({
+            x: target.x,
+            y: target.y - 68,
+            vy: -0.8,
+            text: 'FOOT BITTEN! NO JUMP!',
+            color: '#fbbf24',
+            life: 48,
+            maxLife: 48,
+          });
+        }
+
+        if (fighter.footBiteActiveFrames <= 0) {
+          target.footBiteLiftedFrames = 0;
+          if (target.health > 0) {
+            target.vx = fighter.facing * 4.4;
+            target.vy = -2.2;
+          }
+          return true;
+        }
+        return false;
+      }
+
+      // Lunge forward attempting to grab the opponent's feet
+      if (f >= 4 && f <= 18) {
+        fighter.vx = fighter.facing * 5.6;
+        if (!fighter.specialActionTriggered && target.state !== 'KO' && target.invulnerableFrames <= 0) {
+          const dx = (target.x - fighter.x) * fighter.facing;
+          const dy = Math.abs(target.y - fighter.y);
+          if (dx >= -14 && dx <= 62 && dy <= 52) {
+            fighter.specialActionTriggered = true;
+            fighter.vx = 0;
+            fighter.footBiteActiveFrames = 36;
+            target.footBiteLiftedFrames = 40;
+            target.vx = 0;
+            target.vy = 0;
+            ctx.playSound('dash');
+            ctx.spawnFloatingText({
+              x: fighter.x + fighter.facing * 16,
+              y: fighter.y - 66,
+              vy: -0.7,
+              text: 'ANKLE GRAB!',
+              color: '#fde68a',
+              life: 28,
+              maxLife: 28,
+            });
+            return false;
+          }
+        }
+      } else {
+        fighter.vx *= 0.7;
+      }
+
+      return f >= 28;
+    }
+
+    case 'PAPA_LOUIE_PIZZA': {
+      // TOMER LEVI ("Daddy"): calls Papa Louie ("CALLING PAPA LOUIE..."), spawning a spinning
+      // 8-bit flying pizza that smoothly chases/steers toward the opponent for ~8s (480f)
+      // with medium damage per hit and a per-target hit cooldown!
+      if (f === 4) {
+        ctx.playSound('special');
+        ctx.spawnRing({
+          x: fighter.x + fighter.facing * 12,
+          y: fighter.y - 42,
+          radius: 4,
+          maxRadius: 34,
+          color: '#f97316',
+          lineWidth: 2.5,
+          life: 14,
+          maxLife: 14,
+        });
+        ctx.spawnFloatingText({
+          x: fighter.x,
+          y: fighter.y - 72,
+          vy: -0.6,
+          text: 'CALLING PAPA LOUIE...',
+          color: '#fbbf24',
+          life: 48,
+          maxLife: 48,
+        });
+      }
+
+      if (f === 16 && !fighter.specialActionTriggered) {
+        fighter.specialActionTriggered = true;
+        ctx.spawnProjectile({
+          id: ctx.nextProjectileId(),
+          ownerIndex: fighter.playerIndex,
+          x: fighter.x + fighter.facing * 26,
+          y: fighter.y - 46,
+          vx: fighter.facing * 3.8,
+          vy: -1.4,
+          width: 28,
+          height: 28,
+          damage: Math.max(8, Math.round(sp.damage * fighter.specialDamageMultiplier)),
+          knockbackX: 3.6,
+          knockbackY: -2.0,
+          color: '#f97316',
+          effectStyle: 'pizza',
+          behavior: 'homing_pizza',
+          hitCooldown: 0,
+          lifeFrames: 480, // 8.0 seconds!
+          maxLifeFrames: 480,
+          facing: fighter.facing,
+          isSpecial: true,
+        });
+        ctx.playSound('projectile');
+        ctx.triggerScreenShake(4.5);
+        ctx.spawnParticles(
+          createBurstParticles(
+            fighter.x + fighter.facing * 26,
+            fighter.y - 46,
+            '#fbbf24',
+            14,
+            1.4,
+            4.2,
+            0.05,
+            'star',
+            '#ef4444'
+          )
+        );
+      }
+      return f >= 26;
+    }
+
+    case 'AI_PROMPT_BURST': {
+      // AMITAI ("AI Master"): pulls out his phone and snaps a photo forward;
+      // if opponent is within medium range, shows camera flash + "GENERATING AI..." timer
+      // and deals undodgeable high damage after ~7 seconds (420f)!
+      if (f === 12 && !fighter.specialActionTriggered) {
+        fighter.specialActionTriggered = true;
+        const target = ctx.getOpponent(fighter);
+        const flashX = fighter.x + fighter.facing * 26;
+        const flashY = fighter.y - 40;
+
+        // Camera flash VFX regardless of hit
+        ctx.playSound('projectile');
+        ctx.spawnRing({
+          x: flashX,
+          y: flashY,
+          radius: 4,
+          maxRadius: 56,
+          color: '#ffffff',
+          lineWidth: 3.5,
+          life: 12,
+          maxLife: 12,
+        });
+        ctx.spawnParticles(
+          createBurstParticles(flashX, flashY, '#22d3ee', 16, 1.8, 5.2, 0.02, 'spark', '#ffffff')
+        );
+
+        const dx = (target.x - fighter.x) * fighter.facing;
+        const dy = Math.abs(target.y - fighter.y);
+        if (target.state !== 'KO' && dx >= -20 && dx <= 235 && dy <= 95) {
+          target.aiPromptFrames = 420; // 7.0 seconds!
+          target.aiPromptDamage = Math.max(24, Math.round(sp.damage * fighter.specialDamageMultiplier));
+          target.aiPromptCasterIndex = fighter.playerIndex;
+          ctx.triggerScreenShake(5);
+          ctx.spawnRing({
+            x: target.x,
+            y: target.y - 34,
+            radius: 6,
+            maxRadius: 48,
+            color: '#22d3ee',
+            lineWidth: 3,
+            life: 16,
+            maxLife: 16,
+          });
+          ctx.spawnFloatingText({
+            x: target.x,
+            y: target.y - 72,
+            vy: -0.65,
+            text: 'SNAP! GENERATING AI...',
+            color: '#22d3ee',
+            life: 52,
+            maxLife: 52,
+          });
+        } else {
+          ctx.spawnFloatingText({
+            x: fighter.x,
+            y: fighter.y - 68,
+            vy: -0.65,
+            text: 'OUT OF FRAME!',
+            color: '#94a3b8',
+            life: 32,
+            maxLife: 32,
+          });
+        }
+      }
+      return f >= 24;
+    }
+
+    case 'PING_PONG_SWARM_60': {
+      // BARDUGO ("Bardugo 60"): swings his ping-pong paddle to launch 60 tiny, fast,
+      // ricocheting ping-pong balls across the arena (5 rapid waves × 12 balls = 60)!
+      const waveFrames = [10, 12, 14, 16, 18];
+      const waveIdx = waveFrames.indexOf(f);
+      if (waveIdx !== -1) {
+        const ballsPerWave = 12;
+        const dmg = Math.max(2, Math.round(sp.damage * fighter.specialDamageMultiplier));
+        for (let k = 0; k < ballsPerWave; k++) {
+          // Spread angles fan smoothly from -62 deg to +42 deg around forward direction (Host-authoritative RNG)
+          const t = (k + Math.random() * 0.65) / ballsPerWave;
+          const angleDeg = -64 + t * 106 + (Math.random() - 0.5) * 8;
+          const rad = (angleDeg * Math.PI) / 180;
+          const speed = 5.4 + Math.random() * 2.8;
+          const vx = Math.cos(rad) * speed * fighter.facing;
+          const vy = Math.sin(rad) * speed;
+          ctx.spawnProjectile({
+            id: ctx.nextProjectileId(),
+            ownerIndex: fighter.playerIndex,
+            x: fighter.x + fighter.facing * 20,
+            y: fighter.y - 36 + (Math.random() - 0.5) * 10,
+            vx,
+            vy,
+            width: 7,
+            height: 7,
+            damage: dmg,
+            knockbackX: 1.2,
+            knockbackY: -0.6,
+            color: k % 2 === 0 ? '#fef08a' : '#ffffff',
+            effectStyle: 'ping_pong',
+            behavior: 'ping_pong',
+            bouncesRemaining: 4,
+            lifeFrames: 155 + Math.floor(Math.random() * 25),
+            maxLifeFrames: 180,
+            facing: vx >= 0 ? 1 : -1,
+            isSpecial: false,
+          });
+        }
+        if (waveIdx === 0) {
+          ctx.playSound('projectile');
+          ctx.triggerScreenShake(5.5);
+          ctx.spawnFloatingText({
+            x: fighter.x,
+            y: fighter.y - 70,
+            vy: -0.75,
+            text: '60x PING-PONG!',
+            color: '#fef08a',
+            life: 40,
+            maxLife: 40,
+          });
+        } else if (waveIdx === 2 || waveIdx === 4) {
+          ctx.playSound('dash');
+        }
+      }
+      return f >= 26;
+    }
+
+    case 'PARROT_EGG_FLOCK': {
+      // TUBI ("Tubi 60"): summons 3 pixel parrots from his shoulder that fly autonomously
+      // across the upper arena for 7.5s (450f), periodically dropping egg projectiles!
+      if (f === 10 && !fighter.specialActionTriggered) {
+        fighter.specialActionTriggered = true;
+        const eggDmg = Math.max(6, Math.round(sp.damage * fighter.specialDamageMultiplier));
+        const parrotColors = ['#22c55e', '#ef4444', '#38bdf8'];
+        for (let idx = 0; idx < 3; idx++) {
+          const dir: 1 | -1 = idx === 1 ? -fighter.facing as (1 | -1) : fighter.facing;
+          const speed = 2.6 + idx * 0.55;
+          ctx.spawnProjectile({
+            id: ctx.nextProjectileId(),
+            ownerIndex: fighter.playerIndex,
+            x: fighter.x + (idx - 1) * 14,
+            y: fighter.y - 46 - idx * 6,
+            vx: dir * speed,
+            vy: -3.8 - idx * 0.4,
+            width: 24,
+            height: 18,
+            damage: eggDmg,
+            knockbackX: 2.8,
+            knockbackY: -1.8,
+            color: parrotColors[idx],
+            effectStyle: 'parrot',
+            behavior: 'parrot',
+            dropCooldown: 30 + idx * 24,
+            lifeFrames: 450, // 7.5 seconds!
+            maxLifeFrames: 450,
+            facing: dir,
+            isSpecial: true,
+          });
+        }
+        ctx.playSound('uppercut');
+        ctx.triggerScreenShake(4.5);
+        ctx.spawnParticles(
+          createBurstParticles(fighter.x, fighter.y - 48, '#4ade80', 18, 1.4, 4.4, -0.02, 'star', '#fde047')
+        );
+        ctx.spawnFloatingText({
+          x: fighter.x,
+          y: fighter.y - 72,
+          vy: -0.7,
+          text: 'PARROT FLOCK!',
+          color: '#4ade80',
+          life: 40,
+          maxLife: 40,
+        });
+      }
+      return f >= 24;
+    }
+
+    case 'LATHE_SPEAR_THRUST': {
+      // SCOPE ("Scope The Third"): pulls out an 8-bit lathe machine and works on it for ~2.5s (150f)
+      // with full invincibility (i-frames) and sparks/machining SFX, then clears i-frames immediately
+      // and lunges forward thrusting a very long, sharp machined metal rod!
+      if (f <= 150) {
+        fighter.vx = 0;
+        fighter.invulnerableFrames = Math.max(fighter.invulnerableFrames, 3);
+        fighter.specialInvulnActive = true;
+        fighter.latheWindupFrames = 151 - f;
+
+        if (f === 6) {
+          ctx.spawnFloatingText({
+            x: fighter.x,
+            y: fighter.y - 74,
+            vy: -0.55,
+            text: 'MACHINING ROD...',
+            color: '#e2e8f0',
+            life: 44,
+            maxLife: 44,
+          });
+        }
+
+        // Periodic sparks & machining SFX during lathe wind-up
+        if (f % 8 === 0) {
+          const sparkX = fighter.x + fighter.facing * 26;
+          const sparkY = fighter.y - 26;
+          ctx.spawnParticles(
+            createBurstParticles(sparkX, sparkY, '#fbbf24', 4, 1.4, 3.8, 0.14, 'spark', '#ffffff')
+          );
+        }
+        if (f % 26 === 0) {
+          ctx.playSound('dash');
+        }
+        return false;
+      }
+
+      // Wind-up complete! Clear i-frames immediately and thrust the very long machined metal rod!
+      if (f === 151) {
+        fighter.invulnerableFrames = 0;
+        fighter.specialInvulnActive = false;
+        fighter.latheWindupFrames = 0;
+        fighter.latheThrustFrames = 26;
+        fighter.vx = fighter.facing * 5.2;
+        ctx.playSound('slam');
+        ctx.triggerScreenShake(7.5);
+        ctx.spawnRing({
+          x: fighter.x + fighter.facing * 26,
+          y: fighter.y - 34,
+          radius: 6,
+          maxRadius: 54,
+          color: '#e2e8f0',
+          lineWidth: 3.5,
+          life: 14,
+          maxLife: 14,
+        });
+        ctx.spawnFloatingText({
+          x: fighter.x + fighter.facing * 24,
+          y: fighter.y - 72,
+          vy: -0.85,
+          text: 'SPEAR THRUST!!',
+          color: '#f8fafc',
+          life: 36,
+          maxLife: 36,
+        });
+      } else {
+        fighter.vx *= 0.82;
+      }
+
+      if (f >= 177) {
+        fighter.latheThrustFrames = 0;
+        fighter.specialInvulnActive = false;
+        return true;
+      }
+      return false;
+    }
+
+    case 'JAMAICAN_DANCE_LOCK': {
+      // CASPI ("Hamakpitz"): spawns an 8-bit Jamaican singer playing music for ~3.5s (210f)
+      // and immediately applies an UNDODGEABLE 3.5s dance-lock debuff (opponent can move freely,
+      // but cannot attack, grab, or use specials)!
+      if (f === 8 && !fighter.specialActionTriggered) {
+        fighter.specialActionTriggered = true;
+        const target = ctx.getOpponent(fighter);
+        const singerX = Math.max(STAGE_LEFT + 28, Math.min(STAGE_RIGHT - 28, fighter.x - fighter.facing * 32));
+        ctx.spawnDeployable({
+          id: ctx.nextProjectileId(),
+          kind: 'jamaican_singer',
+          ownerIndex: fighter.playerIndex,
+          x: singerX,
+          y: GROUND_Y,
+          width: 34,
+          height: 52,
+          lifeFrames: 210, // 3.5 seconds!
+          maxLifeFrames: 210,
+          tickCooldown: 0,
+        });
+
+        // Direct UNDODGEABLE dance lock (bypasses block, parry, i-frames, and range!)
+        if (target.state !== 'KO') {
+          target.danceLockFrames = 210;
+          if (
+            target.state === 'LIGHT_ATTACK' ||
+            target.state === 'HEAVY_ATTACK' ||
+            target.state === 'COMBO_1' ||
+            target.state === 'COMBO_2' ||
+            target.state === 'COMBO_3' ||
+            target.state === 'AIR_ATTACK' ||
+            target.state === 'THROW'
+          ) {
+            target.setState(target.isGrounded ? 'IDLE' : 'JUMP');
+          }
+          ctx.spawnRing({
+            x: target.x,
+            y: target.y - 34,
+            radius: 6,
+            maxRadius: 56,
+            color: '#facc15',
+            lineWidth: 3.5,
+            life: 16,
+            maxLife: 16,
+          });
+          ctx.spawnParticles(
+            createBurstParticles(target.x, target.y - 40, '#22c55e', 16, 1.4, 4.4, -0.04, 'note', '#facc15')
+          );
+          ctx.spawnFloatingText({
+            x: target.x,
+            y: target.y - 74,
+            vy: -0.75,
+            text: 'DANCE LOCK! 3.5s',
+            color: '#fde047',
+            life: 48,
+            maxLife: 48,
+          });
+        }
+        ctx.playSound('special');
+        ctx.triggerScreenShake(4.5);
+      }
+      return f >= 20;
+    }
+
+    case 'FLAG_TERRITORY_HOUSE': {
+      // NUNI ("The Right Winger"): plants an Israeli flag marking a medium knockback zone
+      // and builds a persistent 8-bit house that heals Nuni on a 6s (360f) cooldown!
+      if (f === 10 && !fighter.specialActionTriggered) {
+        fighter.specialActionTriggered = true;
+        const zoneCenterX = Math.max(STAGE_LEFT + 52, Math.min(STAGE_RIGHT - 52, fighter.x));
+        const zoneRadius = 115;
+
+        // Knock back opponent if inside the planted zone!
+        ctx.applyFlagKnockback(fighter, zoneCenterX, zoneRadius);
+
+        // Spawn persistent Israeli flag + healing house (only one active per Nuni, enforced by spawnDeployable)
+        ctx.spawnDeployable({
+          id: ctx.nextProjectileId(),
+          kind: 'flag_house',
+          ownerIndex: fighter.playerIndex,
+          x: zoneCenterX,
+          y: GROUND_Y,
+          width: 110,
+          height: 58,
+          lifeFrames: 99999, // Persists for the rest of the round!
+          maxLifeFrames: 99999,
+          tickCooldown: 0, // Ready for first heal immediately (then 360f = 6s cooldown!)
+        });
+
+        ctx.playSound('slam');
+        ctx.triggerScreenShake(6.5);
+        ctx.spawnRing({
+          x: zoneCenterX,
+          y: GROUND_Y - 18,
+          radius: 12,
+          maxRadius: zoneRadius,
+          color: '#3b82f6',
+          lineWidth: 4,
+          life: 20,
+          maxLife: 20,
+        });
+        ctx.spawnParticles(
+          createBurstParticles(zoneCenterX, GROUND_Y - 26, '#3b82f6', 20, 1.6, 5.2, 0.08, 'star', '#ffffff')
+        );
+        ctx.spawnFloatingText({
+          x: zoneCenterX,
+          y: GROUND_Y - 78,
+          vy: -0.7,
+          text: 'TERRITORY CLAIMED!',
+          color: '#60a5fa',
+          life: 44,
+          maxLife: 44,
+        });
+      }
+      return f >= 24;
+    }
+
+    case 'SCAR_DOG_RIDE': {
+      // OLIVER ("Hamecarfer"): mounts his small blonde pixel dog "Scar" for 7.0s (420f)
+      // of fast free-roam movement with ramming attacks!
+      if (f === 8 && !fighter.specialActionTriggered) {
+        fighter.specialActionTriggered = true;
+        fighter.scarRideFrames = 420; // 7.0 seconds!
+        fighter.scarRamCooldownFrames = 0;
+        ctx.playSound('dash');
+        ctx.triggerScreenShake(4.5);
+        ctx.spawnRing({
+          x: fighter.x,
+          y: fighter.y - 24,
+          radius: 6,
+          maxRadius: 48,
+          color: '#fbbf24',
+          lineWidth: 3.5,
+          life: 14,
+          maxLife: 14,
+        });
+        ctx.spawnParticles(
+          createBurstParticles(fighter.x, fighter.y - 20, '#fbbf24', 18, 1.5, 4.8, 0.08, 'star', '#fef3c7')
+        );
+        ctx.spawnFloatingText({
+          x: fighter.x,
+          y: fighter.y - 72,
+          vy: -0.75,
+          text: 'GO SCAR!! 7s',
+          color: '#fde68a',
+          life: 42,
+          maxLife: 42,
+        });
+      }
+      return f >= 16;
+    }
+
+    case 'YOGA_DRAGON_BEAM': {
+      // VIENTE ("The Bullet"): strikes a serene yoga pose (f=1..22), then unleashes
+      // a full-stage 8-bit flying dragon projectile for high damage & strong knockback!
+      if (f === 4) {
+        ctx.spawnFloatingText({
+          x: fighter.x,
+          y: fighter.y - 72,
+          vy: -0.55,
+          text: 'NAMASTE...',
+          color: '#2dd4bf',
+          life: 24,
+          maxLife: 24,
+        });
+      }
+      if (f % 6 === 0 && f < 22) {
+        ctx.spawnParticles(
+          createBurstParticles(fighter.x, fighter.y - 34, '#2dd4bf', 5, 1.0, 2.8, -0.04, 'star', '#fde047')
+        );
+      }
+      if (f === 22 && !fighter.specialActionTriggered) {
+        fighter.specialActionTriggered = true;
+        ctx.spawnProjectile({
+          id: ctx.nextProjectileId(),
+          ownerIndex: fighter.playerIndex,
+          x: fighter.x + fighter.facing * 32,
+          y: fighter.y - 38,
+          vx: fighter.facing * 8.2,
+          vy: 0,
+          width: 68,
+          height: 30,
+          damage: Math.max(24, Math.round(sp.damage * fighter.specialDamageMultiplier)),
+          knockbackX: 8.8,
+          knockbackY: -4.2,
+          color: '#2dd4bf',
+          effectStyle: 'yoga_dragon',
+          behavior: 'yoga_dragon',
+          lifeFrames: 140,
+          maxLifeFrames: 140,
+          facing: fighter.facing,
+          isSpecial: true,
+        });
+        ctx.playSound('projectile');
+        ctx.triggerScreenShake(7);
+        ctx.spawnRing({
+          x: fighter.x + fighter.facing * 24,
+          y: fighter.y - 38,
+          radius: 8,
+          maxRadius: 58,
+          color: '#2dd4bf',
+          lineWidth: 4,
+          life: 16,
+          maxLife: 16,
+        });
+        ctx.spawnFloatingText({
+          x: fighter.x,
+          y: fighter.y - 74,
+          vy: -0.85,
+          text: 'YOGA DRAGON!!',
+          color: '#5eead4',
+          life: 38,
+          maxLife: 38,
+        });
+      }
+      return f >= 32;
+    }
+
+    case 'CHISEL_MOG_BATTLE': {
+      // WEXLER ("Mogger"): throws a small, thin, fast ricocheting pixel chisel;
+      // if it connects, locks both fighters into a 3.0s MOG BATTLE for high damage!
+      if (f === 10 && !fighter.specialActionTriggered) {
+        fighter.specialActionTriggered = true;
+        const speed = 8.8;
+        const angleRad = (-14 * Math.PI) / 180;
+        ctx.spawnProjectile({
+          id: ctx.nextProjectileId(),
+          ownerIndex: fighter.playerIndex,
+          x: fighter.x + fighter.facing * 20,
+          y: fighter.y - 38,
+          vx: Math.cos(angleRad) * speed * fighter.facing,
+          vy: Math.sin(angleRad) * speed,
+          width: 12,
+          height: 6,
+          damage: Math.max(24, Math.round(sp.damage * fighter.specialDamageMultiplier)),
+          knockbackX: 4.5,
+          knockbackY: -2.4,
+          color: '#67e8f9',
+          effectStyle: 'chisel',
+          behavior: 'chisel',
+          bouncesRemaining: 5,
+          lifeFrames: 210,
+          maxLifeFrames: 210,
+          facing: fighter.facing,
+          isSpecial: true,
+        });
+        ctx.playSound('projectile');
+        ctx.spawnFloatingText({
+          x: fighter.x,
+          y: fighter.y - 68,
+          vy: -0.7,
+          text: 'CHISEL THROW!',
+          color: '#67e8f9',
+          life: 32,
+          maxLife: 32,
+        });
+      }
+      return f >= 22;
+    }
+
+    case 'PODIUM_DEBATE': {
+      // STOLLER ("The Voter"): spawns two 8-bit debate podiums and locks both fighters
+      // facing each other for 5.0s (300f) of heated debate—Stoller wins for high damage!
+      if (f === 6 && !fighter.specialActionTriggered) {
+        fighter.specialActionTriggered = true;
+        const target = ctx.getOpponent(fighter);
+        if (target.state !== 'KO') {
+          const midX = Math.max(STAGE_LEFT + 90, Math.min(STAGE_RIGHT - 90, (fighter.x + target.x) / 2));
+          const stollerLeft = fighter.x <= target.x;
+          fighter.x = stollerLeft ? midX - 58 : midX + 58;
+          target.x = stollerLeft ? midX + 58 : midX - 58;
+          fighter.y = GROUND_Y;
+          target.y = GROUND_Y;
+          fighter.vx = 0;
+          fighter.vy = 0;
+          target.vx = 0;
+          target.vy = 0;
+          fighter.facing = stollerLeft ? 1 : -1;
+          target.facing = stollerLeft ? -1 : 1;
+
+          fighter.debateFrames = 300; // 5.0 seconds!
+          fighter.debateWinner = true;
+          target.debateFrames = 300;
+          target.debateWinner = false;
+
+          ctx.playSound('special');
+          ctx.triggerScreenShake(5);
+          ctx.spawnFloatingText({
+            x: midX,
+            y: GROUND_Y - 96,
+            vy: -0.5,
+            text: 'DEBATE TIME! 5s',
+            color: '#f59e0b',
+            life: 48,
+            maxLife: 48,
+          });
+        }
+      }
+      return f >= 14;
     }
   }
 }

@@ -781,6 +781,164 @@ export function renderProjectiles(
       continue;
     }
 
+    if (p.effectStyle === 'pizza') {
+      // TOMER LEVI ("Daddy"): Spinning 8-bit Papa Louie flying pizza!
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(frameTick * 0.24 * p.facing);
+      // Outer dark pixel outline + golden crust
+      ctx.fillStyle = '#0e111b';
+      ctx.beginPath();
+      ctx.arc(0, 0, 14, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#d97706';
+      ctx.beginPath();
+      ctx.arc(0, 0, 12.5, 0, Math.PI * 2);
+      ctx.fill();
+      // Melted mozzarella cheese
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath();
+      ctx.arc(0, 0, 10, 0, Math.PI * 2);
+      ctx.fill();
+      // Slice cut lines
+      ctx.strokeStyle = '#b45309';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(-10, 0);
+      ctx.lineTo(10, 0);
+      ctx.moveTo(0, -10);
+      ctx.lineTo(0, 10);
+      ctx.stroke();
+      // Pepperoni slices + basil specks
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(-6, -6, 3.5, 3.5);
+      ctx.fillRect(3, -5, 3.5, 3.5);
+      ctx.fillRect(-5, 3, 3.5, 3.5);
+      ctx.fillRect(2.5, 2.5, 3.5, 3.5);
+      ctx.fillStyle = '#16a34a';
+      ctx.fillRect(-1, -7, 2, 2);
+      ctx.fillRect(5, 0, 2, 2);
+      ctx.restore();
+      continue;
+    }
+
+    if (p.effectStyle === 'ping_pong') {
+      // BARDUGO ("Bardugo 60"): Ultra-lightweight tiny fast ricocheting 8-bit ping-pong ball!
+      ctx.fillStyle = '#0e111b';
+      ctx.fillRect(px - 4, py - 4, 8, 8);
+      ctx.fillStyle = p.color;
+      ctx.fillRect(px - 3, py - 3, 6, 6);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(px - 2, py - 2, 2, 2);
+      continue;
+    }
+
+    if (p.effectStyle === 'parrot') {
+      // TUBI ("Tubi 60"): Colorful flapping 8-bit pixel parrot cruising the upper arena!
+      const wingUp = Math.floor((frameTick + p.id * 3) / 5) % 2 === 0;
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.scale(p.facing, 1);
+      // Tail feathers
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(-13, 1, 6, 3);
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(-12, -1, 5, 2);
+      // Body outline + torso
+      ctx.fillStyle = '#0e111b';
+      ctx.fillRect(-8, -6, 16, 11);
+      ctx.fillStyle = p.color;
+      ctx.fillRect(-7, -5, 14, 9);
+      // Flapping wing
+      ctx.fillStyle = '#fde047';
+      if (wingUp) {
+        ctx.fillRect(-4, -11, 8, 6);
+      } else {
+        ctx.fillRect(-4, 2, 8, 5);
+      }
+      // Eye + hooked yellow/orange beak
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(3, -4, 3, 3);
+      ctx.fillStyle = '#0e111b';
+      ctx.fillRect(4.5, -3.5, 1.5, 1.5);
+      ctx.fillStyle = '#f97316';
+      ctx.fillRect(7, -3, 4, 4);
+      ctx.fillRect(9, 0, 2, 2);
+      ctx.restore();
+      continue;
+    }
+
+    if (p.effectStyle === 'egg') {
+      // TUBI ("Tubi 60"): Falling 8-bit egg projectile!
+      ctx.fillStyle = '#0e111b';
+      ctx.fillRect(px - 5, py - 6, 10, 12);
+      ctx.fillStyle = '#fef9c3';
+      ctx.fillRect(px - 4, py - 5, 8, 10);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(px - 2, py - 4, 2, 4);
+      continue;
+    }
+
+    if (p.effectStyle === 'yoga_dragon') {
+      // VIENTE ("The Bullet"): Crisp 8-bit flying jade & gold dragon!
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.scale(p.facing, 1);
+      // Undulating dragon body segments
+      for (let seg = 4; seg >= 0; seg--) {
+        const sx = -seg * 11;
+        const sy = Math.sin(frameTick * 0.32 - seg * 0.9) * 4;
+        const r = 10 - seg * 1.1;
+        ctx.fillStyle = '#0e111b';
+        ctx.fillRect(sx - r, sy - r * 0.75, r * 2, r * 1.5);
+        ctx.fillStyle = seg % 2 === 0 ? '#14b8a6' : '#0f766e';
+        ctx.fillRect(sx - r + 1.5, sy - r * 0.75 + 1.5, r * 2 - 3, r * 1.5 - 3);
+        // Gold dorsal ridge
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(sx - 3, sy - r * 0.75 - 2, 6, 3);
+      }
+      // Flapping dragon wing
+      const wingY = Math.sin(frameTick * 0.45) * 6;
+      ctx.fillStyle = '#0e111b';
+      ctx.fillRect(-16, -18 + wingY, 16, 10);
+      ctx.fillStyle = '#2dd4bf';
+      ctx.fillRect(-14, -16 + wingY, 12, 7);
+      // Dragon head, snout, horn & glowing eye
+      ctx.fillStyle = '#0e111b';
+      ctx.fillRect(6, -11, 24, 18);
+      ctx.fillStyle = '#14b8a6';
+      ctx.fillRect(8, -9, 20, 14);
+      // Golden horns + glowing amber eye + fiery fang
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(6, -15, 5, 5);
+      ctx.fillRect(13, -14, 4, 4);
+      ctx.fillStyle = '#fef08a';
+      ctx.fillRect(19, -6, 4, 4);
+      ctx.fillStyle = '#f97316';
+      ctx.fillRect(28, -4, 6, 6);
+      ctx.restore();
+      continue;
+    }
+
+    if (p.effectStyle === 'chisel') {
+      // WEXLER ("Mogger"): Small, thin, fast-moving gleaming pixel chisel!
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(Math.atan2(p.vy, p.vx));
+      // Dark outline
+      ctx.fillStyle = '#0e111b';
+      ctx.fillRect(-9, -4, 18, 8);
+      // Wooden/teal handle + thin silver blade + bright cyan edge
+      ctx.fillStyle = '#0e7490';
+      ctx.fillRect(-8, -3, 6, 6);
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillRect(-2, -2, 8, 4);
+      ctx.fillStyle = '#67e8f9';
+      ctx.fillRect(6, -2.5, 3, 5);
+      ctx.restore();
+      continue;
+    }
+
     if (p.effectStyle === 'protest_sign') {
       // SPINNING 8-BIT PROTEST SIGN PLACARD ON WOODEN STICK!
       ctx.save();
@@ -1125,6 +1283,123 @@ export function renderDeployables(
       ctx.fillRect(d.x - bw / 2, d.y - 31, bw, 4);
       ctx.fillStyle = '#fde047';
       ctx.fillRect(d.x - bw / 2 + 1, d.y - 30, (bw - 2) * frac, 2);
+    } else if (d.kind === 'jamaican_singer') {
+      // CASPI ("Hamakpitz"): 8-bit Jamaican singer prop/NPC grooving with mic & boombox!
+      const bob = Math.sin(frameTick * 0.28) * 2.5;
+      // Little boombox speaker beside singer
+      ctx.fillStyle = '#0e111b';
+      ctx.fillRect(d.x - 22, d.y - 16, 14, 16);
+      ctx.fillStyle = '#1f2937';
+      ctx.fillRect(d.x - 20, d.y - 14, 10, 12);
+      ctx.fillStyle = frameTick % 10 < 5 ? '#facc15' : '#22c55e';
+      ctx.fillRect(d.x - 18, d.y - 11, 6, 6);
+
+      // Legs & Rasta-colored shirt
+      ctx.fillStyle = '#1c1917';
+      ctx.fillRect(d.x - 5, d.y - 14, 4, 14);
+      ctx.fillRect(d.x + 2, d.y - 14, 4, 14);
+      ctx.fillStyle = '#0e111b';
+      ctx.fillRect(d.x - 8, d.y - 30 + bob, 17, 17);
+      ctx.fillStyle = '#15803d';
+      ctx.fillRect(d.x - 7, d.y - 29 + bob, 15, 5);
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(d.x - 7, d.y - 24 + bob, 15, 5);
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(d.x - 7, d.y - 19 + bob, 15, 5);
+
+      // Head, dreadlocks, shades & Rasta tam hat
+      ctx.fillStyle = '#78350f';
+      ctx.fillRect(d.x - 6, d.y - 42 + bob, 13, 12);
+      ctx.fillStyle = '#0e111b';
+      ctx.fillRect(d.x - 9, d.y - 40 + bob, 3, 12);
+      ctx.fillRect(d.x + 7, d.y - 40 + bob, 3, 12);
+      ctx.fillRect(d.x - 4, d.y - 38 + bob, 9, 3); // shades
+      // Rasta tam hat
+      ctx.fillStyle = '#16a34a';
+      ctx.fillRect(d.x - 8, d.y - 48 + bob, 17, 3);
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(d.x - 8, d.y - 45 + bob, 17, 2);
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(d.x - 8, d.y - 43 + bob, 17, 2);
+      // Microphone in hand
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillRect(d.x + 10, d.y - 32 + bob, 3, 8);
+      ctx.fillStyle = '#0e111b';
+      ctx.fillRect(d.x + 9, d.y - 36 + bob, 5, 5);
+    } else if (d.kind === 'flag_house') {
+      // NUNI ("The Right Winger"): Planted Israeli flag + persistent 8-bit healing house + 6s cooldown indicator!
+      const hw = d.width / 2;
+
+      // Subtle blue/white territory zone highlight on arena floor
+      ctx.fillStyle = 'rgba(59, 130, 246, 0.16)';
+      ctx.fillRect(d.x - hw, d.y - 6, d.width, 6);
+      ctx.fillStyle = '#3b82f6';
+      ctx.fillRect(d.x - hw, d.y - 2, d.width, 2);
+
+      // Small 8-bit house (right side of zone)
+      const hx = d.x + 12;
+      ctx.fillStyle = '#0e111b';
+      ctx.fillRect(hx - 20, d.y - 34, 40, 34);
+      ctx.fillStyle = '#fef3c7';
+      ctx.fillRect(hx - 18, d.y - 32, 36, 32);
+      // Pitched roof
+      ctx.fillStyle = '#0e111b';
+      ctx.beginPath();
+      ctx.moveTo(hx - 25, d.y - 32);
+      ctx.lineTo(hx, d.y - 52);
+      ctx.lineTo(hx + 25, d.y - 32);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#b91c1c';
+      ctx.beginPath();
+      ctx.moveTo(hx - 22, d.y - 33);
+      ctx.lineTo(hx, d.y - 49);
+      ctx.lineTo(hx + 22, d.y - 33);
+      ctx.closePath();
+      ctx.fill();
+      // Door & glowing window
+      ctx.fillStyle = '#78350f';
+      ctx.fillRect(hx - 5, d.y - 18, 10, 18);
+      ctx.fillStyle = d.tickCooldown <= 0 ? '#4ade80' : '#38bdf8';
+      ctx.fillRect(hx - 14, d.y - 26, 7, 7);
+      ctx.fillRect(hx + 7, d.y - 26, 7, 7);
+
+      // Planted Israeli flag (left side of zone)
+      const fx = d.x - 24;
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillRect(fx - 1.5, d.y - 56, 3, 56);
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(fx - 2.5, d.y - 59, 5, 3);
+      // Waving white flag with 2 blue stripes & blue Star of David
+      const wave = Math.sin(frameTick * 0.16) * 1.5;
+      ctx.fillStyle = '#0e111b';
+      ctx.fillRect(fx + 1, d.y - 56 + wave, 26, 18);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(fx + 2, d.y - 55 + wave, 24, 16);
+      ctx.fillStyle = '#1d4ed8';
+      ctx.fillRect(fx + 2, d.y - 53 + wave, 24, 2.5);
+      ctx.fillRect(fx + 2, d.y - 43.5 + wave, 24, 2.5);
+      // Crisp pixel Star of David in center
+      ctx.fillRect(fx + 12, d.y - 49 + wave, 4, 4);
+      ctx.fillRect(fx + 13, d.y - 50 + wave, 2, 6);
+      ctx.fillRect(fx + 11, d.y - 48 + wave, 6, 2);
+
+      // Compact heal cooldown indicator above the house!
+      const ready = d.tickCooldown <= 0;
+      const cdFrac = ready ? 1 : Math.max(0, 1 - d.tickCooldown / 360);
+      ctx.fillStyle = '#0e111b';
+      ctx.fillRect(hx - 24, d.y - 66, 48, 12);
+      ctx.fillStyle = ready ? '#15803d' : '#1e293b';
+      ctx.fillRect(hx - 23, d.y - 65, 46, 10);
+      if (!ready) {
+        ctx.fillStyle = '#3b82f6';
+        ctx.fillRect(hx - 22, d.y - 57, Math.round(44 * cdFrac), 2);
+      }
+      ctx.font = 'bold 4px "Press Start 2P", monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = ready ? '#bbf7d0' : '#93c5fd';
+      ctx.fillText(ready ? 'HEAL OK' : `${(d.tickCooldown / 60).toFixed(1)}s`, hx, d.y - 60);
     }
 
     ctx.restore();

@@ -79,6 +79,11 @@ export function renderFighter(
   sprites: LoadedFighterSprites,
   platforms: readonly StagePlatform[] = []
 ): void {
+  // Victim hidden completely inside Peleg's Galactus Chomp state!
+  if (fighter.isEatenByGalactus) {
+    return;
+  }
+
   const { x, y, facing, state, stateFrame, animTick, config } = fighter;
   const { accent } = config.palette;
   const hScale = config.build?.heightScale ?? 1.0;
@@ -96,7 +101,7 @@ export function renderFighter(
   const surfaceY = getSurfaceYBelow(platforms, rx, ry);
   const heightAboveSurface = Math.max(0, surfaceY - ry);
   const shadowScale = Math.max(0.42, 1 - heightAboveSurface / 145);
-  const gorillaShadowBoost = fighter.hasGorillaMode ? 1.38 : 1;
+  const gorillaShadowBoost = fighter.hasGorillaMode ? 1.38 : fighter.galactusScaleFrames > 0 ? 1.85 : 1;
   const shadowW = 34 * wScale * gorillaShadowBoost * shadowScale;
   ctx.fillStyle = 'rgba(6, 9, 18, 0.52)';
   ctx.beginPath();
@@ -110,6 +115,73 @@ export function renderFighter(
   ctx.save();
   ctx.translate(rx, ry);
   ctx.scale(facing, 1);
+
+  if (fighter.galactusScaleFrames > 0) {
+    // Peleg ("Galactus"): scales up into a giant with chunky chew bounce while chewing!
+    const chewBounceY = fighter.galactusChewFrames > 0 ? Math.abs(Math.sin(animTick * 0.45)) * 4 : 0;
+    const gScale = 1.82;
+    ctx.translate(0, -chewBounceY);
+    ctx.scale(gScale, gScale);
+  }
+
+  if (fighter.isFootBiteLifted) {
+    // Victim held upside-down briefly while Amit Haimi bites their feet!
+    ctx.translate(0, -28);
+    ctx.rotate(Math.PI * 0.85);
+    ctx.translate(0, 28);
+  }
+
+  if (fighter.isDanceLocked) {
+    // Caspi ("Hamakpitz"): groovy rhythmic dancing sway & bounce!
+    const sway = Math.sin(animTick * 0.35) * 3.5;
+    const bounce = Math.abs(Math.sin(animTick * 0.35)) * 4;
+    ctx.translate(sway, -bounce);
+    ctx.rotate(Math.sin(animTick * 0.35) * 0.08);
+  }
+
+  if (fighter.isRidingScar) {
+    // Oliver ("Hamecarfer"): riding his small blonde pixel dog "Scar"!
+    const gallop = Math.abs(fighter.vx) > 0.3 ? Math.sin(animTick * 0.55) * 2.5 : Math.sin(animTick * 0.16) * 0.8;
+    ctx.save();
+    // Small blonde pixel dog ("Scar") right under Oliver's feet
+    const legSwing = Math.abs(fighter.vx) > 0.3 ? Math.sin(animTick * 0.6) * 4 : 0;
+    // Wagging tail
+    ctx.fillStyle = '#d97706';
+    ctx.fillRect(-19, -15 + gallop * 0.4, 5, 3);
+    // Blonde dog body
+    drawOutlinedRect(ctx, -15, -15 + gallop * 0.4, 28, 10, '#f6c453', '#0e111b');
+    // Blonde dog head, floppy ear, cute snout & dark nose
+    drawOutlinedRect(ctx, 11, -21 + gallop * 0.4, 12, 11, '#fde68a', '#0e111b');
+    ctx.fillStyle = '#d97706';
+    ctx.fillRect(12, -19 + gallop * 0.4, 4, 6); // floppy ear
+    ctx.fillStyle = '#0e111b';
+    ctx.fillRect(19, -18 + gallop * 0.4, 2, 2); // eye
+    ctx.fillRect(22, -15 + gallop * 0.4, 3, 2.5); // nose
+    // Animated running paws
+    drawOutlinedRect(ctx, -12 + legSwing, -5, 4, 5, '#eab308', '#0e111b');
+    drawOutlinedRect(ctx, 8 - legSwing, -5, 4, 5, '#eab308', '#0e111b');
+    ctx.restore();
+    // Lift Oliver neatly onto Scar's back
+    ctx.translate(0, -13 + gallop * 0.5);
+  }
+
+  if (fighter.isInMogBattle) {
+    // Wexler ("Mogger"): dramatic vertical spotlight beam & glowing jawline sparkles!
+    ctx.save();
+    const beamGrad = ctx.createLinearGradient(0, -140, 0, 0);
+    beamGrad.addColorStop(0, fighter.mogBattleWinner ? 'rgba(103, 232, 249, 0.38)' : 'rgba(248, 250, 252, 0.18)');
+    beamGrad.addColorStop(1, 'rgba(103, 232, 249, 0.04)');
+    ctx.fillStyle = beamGrad;
+    ctx.fillRect(-26, -140, 52, 140);
+    if (fighter.mogBattleWinner) {
+      // Sparkling chiseled jawline glint!
+      const gl = (animTick % 12) < 6 ? 1 : 0.45;
+      ctx.fillStyle = `rgba(255, 255, 255, ${gl})`;
+      ctx.fillRect(10, -52, 6, 2);
+      ctx.fillRect(12, -54, 2, 6);
+    }
+    ctx.restore();
+  }
 
   if (fighter.motoPinnedFrames > 0) {
     // Lying flat horizontally on the floor with head anchored directly under Sagi's rear tire!
@@ -284,9 +356,116 @@ export function renderFighter(
     renderSpecialProp(ctx, fighter, stateFrame, animTick);
   }
 
+  // === STOLLER'S 8-BIT DEBATE PODIUM IN FRONT OF EACH FIGHTER ===
+  if (fighter.isInDebate) {
+    ctx.save();
+    // Wooden lectern body & slanted top
+    drawOutlinedRect(ctx, 10, -34, 18, 34, '#78350f', '#0e111b');
+    drawOutlinedRect(ctx, 7, -38, 24, 5, '#92400e', '#0e111b');
+    // Campaign seal emblem on front of podium
+    ctx.fillStyle = fighter.debateWinner ? '#facc15' : '#94a3b8';
+    ctx.fillRect(15, -26, 8, 8);
+    ctx.fillStyle = fighter.debateWinner ? '#dc2626' : '#334155';
+    ctx.fillRect(17, -24, 4, 4);
+    // Gooseneck microphone
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillRect(13, -45, 2, 7);
+    ctx.fillStyle = '#0e111b';
+    ctx.fillRect(11, -47, 5, 3);
+    ctx.restore();
+  }
+
   ctx.restore();
 
   const topOfHeadY = ry + topOfHeadLocalY;
+
+  // === CASPI DANCE LOCK INDICATOR (MOVE ONLY, NO ATTACKS) ===
+  if (fighter.isDanceLocked) {
+    ctx.save();
+    const dy = topOfHeadY - 16;
+    ctx.fillStyle = '#0e111b';
+    ctx.fillRect(rx - 32, dy - 7, 64, 12);
+    ctx.fillStyle = '#15803d';
+    ctx.fillRect(rx - 31, dy - 6, 62, 10);
+    ctx.font = 'bold 4.5px "Press Start 2P", monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#fde047';
+    ctx.fillText('♪ DANCING ♪', rx, dy - 0.5);
+    ctx.restore();
+  }
+
+  // === WEXLER MOG BATTLE & STOLLER DEBATE OVERHEAD LABELS ===
+  if (fighter.isInMogBattle) {
+    ctx.save();
+    ctx.font = 'bold 5px "Press Start 2P", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#0e111b';
+    ctx.fillText(fighter.mogBattleWinner ? 'MOGGING!' : 'MOGGED!', rx + 1, topOfHeadY - 11);
+    ctx.fillStyle = fighter.mogBattleWinner ? '#67e8f9' : '#fca5a5';
+    ctx.fillText(fighter.mogBattleWinner ? 'MOGGING!' : 'MOGGED!', rx, topOfHeadY - 12);
+    ctx.restore();
+  } else if (fighter.isInDebate) {
+    ctx.save();
+    ctx.font = 'bold 5px "Press Start 2P", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#0e111b';
+    ctx.fillText(fighter.debateWinner ? 'VOTER LEAD' : 'DEBATING...', rx + 1, topOfHeadY - 11);
+    ctx.fillStyle = fighter.debateWinner ? '#fde047' : '#cbd5e1';
+    ctx.fillText(fighter.debateWinner ? 'VOTER LEAD' : 'DEBATING...', rx, topOfHeadY - 12);
+    ctx.restore();
+  }
+
+  // === AMIT HAIMI FOOT BITE DEBUFF INDICATOR (SLOW + NO JUMP) ===
+  if (fighter.hasFootDebuff) {
+    ctx.save();
+    const by = topOfHeadY - 16;
+    ctx.fillStyle = '#0e111b';
+    ctx.fillRect(rx - 30, by - 7, 60, 12);
+    ctx.fillStyle = '#b45309';
+    ctx.fillRect(rx - 29, by - 6, 58, 10);
+    // Tiny pixel crossed-out boot icon on left
+    ctx.fillStyle = '#fef3c7';
+    ctx.fillRect(rx - 26, by - 4, 4, 5);
+    ctx.fillRect(rx - 26, by - 1, 7, 2.5);
+    ctx.strokeStyle = '#ef4444';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(rx - 27, by - 5);
+    ctx.lineTo(rx - 18, by + 2);
+    ctx.stroke();
+    ctx.font = 'bold 4.5px "Press Start 2P", monospace';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#fef3c7';
+    ctx.fillText('NO JUMP', rx - 15, by - 0.5);
+    ctx.restore();
+  }
+
+  // === AMITAI DELAYED AI PROMPT BURST TIMER ("GENERATING AI...") ===
+  if (fighter.aiPromptFrames > 0) {
+    ctx.save();
+    const ay = topOfHeadY - (fighter.hasFootDebuff ? 32 : 18);
+    const total = 420;
+    const progress = Math.max(0, Math.min(1, 1 - fighter.aiPromptFrames / total));
+    const secs = (fighter.aiPromptFrames / 60).toFixed(1);
+    const blink = fighter.aiPromptFrames < 90 && animTick % 6 < 3;
+    ctx.fillStyle = '#0e111b';
+    ctx.fillRect(rx - 38, ay - 9, 76, 15);
+    ctx.fillStyle = blink ? '#701a75' : '#083344';
+    ctx.fillRect(rx - 37, ay - 8, 74, 13);
+    // Progress fill bar along bottom
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(rx - 35, ay + 1, 70, 3);
+    ctx.fillStyle = blink ? '#f0abfc' : '#22d3ee';
+    ctx.fillRect(rx - 35, ay + 1, Math.round(70 * progress), 3);
+    ctx.font = 'bold 4px "Press Start 2P", monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = blink ? '#fde047' : '#a5f3fc';
+    ctx.fillText(`AI GEN ${secs}s`, rx, ay - 3);
+    ctx.restore();
+  }
 
   // === TOLED BEER LURE / DRINK / DRILL & MATAN COASTER BADGES ===
   if (fighter.beerLureFrames > 0) {
@@ -1812,6 +1991,126 @@ function renderSpecialProp(
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#6b21a8';
     ctx.fillText('Zzz', 21, -60.5 + bob);
+    ctx.restore();
+  } else if (type === 'PAPA_LOUIE_PIZZA' && stateFrame < 20) {
+    // TOMER LEVI: Retro phone held up while calling Papa Louie
+    ctx.save();
+    drawOutlinedRect(ctx, 10, -48, 8, 13, '#1e293b', '#0e111b');
+    ctx.fillStyle = '#fbbf24';
+    ctx.fillRect(11.5, -46, 5, 6);
+    ctx.fillStyle = '#ef4444';
+    ctx.fillRect(12.5, -39, 3, 2);
+    ctx.restore();
+  } else if (type === 'AI_PROMPT_BURST' && stateFrame < 18) {
+    // AMITAI: Smartphone snapping a photo forward + camera flash burst at f=12
+    ctx.save();
+    drawOutlinedRect(ctx, 13, -44, 10, 14, '#0f172a', '#0e111b');
+    ctx.fillStyle = '#22d3ee';
+    ctx.fillRect(14.5, -42, 7, 9);
+    if (stateFrame >= 11 && stateFrame <= 14) {
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+      ctx.beginPath();
+      ctx.moveTo(23, -38);
+      ctx.lineTo(86, -64);
+      ctx.lineTo(86, -12);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  } else if (type === 'PING_PONG_SWARM_60' && stateFrame <= 22) {
+    // BARDUGO: Crisp 8-bit red/wood ping-pong paddle swinging rapidly!
+    ctx.save();
+    const swingAngle = stateFrame < 10 ? -0.9 : Math.sin((stateFrame - 10) * 0.9) * 0.85;
+    ctx.translate(12, -34);
+    ctx.rotate(swingAngle);
+    // Wooden handle
+    drawOutlinedRect(ctx, -2, 4, 4, 10, '#b45309', '#0e111b');
+    // Red rubber paddle head
+    ctx.fillStyle = '#0e111b';
+    ctx.beginPath();
+    ctx.arc(0, -4, 10, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ef4444';
+    ctx.beginPath();
+    ctx.arc(0, -4, 8.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#fca5a5';
+    ctx.fillRect(-4, -8, 3, 2);
+    ctx.restore();
+  } else if (type === 'LATHE_SPEAR_THRUST') {
+    if (fighter.latheWindupFrames > 0) {
+      // SCOPE: Detailed 8-bit industrial lathe machine spinning a steel rod during invincible wind-up!
+      ctx.save();
+      // Heavy cast-iron lathe legs & bed
+      drawOutlinedRect(ctx, 12, -16, 42, 6, '#475569', '#0e111b');
+      drawOutlinedRect(ctx, 14, -10, 6, 10, '#334155', '#0e111b');
+      drawOutlinedRect(ctx, 46, -10, 6, 10, '#334155', '#0e111b');
+      // Headstock & motor housing
+      drawOutlinedRect(ctx, 12, -30, 12, 14, '#1e293b', '#0e111b');
+      ctx.fillStyle = '#22c55e';
+      ctx.fillRect(14, -27, 3, 3);
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(18, -27, 3, 3);
+      // Spinning chuck & steel rod workpiece
+      const spinShift = animTick % 2 === 0 ? 0 : 1;
+      drawOutlinedRect(ctx, 24, -27, 5, 8, '#94a3b8', '#0e111b');
+      drawOutlinedRect(ctx, 29, -25 + spinShift * 0.4, 18, 4, '#e2e8f0', '#0e111b');
+      // Tailstock
+      drawOutlinedRect(ctx, 47, -28, 7, 12, '#64748b', '#0e111b');
+      // Glowing machining sparks at the cutting tool
+      if (animTick % 3 === 0) {
+        ctx.fillStyle = '#fde047';
+        ctx.fillRect(36, -29, 3, 3);
+        ctx.fillStyle = '#f97316';
+        ctx.fillRect(39, -32, 2, 2);
+        ctx.fillRect(33, -31, 2, 2);
+      }
+      ctx.restore();
+    } else if (fighter.latheThrustFrames > 0) {
+      // SCOPE: Very long (~285px), sharp machined metal rod thrusting horizontally!
+      ctx.save();
+      const extend = Math.min(1, (26 - fighter.latheThrustFrames + 4) / 6);
+      const rodLen = Math.round(285 * extend);
+      // Machined silver shaft
+      drawOutlinedRect(ctx, 8, -35, rodLen - 16, 7, '#cbd5e1', '#0e111b');
+      // Top specular steel highlight
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(10, -34, Math.max(0, rodLen - 20), 2);
+      // Sharp tapered spear tip
+      ctx.fillStyle = '#0e111b';
+      ctx.beginPath();
+      ctx.moveTo(8 + rodLen - 16, -37);
+      ctx.lineTo(8 + rodLen + 2, -31.5);
+      ctx.lineTo(8 + rodLen - 16, -26);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath();
+      ctx.moveTo(8 + rodLen - 15, -35.5);
+      ctx.lineTo(8 + rodLen - 1, -31.5);
+      ctx.lineTo(8 + rodLen - 15, -27.5);
+      ctx.closePath();
+      ctx.fill();
+      // Crisp thrust speed streaks
+      ctx.fillStyle = 'rgba(226, 232, 240, 0.55)';
+      ctx.fillRect(24, -40, Math.round(rodLen * 0.65), 2);
+      ctx.fillRect(36, -24, Math.round(rodLen * 0.55), 2);
+      ctx.restore();
+    }
+  } else if (type === 'YOGA_DRAGON_BEAM' && stateFrame < 22) {
+    // VIENTE ("The Bullet"): Serene glowing lotus yoga aura during dragon wind-up!
+    ctx.save();
+    const r = 18 + Math.sin(animTick * 0.35) * 4;
+    ctx.strokeStyle = '#2dd4bf';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(0, -34, r, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = '#fde047';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(0, -34, r + 7, 0, Math.PI * 2);
+    ctx.stroke();
     ctx.restore();
   }
 }

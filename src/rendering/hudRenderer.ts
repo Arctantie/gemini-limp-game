@@ -512,6 +512,55 @@ function drawStatusPills(
       fg: '#ffe4e6',
     });
   }
+  if (fighter.eatenByGalactusFrames > 0) {
+    pills.push({
+      label: 'EATEN!',
+      bg: '#6b21a8',
+      fg: '#fde047',
+    });
+  }
+  if (fighter.footDebuffFrames > 0) {
+    pills.push({
+      label: `SLOW/NO JUMP ${(fighter.footDebuffFrames / FIXED_FPS).toFixed(1)}s`,
+      bg: '#b45309',
+      fg: '#fef3c7',
+    });
+  }
+  if (fighter.aiPromptFrames > 0) {
+    pills.push({
+      label: `AI BURST ${(fighter.aiPromptFrames / FIXED_FPS).toFixed(1)}s`,
+      bg: '#0e7490',
+      fg: '#a5f3fc',
+    });
+  }
+  if (fighter.danceLockFrames > 0) {
+    pills.push({
+      label: `DANCE ${(fighter.danceLockFrames / FIXED_FPS).toFixed(1)}s`,
+      bg: '#15803d',
+      fg: '#fde047',
+    });
+  }
+  if (fighter.scarRideFrames > 0) {
+    pills.push({
+      label: `SCAR ${(fighter.scarRideFrames / FIXED_FPS).toFixed(1)}s`,
+      bg: '#b45309',
+      fg: '#fef3c7',
+    });
+  }
+  if (fighter.mogBattleFrames > 0) {
+    pills.push({
+      label: 'MOG BATTLE!',
+      bg: '#0e7490',
+      fg: '#ecfeff',
+    });
+  }
+  if (fighter.debateFrames > 0) {
+    pills.push({
+      label: `DEBATE ${(fighter.debateFrames / FIXED_FPS).toFixed(1)}s`,
+      bg: '#9a3412',
+      fg: '#fde047',
+    });
+  }
   if (fighter.smokeHazeFrames > 0) {
     pills.push({
       label: 'HAZE SLOW',

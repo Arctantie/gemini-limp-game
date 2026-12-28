@@ -235,6 +235,21 @@ function serializeFighter(f: Fighter): FighterSnapshot {
     mburn: f.motoBurnoutActive,
     mpin: f.motoPinnedFrames,
     tcd: f.throwCooldownFrames,
+    gsc: f.galactusScaleFrames,
+    gch: f.galactusChewFrames,
+    eat: f.eatenByGalactusFrames,
+    fba: f.footBiteActiveFrames,
+    fbl: f.footBiteLiftedFrames,
+    fdb: f.footDebuffFrames,
+    aip: f.aiPromptFrames,
+    lwu: f.latheWindupFrames,
+    lth: f.latheThrustFrames,
+    dnl: f.danceLockFrames,
+    scr: f.scarRideFrames,
+    mog: f.mogBattleFrames,
+    mogw: f.mogBattleWinner,
+    deb: f.debateFrames,
+    debw: f.debateWinner,
     cc: f.comboCount,
     gnd: f.isGrounded,
     op: f.isOnPlatform,
@@ -578,6 +593,21 @@ export class GuestMatchSyncer {
       f.motoBurnoutActive = Boolean(fs.mburn);
       f.motoPinnedFrames = fs.mpin ?? 0;
       f.throwCooldownFrames = fs.tcd ?? 0;
+      f.galactusScaleFrames = fs.gsc ?? 0;
+      f.galactusChewFrames = fs.gch ?? 0;
+      f.eatenByGalactusFrames = fs.eat ?? 0;
+      f.footBiteActiveFrames = fs.fba ?? 0;
+      f.footBiteLiftedFrames = fs.fbl ?? 0;
+      f.footDebuffFrames = fs.fdb ?? 0;
+      f.aiPromptFrames = fs.aip ?? 0;
+      f.latheWindupFrames = fs.lwu ?? 0;
+      f.latheThrustFrames = fs.lth ?? 0;
+      f.danceLockFrames = fs.dnl ?? 0;
+      f.scarRideFrames = fs.scr ?? 0;
+      f.mogBattleFrames = fs.mog ?? 0;
+      f.mogBattleWinner = Boolean(fs.mogw);
+      f.debateFrames = fs.deb ?? 0;
+      f.debateWinner = Boolean(fs.debw);
       f.comboCount = fs.cc;
       f.applyNetGrounding(fs.gnd, fs.op);
 

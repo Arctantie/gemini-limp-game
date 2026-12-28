@@ -912,6 +912,67 @@ export class MatchEngine {
           hitY: opp.y - 12,
         });
       },
+      applyGalactusChompTick: (caster, isSpitOut) => {
+        const opp = this.fighters[caster.playerIndex === 0 ? 1 : 0];
+        if (opp.state === 'KO') return;
+        const dmg = isSpitOut
+          ? Math.max(7, Math.round(9 * caster.specialDamageMultiplier))
+          : Math.max(3, Math.round(4 * caster.specialDamageMultiplier));
+        opp.health = Math.max(0, opp.health - dmg);
+        opp.hitFlashFrames = isSpitOut ? 12 : 6;
+        opp.hitstunFrames = isSpitOut ? 30 : 12;
+        this.stats[caster.playerIndex].damageDealt += dmg;
+        this.sound.playHit(isSpitOut);
+        if (isSpitOut) {
+          opp.vx = caster.facing * 10.5;
+          opp.vy = -4.6;
+          if (opp.health > 0) {
+            opp.setState('HITSTUN');
+          }
+        }
+        if (opp.health <= 0) {
+          opp.eatenByGalactusFrames = 0;
+          this.triggerKo(opp, caster.facing * 9.5, caster.playerIndex);
+        }
+      },
+      applyFootBiteHit: (caster) => {
+        const opp = this.fighters[caster.playerIndex === 0 ? 1 : 0];
+        if (opp.state === 'KO') return;
+        const sp = caster.config.specialMove;
+        const dmg = Math.max(18, Math.round(sp.damage * caster.specialDamageMultiplier));
+        opp.health = Math.max(0, opp.health - dmg);
+        opp.hitFlashFrames = 12;
+        opp.hitstunFrames = 24;
+        this.stats[caster.playerIndex].damageDealt += dmg;
+        this.sound.playHit(true);
+        if (opp.health <= 0) {
+          opp.footBiteLiftedFrames = 0;
+          this.triggerKo(opp, caster.facing * 6.5, caster.playerIndex);
+        }
+      },
+      applyFlagKnockback: (caster, centerX, radius) => {
+        const opp = this.fighters[caster.playerIndex === 0 ? 1 : 0];
+        if (opp.state === 'KO' || opp.invulnerableFrames > 0) return;
+        const dist = Math.abs(opp.x - centerX);
+        if (dist > radius) return;
+        const pushDir: 1 | -1 = opp.x >= centerX ? 1 : -1;
+        const sp = caster.config.specialMove;
+        const dmg = Math.max(8, Math.round(sp.damage * caster.specialDamageMultiplier));
+        this.applyDamage(caster, opp, {
+          damage: dmg,
+          knockbackX: pushDir * 9.8,
+          knockbackY: -4.2,
+          hitstunFrames: 24,
+          hitstopFrames: 6,
+          screenShake: 7,
+          isHeavy: true,
+          isSpecial: true,
+          isMelee: false,
+          color: '#3b82f6',
+          hitX: opp.x,
+          hitY: opp.y - 28,
+        });
+      },
       applyPhoneFlashArc: (caster) => {
         const opp = this.fighters[caster.playerIndex === 0 ? 1 : 0];
         if (opp.state === 'KO' || opp.invulnerableFrames > 0 || caster.attackHasConnected) return;
@@ -1910,6 +1971,295 @@ export class MatchEngine {
     if (fighter.coasterTrappedFrames > 0) {
       fighter.coasterTrappedFrames--;
     }
+
+    // Safety cleanup if Peleg or Amit Haimi was interrupted mid-grab/chew
+    if (fighter.eatenByGalactusFrames > 0) {
+      fighter.eatenByGalactusFrames--;
+      const opp = this.fighters[fighter.playerIndex === 0 ? 1 : 0];
+      if (opp.state !== 'SPECIAL' || opp.galactusChewFrames <= 0) {
+        fighter.eatenByGalactusFrames = 0;
+      }
+    }
+    if (fighter.footBiteLiftedFrames > 0) {
+      const opp = this.fighters[fighter.playerIndex === 0 ? 1 : 0];
+      if (opp.state !== 'SPECIAL' || opp.footBiteActiveFrames <= 0) {
+        fighter.footBiteLiftedFrames = 0;
+      }
+    }
+
+    // Amitai ("AI Master"): 7-second delayed undodgeable AI Prompt Burst detonation!
+    if (fighter.aiPromptFrames > 0) {
+      fighter.aiPromptFrames--;
+      if (fighter.aiPromptFrames === 0 && this.phase === 'FIGHTING') {
+        const dmg = Math.max(20, fighter.aiPromptDamage || 34);
+        const casterIdx = fighter.aiPromptCasterIndex;
+        fighter.aiPromptDamage = 0;
+        fighter.aiPromptCasterIndex = -1;
+
+        fighter.health = Math.max(0, fighter.health - dmg);
+        fighter.hitFlashFrames = 14;
+        fighter.hitstunFrames = 26;
+        fighter.vx = (fighter.x >= (STAGE_LEFT + STAGE_RIGHT) / 2 ? 1 : -1) * 4.5;
+        fighter.vy = -3.8;
+        if (casterIdx === 0 || casterIdx === 1) {
+          this.stats[casterIdx].damageDealt += dmg;
+        }
+        this.hitStopFrames = Math.max(this.hitStopFrames, 8);
+        this.screenShake = Math.max(this.screenShake, 10);
+        this.sound.playHit(true);
+        this.rings.push({
+          x: fighter.x,
+          y: fighter.y - 34,
+          radius: 8,
+          maxRadius: 84,
+          color: '#22d3ee',
+          lineWidth: 4.5,
+          life: 20,
+          maxLife: 20,
+        });
+        this.rings.push({
+          x: fighter.x,
+          y: fighter.y - 34,
+          radius: 4,
+          maxRadius: 56,
+          color: '#e879f9',
+          lineWidth: 3,
+          life: 16,
+          maxLife: 16,
+        });
+        this.particles.push(
+          ...createBurstParticles(fighter.x, fighter.y - 34, '#22d3ee', 26, 2.0, 6.2, 0.08, 'code', '#e879f9')
+        );
+        this.floatingTexts.push({
+          x: fighter.x,
+          y: fighter.y - 76,
+          vy: -0.9,
+          text: `AI GENERATED! -${dmg}`,
+          color: '#22d3ee',
+          life: 48,
+          maxLife: 48,
+        });
+        if (fighter.health <= 0) {
+          this.triggerKo(fighter, fighter.vx * 1.4, casterIdx === 0 || casterIdx === 1 ? casterIdx : undefined);
+        } else {
+          fighter.setState('HITSTUN');
+        }
+      }
+    }
+
+    // Caspi ("Hamakpitz"): floating music notes while opponent is dance-locked!
+    if (fighter.danceLockFrames > 0 && fighter.danceLockFrames % 14 === 0) {
+      this.particles.push({
+        x: fighter.x + (Math.random() - 0.5) * 20,
+        y: fighter.y - 54,
+        vx: (Math.random() - 0.5) * 0.6,
+        vy: -0.9,
+        size: 3.5,
+        color: fighter.danceLockFrames % 28 === 0 ? '#facc15' : '#22c55e',
+        life: 20,
+        maxLife: 20,
+        gravity: -0.02,
+        shape: 'note',
+        text: fighter.danceLockFrames % 28 === 0 ? '♪' : '♫',
+      });
+    }
+
+    // Oliver ("Hamecarfer"): riding blonde dog Scar — dust trails & ramming hits with per-target cooldown!
+    if (fighter.scarRideFrames > 0 && this.phase === 'FIGHTING') {
+      if (Math.abs(fighter.vx) > 0.6 && fighter.isGrounded && fighter.animTick % 6 === 0) {
+        this.particles.push({
+          x: fighter.x - fighter.facing * 14,
+          y: fighter.y - 4,
+          vx: -fighter.facing * (0.6 + Math.random() * 0.9),
+          vy: -0.5 - Math.random() * 0.5,
+          size: 3,
+          color: '#fde68a',
+          life: 14,
+          maxLife: 14,
+          gravity: 0.05,
+          shape: 'dust',
+        });
+      }
+      const opp = this.fighters[fighter.playerIndex === 0 ? 1 : 0];
+      if (
+        fighter.scarRamCooldownFrames <= 0 &&
+        opp.state !== 'KO' &&
+        opp.invulnerableFrames <= 0 &&
+        Math.abs(opp.x - fighter.x) <= 36 &&
+        Math.abs(opp.y - fighter.y) <= 44
+      ) {
+        fighter.scarRamCooldownFrames = 48; // ~0.8s per-target ram cooldown!
+        const hitDir: 1 | -1 = Math.abs(fighter.vx) > 0.4 ? (fighter.vx >= 0 ? 1 : -1) : fighter.facing;
+        const dmg = Math.max(12, Math.round(fighter.config.specialMove.damage * fighter.specialDamageMultiplier));
+        this.applyDamage(fighter, opp, {
+          damage: dmg,
+          knockbackX: hitDir * 7.2,
+          knockbackY: -3.2,
+          hitstunFrames: 20,
+          hitstopFrames: 5,
+          screenShake: 6.5,
+          isHeavy: true,
+          isSpecial: true,
+          allowNormalBlock: true,
+          isMelee: false,
+          color: '#fbbf24',
+          hitX: (fighter.x + opp.x) / 2,
+          hitY: fighter.y - 24,
+        });
+        this.floatingTexts.push({
+          x: opp.x,
+          y: opp.y - 66,
+          vy: -0.8,
+          text: 'SCAR RAM!',
+          color: '#fde68a',
+          life: 30,
+          maxLife: 30,
+        });
+      }
+    }
+
+    // Wexler ("Mogger"): 3.0s MOG BATTLE lock-in sequence!
+    if (fighter.mogBattleFrames > 0) {
+      fighter.mogBattleFrames--;
+      const opp = this.fighters[fighter.playerIndex === 0 ? 1 : 0];
+      if (fighter.mogBattleWinner && this.phase === 'FIGHTING' && opp.state !== 'KO') {
+        if (fighter.mogBattleFrames === 120 || fighter.mogBattleFrames === 60) {
+          const tickDmg = Math.max(6, Math.round(8 * fighter.specialDamageMultiplier));
+          opp.health = Math.max(1, opp.health - tickDmg);
+          opp.hitFlashFrames = 8;
+          this.stats[fighter.playerIndex].damageDealt += tickDmg;
+          this.sound.playHit(false);
+          this.screenShake = Math.max(this.screenShake, 4.5);
+          this.particles.push(
+            ...createBurstParticles(fighter.x, fighter.y - 52, '#67e8f9', 10, 1.2, 3.8, -0.02, 'star', '#ffffff')
+          );
+          this.floatingTexts.push({
+            x: (fighter.x + opp.x) / 2,
+            y: fighter.y - 84,
+            vy: -0.7,
+            text: fighter.mogBattleFrames === 120 ? 'MOGGING!!' : 'JAWLINE DIFF!',
+            color: '#67e8f9',
+            life: 32,
+            maxLife: 32,
+          });
+        } else if (fighter.mogBattleFrames === 0) {
+          // Climax mog finish + clean release with light separation!
+          const finishDmg = Math.max(12, Math.round(16 * fighter.specialDamageMultiplier));
+          opp.health = Math.max(0, opp.health - finishDmg);
+          opp.hitFlashFrames = 14;
+          opp.hitstunFrames = 24;
+          this.stats[fighter.playerIndex].damageDealt += finishDmg;
+          this.sound.playHit(true);
+          this.screenShake = Math.max(this.screenShake, 8.5);
+          this.rings.push({
+            x: opp.x,
+            y: opp.y - 36,
+            radius: 8,
+            maxRadius: 72,
+            color: '#67e8f9',
+            lineWidth: 4,
+            life: 18,
+            maxLife: 18,
+          });
+          this.floatingTexts.push({
+            x: opp.x,
+            y: opp.y - 74,
+            vy: -0.85,
+            text: 'MOGGED!!',
+            color: '#67e8f9',
+            life: 44,
+            maxLife: 44,
+          });
+          const sepDir: 1 | -1 = opp.x >= fighter.x ? 1 : -1;
+          fighter.mogBattleWinner = false;
+          opp.mogBattleFrames = 0;
+          opp.mogBattleWinner = false;
+          if (opp.health <= 0) {
+            this.triggerKo(opp, sepDir * 7.2, fighter.playerIndex);
+          } else {
+            opp.vx = sepDir * 5.2;
+            opp.vy = -2.4;
+            opp.setState('HITSTUN');
+            fighter.vx = -sepDir * 2.2;
+            fighter.setState('IDLE');
+          }
+        }
+      } else if (fighter.mogBattleFrames === 0) {
+        fighter.mogBattleWinner = false;
+      }
+    }
+
+    // Stoller ("The Voter"): 5.0s PODIUM DEBATE lock-in sequence!
+    if (fighter.debateFrames > 0) {
+      fighter.debateFrames--;
+      const opp = this.fighters[fighter.playerIndex === 0 ? 1 : 0];
+      if (fighter.debateWinner && this.phase === 'FIGHTING' && opp.state !== 'KO') {
+        if (fighter.debateFrames > 20 && fighter.debateFrames % 48 === 0) {
+          const lines = ['POINT OF ORDER!', 'CHECK THE POLLS!', 'FACT CHECK!', 'MOTION PASSED!', 'THE VOTERS AGREE!'];
+          const speaker = (fighter.debateFrames / 48) % 2 === 0 ? fighter : opp;
+          const line = lines[Math.floor(fighter.debateFrames / 48) % lines.length];
+          this.sound.playDialogueBlip(speaker.playerIndex);
+          this.floatingTexts.push({
+            x: speaker.x,
+            y: speaker.y - 78,
+            vy: -0.55,
+            text: line,
+            color: speaker === fighter ? '#fbbf24' : '#cbd5e1',
+            life: 36,
+            maxLife: 36,
+          });
+          this.particles.push(
+            ...createBurstParticles(speaker.x + speaker.facing * 16, speaker.y - 46, '#f59e0b', 5, 0.8, 2.4, -0.02, 'card', '#ffffff')
+          );
+        }
+        if (fighter.debateFrames === 0) {
+          // Climax: Stoller wins the debate for high damage + knockback!
+          const dmg = Math.max(24, Math.round(fighter.config.specialMove.damage * fighter.specialDamageMultiplier));
+          const pushDir: 1 | -1 = opp.x >= fighter.x ? 1 : -1;
+          opp.health = Math.max(0, opp.health - dmg);
+          opp.hitFlashFrames = 14;
+          opp.hitstunFrames = 28;
+          this.stats[fighter.playerIndex].damageDealt += dmg;
+          this.sound.playHit(true);
+          this.screenShake = Math.max(this.screenShake, 9.5);
+          this.rings.push({
+            x: opp.x,
+            y: opp.y - 36,
+            radius: 10,
+            maxRadius: 82,
+            color: '#f59e0b',
+            lineWidth: 4.5,
+            life: 20,
+            maxLife: 20,
+          });
+          this.particles.push(
+            ...createBurstParticles(opp.x, opp.y - 36, '#f59e0b', 24, 1.8, 5.8, 0.1, 'star', '#ffffff')
+          );
+          this.floatingTexts.push({
+            x: (fighter.x + opp.x) / 2,
+            y: fighter.y - 92,
+            vy: -0.85,
+            text: `DEBATE WON! -${dmg}`,
+            color: '#fde047',
+            life: 54,
+            maxLife: 54,
+          });
+          fighter.debateWinner = false;
+          opp.debateFrames = 0;
+          opp.debateWinner = false;
+          if (opp.health <= 0) {
+            this.triggerKo(opp, pushDir * 8.2, fighter.playerIndex);
+          } else {
+            opp.vx = pushDir * 7.6;
+            opp.vy = -3.8;
+            opp.setState('HITSTUN');
+            fighter.setState('IDLE');
+          }
+        }
+      } else if (fighter.debateFrames === 0) {
+        fighter.debateWinner = false;
+      }
+    }
   }
 
   private triggerKo(defender: Fighter, knockbackX: number, attackerIndex?: 0 | 1): void {
@@ -1917,6 +2267,34 @@ export class MatchEngine {
       defender.health = Math.max(25, Math.round(defender.maxHealth * 0.35));
       return;
     }
+    // Guarantee clean reset of all trap, scale, pending delayed-damage, and i-frame states on KO
+    defender.eatenByGalactusFrames = 0;
+    defender.galactusScaleFrames = 0;
+    defender.galactusChewFrames = 0;
+    defender.footBiteActiveFrames = 0;
+    defender.footBiteLiftedFrames = 0;
+    defender.footDebuffFrames = 0;
+    defender.aiPromptFrames = 0;
+    defender.aiPromptDamage = 0;
+    defender.aiPromptCasterIndex = -1;
+    defender.latheWindupFrames = 0;
+    defender.latheThrustFrames = 0;
+    defender.danceLockFrames = 0;
+    defender.scarRideFrames = 0;
+    defender.scarRamCooldownFrames = 0;
+    defender.mogBattleFrames = 0;
+    defender.mogBattleWinner = false;
+    defender.debateFrames = 0;
+    defender.debateWinner = false;
+    defender.specialInvulnActive = false;
+    const other = this.fighters[defender.playerIndex === 0 ? 1 : 0];
+    other.eatenByGalactusFrames = 0;
+    other.footBiteLiftedFrames = 0;
+    other.mogBattleFrames = 0;
+    other.mogBattleWinner = false;
+    other.debateFrames = 0;
+    other.debateWinner = false;
+
     defender.setState('KO');
     defender.vx = knockbackX;
     defender.vy = -5.8;
@@ -2123,6 +2501,27 @@ export class MatchEngine {
       fighter.vy = 0;
       if (fighter.state !== 'HITSTUN') {
         fighter.setState('HITSTUN');
+      }
+      return;
+    }
+
+    // Trapped/hidden inside Peleg's Galactus Chomp or lifted by Amit Haimi's Foot Bite!
+    if (fighter.isEatenByGalactus || fighter.isFootBiteLifted) {
+      fighter.vx = 0;
+      fighter.vy = 0;
+      if (fighter.state !== 'HITSTUN') {
+        fighter.setState('HITSTUN');
+      }
+      return;
+    }
+
+    // Locked in Wexler's 3s MOG BATTLE or Stoller's 5s PODIUM DEBATE!
+    if (fighter.isInMogBattle || fighter.isInDebate) {
+      fighter.vx = 0;
+      fighter.vy = 0;
+      fighter.facing = opponent.x >= fighter.x ? 1 : -1;
+      if (fighter.state !== 'IDLE') {
+        fighter.setState('IDLE');
       }
       return;
     }
@@ -2407,15 +2806,15 @@ export class MatchEngine {
     }
 
     // === OFFENSIVE ACTIONS ===
-    if (fighter.isSilenced) {
+    if (fighter.isSilenced || fighter.isDanceLocked) {
       if (input.lightPressed || input.heavyPressed || input.specialPressed || input.throwPressed) {
         this.sound.playBlock();
         this.floatingTexts.push({
           x: fighter.x,
           y: fighter.y - 62,
           vy: -0.6,
-          text: '21 LOCKED!',
-          color: '#ffd166',
+          text: fighter.isDanceLocked ? 'DANCING!' : '21 LOCKED!',
+          color: fighter.isDanceLocked ? '#fde047' : '#ffd166',
           life: 20,
           maxLife: 20,
         });
@@ -2495,12 +2894,24 @@ export class MatchEngine {
     const moveDir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
     if (fighter.isGrounded) {
       if (input.jumpPressed) {
-        const takeoffY = fighter.y;
-        fighter.vx = moveDir * fighter.moveSpeed * 1.05;
-        fighter.startJump();
-        this.spawnDust(fighter.x, takeoffY, 6);
-        this.sound.playJump();
-        return;
+        if (fighter.hasFootDebuff) {
+          this.floatingTexts.push({
+            x: fighter.x,
+            y: fighter.y - 62,
+            vy: -0.65,
+            text: 'NO JUMP!',
+            color: '#fbbf24',
+            life: 24,
+            maxLife: 24,
+          });
+        } else {
+          const takeoffY = fighter.y;
+          fighter.vx = moveDir * fighter.moveSpeed * 1.05;
+          fighter.startJump();
+          this.spawnDust(fighter.x, takeoffY, 6);
+          this.sound.playJump();
+          return;
+        }
       }
 
       if (moveDir !== 0) {
@@ -2963,10 +3374,77 @@ export class MatchEngine {
         continue;
       }
 
+      if (p.behavior === 'parrot') {
+        // Tubi's 3 pixel parrots lift off into the upper arena (clearly below the top HUD) and drop eggs!
+        const targetY = 84 + ((p.id * 17) % 34);
+        if (p.y > targetY) {
+          p.vy = Math.max(-3.6, (targetY - p.y) * 0.14);
+        } else {
+          p.vy = Math.sin(p.lifeFrames * 0.14 + p.id) * 0.85;
+        }
+        p.x += p.vx;
+        p.y += p.vy;
+        if (p.x <= STAGE_LEFT + 18) {
+          p.x = STAGE_LEFT + 18;
+          p.vx = Math.abs(p.vx);
+          p.facing = 1;
+        } else if (p.x >= STAGE_RIGHT - 18) {
+          p.x = STAGE_RIGHT - 18;
+          p.vx = -Math.abs(p.vx);
+          p.facing = -1;
+        }
+        p.lifeFrames--;
+
+        if (p.dropCooldown !== undefined) {
+          p.dropCooldown--;
+          if (p.dropCooldown <= 0 && p.lifeFrames > 20) {
+            p.dropCooldown = 48 + Math.floor(Math.random() * 44);
+            newlySpawned.push({
+              id: this.projectileCounter++,
+              ownerIndex: p.ownerIndex,
+              x: p.x,
+              y: p.y + 10,
+              vx: p.vx * 0.25 + (Math.random() - 0.5) * 1.1,
+              vy: 0.6,
+              width: 12,
+              height: 14,
+              damage: p.damage,
+              knockbackX: 2.6,
+              knockbackY: -1.6,
+              color: '#fef08a',
+              effectStyle: 'egg',
+              behavior: 'egg',
+              gravity: 0.2,
+              lifeFrames: 110,
+              maxLifeFrames: 110,
+              facing: p.facing,
+              isSpecial: false,
+            });
+            this.sound.playLightAttack();
+          }
+        }
+        if (p.lifeFrames <= 0) {
+          this.particles.push(
+            ...createBurstParticles(p.x, p.y, p.color, 8, 1.0, 2.8, 0.02, 'star', '#fde047')
+          );
+          this.projectiles.splice(i, 1);
+        }
+        continue;
+      }
+
       if (p.behavior === 'bomb') {
         p.vy += 0.28;
       } else if (p.behavior === 'protest_sign') {
         p.vy += p.gravity ?? 0.075;
+      } else if (p.behavior === 'egg') {
+        p.vy += p.gravity ?? 0.2;
+        if (p.y >= GROUND_Y - 5) {
+          this.particles.push(
+            ...createBurstParticles(p.x, GROUND_Y - 5, '#fef08a', 8, 1.0, 3.0, 0.14, 'square', '#ffffff')
+          );
+          this.projectiles.splice(i, 1);
+          continue;
+        }
       } else if (p.behavior === 'pita') {
         p.vy += p.gravity ?? 0.22;
         if (p.y >= GROUND_Y - 6) {
@@ -2987,6 +3465,88 @@ export class MatchEngine {
             this.particles.push(
               ...createBurstParticles(p.x, GROUND_Y - 4, '#ffffff', 6, 0.8, 2.2, 0.12, 'dust', '#1e293b')
             );
+          }
+        }
+      } else if (p.behavior === 'homing_pizza') {
+        // Tomer Levi's Papa Louie spinning pizza smoothly chases the opponent for ~8 seconds!
+        const target = this.fighters[p.ownerIndex === 0 ? 1 : 0];
+        if (target.state !== 'KO') {
+          const dx = target.x - p.x;
+          const dy = target.y - 34 - p.y;
+          const dist = Math.max(1, Math.hypot(dx, dy));
+          const speed = 4.1;
+          const desiredVx = (dx / dist) * speed;
+          const desiredVy = (dy / dist) * speed;
+          p.vx += (desiredVx - p.vx) * 0.11;
+          p.vy += (desiredVy - p.vy) * 0.11;
+          p.facing = p.vx >= 0 ? 1 : -1;
+        }
+        // Keep inside arena bounds
+        if (p.x < STAGE_LEFT + 14) { p.x = STAGE_LEFT + 14; p.vx = Math.abs(p.vx); }
+        if (p.x > STAGE_RIGHT - 14) { p.x = STAGE_RIGHT - 14; p.vx = -Math.abs(p.vx); }
+        if (p.y < 36) { p.y = 36; p.vy = Math.abs(p.vy); }
+        if (p.y > GROUND_Y - 14) { p.y = GROUND_Y - 14; p.vy = -Math.abs(p.vy); }
+      } else if (p.behavior === 'ping_pong') {
+        // Bardugo's 60 tiny ping-pong balls ricochet off arena walls, floor, and ceiling!
+        p.vy += 0.08;
+        if (p.x <= STAGE_LEFT + 4 && p.vx < 0) {
+          if ((p.bouncesRemaining ?? 0) > 0) {
+            p.bouncesRemaining = (p.bouncesRemaining ?? 0) - 1;
+            p.x = STAGE_LEFT + 4;
+            p.vx = -p.vx * 0.94;
+          }
+        } else if (p.x >= STAGE_RIGHT - 4 && p.vx > 0) {
+          if ((p.bouncesRemaining ?? 0) > 0) {
+            p.bouncesRemaining = (p.bouncesRemaining ?? 0) - 1;
+            p.x = STAGE_RIGHT - 4;
+            p.vx = -p.vx * 0.94;
+          }
+        }
+        if (p.y >= GROUND_Y - 4 && p.vy > 0) {
+          if ((p.bouncesRemaining ?? 0) > 0) {
+            p.bouncesRemaining = (p.bouncesRemaining ?? 0) - 1;
+            p.y = GROUND_Y - 4;
+            p.vy = -Math.max(3.6, Math.abs(p.vy) * 0.92);
+          }
+        } else if (p.y <= 32 && p.vy < 0) {
+          if ((p.bouncesRemaining ?? 0) > 0) {
+            p.bouncesRemaining = (p.bouncesRemaining ?? 0) - 1;
+            p.y = 32;
+            p.vy = Math.abs(p.vy) * 0.92;
+          }
+        }
+      } else if (p.behavior === 'chisel') {
+        // Wexler ("Mogger"): small, thin, fast pixel chisel that ricochets off walls, floor, and ceiling!
+        if (p.x <= STAGE_LEFT + 6 && p.vx < 0) {
+          if ((p.bouncesRemaining ?? 0) > 0) {
+            p.bouncesRemaining = (p.bouncesRemaining ?? 0) - 1;
+            p.x = STAGE_LEFT + 6;
+            p.vx = -p.vx;
+            p.facing = p.vx >= 0 ? 1 : -1;
+            this.sound.playDash();
+          }
+        } else if (p.x >= STAGE_RIGHT - 6 && p.vx > 0) {
+          if ((p.bouncesRemaining ?? 0) > 0) {
+            p.bouncesRemaining = (p.bouncesRemaining ?? 0) - 1;
+            p.x = STAGE_RIGHT - 6;
+            p.vx = -p.vx;
+            p.facing = p.vx >= 0 ? 1 : -1;
+            this.sound.playDash();
+          }
+        }
+        if (p.y >= GROUND_Y - 5 && p.vy > 0) {
+          if ((p.bouncesRemaining ?? 0) > 0) {
+            p.bouncesRemaining = (p.bouncesRemaining ?? 0) - 1;
+            p.y = GROUND_Y - 5;
+            p.vy = -p.vy;
+            this.sound.playDash();
+          }
+        } else if (p.y <= 34 && p.vy < 0) {
+          if ((p.bouncesRemaining ?? 0) > 0) {
+            p.bouncesRemaining = (p.bouncesRemaining ?? 0) - 1;
+            p.y = 34;
+            p.vy = -p.vy;
+            this.sound.playDash();
           }
         }
       } else if (p.behavior === 'homing_bottle') {
@@ -3208,6 +3768,23 @@ export class MatchEngine {
             gravity: 0.02,
             shape: 'card',
           });
+        } else if (p.effectStyle === 'ping_pong' || p.effectStyle === 'egg') {
+          // Intentionally skip per-frame trail particles so 60x ping-pong balls stay locked at 60 FPS
+        } else if (p.effectStyle === 'pizza') {
+          if (p.lifeFrames % 4 === 0) {
+            this.particles.push({
+              x: p.x + (Math.random() - 0.5) * 10,
+              y: p.y + (Math.random() - 0.5) * 10,
+              vx: -p.vx * 0.12,
+              vy: -0.3,
+              size: 2.5,
+              color: p.lifeFrames % 8 === 0 ? '#fbbf24' : '#ef4444',
+              life: 12,
+              maxLife: 12,
+              gravity: 0.02,
+              shape: 'square',
+            });
+          }
         } else {
           this.particles.push({
             x: p.x - p.facing * 6,
@@ -3260,34 +3837,85 @@ export class MatchEngine {
           this.projectiles.splice(i, 1);
           continue;
         }
+        if (p.behavior === 'chisel') {
+          // WEXLER ("Mogger"): Chisel connected! Lock both fighters into a 3.0s MOG BATTLE!
+          const midX = Math.max(STAGE_LEFT + 70, Math.min(STAGE_RIGHT - 70, (owner.x + target.x) / 2));
+          const ownerLeft = owner.x <= target.x;
+          owner.x = ownerLeft ? midX - 42 : midX + 42;
+          target.x = ownerLeft ? midX + 42 : midX - 42;
+          owner.y = GROUND_Y;
+          target.y = GROUND_Y;
+          owner.vx = 0;
+          owner.vy = 0;
+          target.vx = 0;
+          target.vy = 0;
+          owner.facing = ownerLeft ? 1 : -1;
+          target.facing = ownerLeft ? -1 : 1;
+          owner.mogBattleFrames = 180; // 3.0 seconds!
+          owner.mogBattleWinner = true;
+          target.mogBattleFrames = 180;
+          target.mogBattleWinner = false;
+          this.sound.playSpecial('special');
+          this.screenShake = Math.max(this.screenShake, 7);
+          this.rings.push({
+            x: midX,
+            y: GROUND_Y - 40,
+            radius: 10,
+            maxRadius: 88,
+            color: '#67e8f9',
+            lineWidth: 4.5,
+            life: 20,
+            maxLife: 20,
+          });
+          this.floatingTexts.push({
+            x: midX,
+            y: GROUND_Y - 94,
+            vy: -0.55,
+            text: 'MOG BATTLE!!',
+            color: '#67e8f9',
+            life: 54,
+            maxLife: 54,
+          });
+          this.projectiles.splice(i, 1);
+          continue;
+        }
         const hitDir = Math.sign(p.vx) || p.facing;
-        const isRapidVolley = p.effectStyle === 'bullet' || p.effectStyle === 'protest_sign';
+        const isPingPong = p.behavior === 'ping_pong';
+        const isRapidVolley = isPingPong || p.effectStyle === 'bullet' || p.effectStyle === 'protest_sign';
         const outcome = this.applyDamage(owner, target, {
           damage: p.damage,
           knockbackX: hitDir * p.knockbackX,
           knockbackY: p.knockbackY,
-          hitstunFrames: isRapidVolley ? 9 : 20,
-          hitstopFrames: isRapidVolley ? 2 : 7,
-          screenShake: p.effectStyle === 'bilbo' ? 11 : isRapidVolley ? 3 : 7,
+          hitstunFrames: isPingPong ? 5 : isRapidVolley ? 9 : 20,
+          hitstopFrames: isPingPong ? 0 : isRapidVolley ? 2 : 7,
+          screenShake: p.effectStyle === 'bilbo' ? 11 : isPingPong ? 1.2 : isRapidVolley ? 3 : 7,
           isHeavy: !isRapidVolley,
           isSpecial: p.isSpecial ?? true,
-          allowNormalBlock: p.effectStyle === 'bullet',
+          allowNormalBlock: p.effectStyle === 'bullet' || isPingPong || p.behavior === 'egg',
           isMelee: false,
           color: p.color,
           hitX: p.x,
           hitY: p.y,
         });
 
-        this.rings.push({
-          x: p.x,
-          y: p.y,
-          radius: isRapidVolley ? 4 : 8,
-          maxRadius: isRapidVolley ? 28 : 64,
-          color: outcome === 'PARRY' ? '#ffe680' : p.color,
-          lineWidth: isRapidVolley ? 2 : 3.5,
-          life: isRapidVolley ? 10 : 18,
-          maxLife: isRapidVolley ? 10 : 18,
-        });
+        if (!isPingPong) {
+          this.rings.push({
+            x: p.x,
+            y: p.y,
+            radius: isRapidVolley ? 4 : 8,
+            maxRadius: isRapidVolley ? 28 : 64,
+            color: outcome === 'PARRY' ? '#ffe680' : p.color,
+            lineWidth: isRapidVolley ? 2 : 3.5,
+            life: isRapidVolley ? 10 : 18,
+            maxLife: isRapidVolley ? 10 : 18,
+          });
+        }
+
+        if (outcome === 'HIT' && p.behavior === 'egg') {
+          this.particles.push(
+            ...createBurstParticles(p.x, p.y, '#fef08a', 10, 1.2, 3.6, 0.14, 'square', '#ffffff')
+          );
+        }
 
         if (outcome === 'HIT' && p.effectStyle === 'bottle' && target.health > 0) {
           this.particles.push(
@@ -3387,8 +4015,10 @@ export class MatchEngine {
           }
         }
 
-        // Boomerang Oreo and FRC Autonomous robot persist across passes unless parried!
-        if ((p.behavior === 'boomerang' || p.behavior === 'frc_bot') && outcome !== 'PARRY') {
+        // Boomerang Oreo, FRC Autonomous robot, and Papa Louie Homing Pizza persist across hits unless parried!
+        if (p.behavior === 'homing_pizza' && outcome !== 'PARRY') {
+          p.hitCooldown = 55;
+        } else if ((p.behavior === 'boomerang' || p.behavior === 'frc_bot') && outcome !== 'PARRY') {
           p.hitCooldown = 22;
         } else {
           this.projectiles.splice(i, 1);
@@ -3659,6 +4289,54 @@ export class MatchEngine {
           owner.pintoDrillFrames = 24;
           opp.beerDrillFrames = 24;
           this.applyScrewdriverDrillTick(owner, opp);
+        }
+      } else if (d.kind === 'jamaican_singer') {
+        // Caspi ("Hamakpitz"): 8-bit Jamaican singer plays music with floating pixel note particles!
+        if (d.lifeFrames % 10 === 0) {
+          this.particles.push({
+            x: d.x + (Math.random() - 0.5) * 18,
+            y: d.y - 44,
+            vx: (Math.random() - 0.5) * 0.9,
+            vy: -1.1 - Math.random() * 0.4,
+            size: 4,
+            color: d.lifeFrames % 30 === 0 ? '#ef4444' : d.lifeFrames % 20 === 0 ? '#facc15' : '#22c55e',
+            life: 24,
+            maxLife: 24,
+            gravity: -0.02,
+            shape: 'note',
+            text: d.lifeFrames % 20 === 0 ? '♪' : '♫',
+          });
+        }
+      } else if (d.kind === 'flag_house') {
+        // Nuni ("The Right Winger"): persistent house next to the Israeli flag heals ONLY Nuni on a 6s (360f) cooldown!
+        d.lifeFrames = Math.max(d.lifeFrames, 9999);
+        if (d.tickCooldown > 0) d.tickCooldown--;
+        const ownerNear =
+          owner.state !== 'KO' &&
+          Math.abs(owner.x - d.x) <= halfW + 10 &&
+          owner.y >= d.y - 72;
+        if (
+          ownerNear &&
+          d.tickCooldown <= 0 &&
+          !this.config.houseRules.oneHpSuddenDeath &&
+          owner.health < owner.maxHealth
+        ) {
+          const healAmt = Math.min(22, owner.maxHealth - owner.health);
+          owner.health += healAmt;
+          d.tickCooldown = 360; // 6.0 second cooldown!
+          this.sound.playPickup();
+          this.floatingTexts.push({
+            x: owner.x,
+            y: owner.y - 64,
+            vy: -0.75,
+            text: `+${healAmt} HP!`,
+            color: '#7bf1a8',
+            life: 36,
+            maxLife: 36,
+          });
+          this.particles.push(
+            ...createBurstParticles(owner.x, owner.y - 32, '#7bf1a8', 14, 1.0, 3.2, -0.04, 'plus', '#60a5fa')
+          );
         }
       } else if (d.kind === 'battery_trap') {
         // Ambient sparking wire arcs

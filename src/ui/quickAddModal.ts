@@ -51,6 +51,19 @@ const ARCHETYPE_EFFECT_STYLE: Record<SpecialMoveType, EffectStyle> = {
   INSOMNIA_TRASH_TALK: 'trash_talk',
   GLASSES_BLIND_THROW: 'glasses',
   WOLT_ABULAFYA_DELIVERY: 'wolt_scooter',
+  GALACTUS_CHOMP: 'galactus',
+  FOOT_BITE_DEBILITATE: 'foot_bite',
+  PAPA_LOUIE_PIZZA: 'pizza',
+  AI_PROMPT_BURST: 'ai_prompt',
+  PING_PONG_SWARM_60: 'ping_pong',
+  PARROT_EGG_FLOCK: 'parrot',
+  LATHE_SPEAR_THRUST: 'lathe',
+  JAMAICAN_DANCE_LOCK: 'jamaican',
+  FLAG_TERRITORY_HOUSE: 'flag_house',
+  SCAR_DOG_RIDE: 'scar_dog',
+  YOGA_DRAGON_BEAM: 'yoga_dragon',
+  CHISEL_MOG_BATTLE: 'chisel',
+  PODIUM_DEBATE: 'debate',
 };
 
 /**

@@ -30,7 +30,20 @@ export type SpecialMoveType =
   | 'OREO_MINES'
   | 'INSOMNIA_TRASH_TALK'
   | 'GLASSES_BLIND_THROW'
-  | 'WOLT_ABULAFYA_DELIVERY';
+  | 'WOLT_ABULAFYA_DELIVERY'
+  | 'GALACTUS_CHOMP'
+  | 'FOOT_BITE_DEBILITATE'
+  | 'PAPA_LOUIE_PIZZA'
+  | 'AI_PROMPT_BURST'
+  | 'PING_PONG_SWARM_60'
+  | 'PARROT_EGG_FLOCK'
+  | 'LATHE_SPEAR_THRUST'
+  | 'JAMAICAN_DANCE_LOCK'
+  | 'FLAG_TERRITORY_HOUSE'
+  | 'SCAR_DOG_RIDE'
+  | 'YOGA_DRAGON_BEAM'
+  | 'CHISEL_MOG_BATTLE'
+  | 'PODIUM_DEBATE';
 
 export type EffectStyle =
   | 'fire'
@@ -67,7 +80,21 @@ export type EffectStyle =
   | 'trash_talk'
   | 'glasses'
   | 'wolt_scooter'
-  | 'pita';
+  | 'pita'
+  | 'galactus'
+  | 'foot_bite'
+  | 'pizza'
+  | 'ai_prompt'
+  | 'ping_pong'
+  | 'parrot'
+  | 'egg'
+  | 'lathe'
+  | 'jamaican'
+  | 'flag_house'
+  | 'scar_dog'
+  | 'yoga_dragon'
+  | 'chisel'
+  | 'debate';
 
 export interface FighterPalette {
   /** Primary torso / shirt hex color */
@@ -309,7 +336,7 @@ export type DropKind = 'HEAL' | 'FULL_METER' | 'SPEED_BOOST' | 'TRAP';
 
 export interface ActiveDeployable {
   id: number;
-  kind: 'tent' | 'battery_trap';
+  kind: 'tent' | 'battery_trap' | 'jamaican_singer' | 'flag_house';
   ownerIndex: 0 | 1;
   x: number;
   y: number;
@@ -365,7 +392,13 @@ export interface Projectile {
     | 'glasses'
     | 'trash_talk'
     | 'wolt_scooter'
-    | 'pita';
+    | 'pita'
+    | 'homing_pizza'
+    | 'ping_pong'
+    | 'parrot'
+    | 'egg'
+    | 'yoga_dragon'
+    | 'chisel';
   /** Remaining wall bounces for FRC autonomous robot sweeps */
   bouncesRemaining?: number;
   /** Temporary immunity frames between hits on multi-pass projectiles (Oreo / FRC robot) */

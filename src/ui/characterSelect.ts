@@ -108,6 +108,19 @@ function formatSpecialBadge(fighter: FighterConfig): string {
   if (sp.type === 'INSOMNIA_TRASH_TALK') return 'ZZZ + ROAST';
   if (sp.type === 'GLASSES_BLIND_THROW') return '10s 70% MISS';
   if (sp.type === 'WOLT_ABULAFYA_DELIVERY') return 'WOLT PITAS';
+  if (sp.type === 'GALACTUS_CHOMP') return 'GIANT CHOMP';
+  if (sp.type === 'FOOT_BITE_DEBILITATE') return 'SLOW+NO JUMP';
+  if (sp.type === 'PAPA_LOUIE_PIZZA') return '8s PIZZA';
+  if (sp.type === 'AI_PROMPT_BURST') return '7s AI BURST';
+  if (sp.type === 'PING_PONG_SWARM_60') return '60x BALLS';
+  if (sp.type === 'PARROT_EGG_FLOCK') return '3x PARROTS';
+  if (sp.type === 'LATHE_SPEAR_THRUST') return 'INV+LONG ROD';
+  if (sp.type === 'JAMAICAN_DANCE_LOCK') return '3.5s DANCE';
+  if (sp.type === 'FLAG_TERRITORY_HOUSE') return 'FLAG + HEAL';
+  if (sp.type === 'SCAR_DOG_RIDE') return '7s SCAR RIDE';
+  if (sp.type === 'YOGA_DRAGON_BEAM') return 'DRAGON BEAM';
+  if (sp.type === 'CHISEL_MOG_BATTLE') return 'MOG BATTLE';
+  if (sp.type === 'PODIUM_DEBATE') return '5s DEBATE';
   return `DMG ${sp.damage}`;
 }
 

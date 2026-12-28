@@ -336,13 +336,29 @@ export class FighterAI {
       case 'MEDICINE_DOT':
       case 'CARD_21_SILENCE':
       case 'WOLT_ABULAFYA_DELIVERY':
+      case 'PAPA_LOUIE_PIZZA':
+      case 'PING_PONG_SWARM_60':
+      case 'PARROT_EGG_FLOCK':
+      case 'JAMAICAN_DANCE_LOCK':
+      case 'FLAG_TERRITORY_HOUSE':
+      case 'SCAR_DOG_RIDE':
+      case 'PODIUM_DEBATE':
         return { readyNow: true, shouldApproach: false, shouldBackOff: false };
 
       case 'MOTORCYCLE_BURNOUT':
       case 'PHONE_VIDEO':
+      case 'GALACTUS_CHOMP':
+      case 'FOOT_BITE_DEBILITATE':
         return {
           readyNow: sameHeight && dist <= 94,
           shouldApproach: dist > 94,
+          shouldBackOff: false,
+        };
+
+      case 'AI_PROMPT_BURST':
+        return {
+          readyNow: sameHeight && dist <= 215,
+          shouldApproach: dist > 215,
           shouldBackOff: false,
         };
 
@@ -370,9 +386,10 @@ export class FighterAI {
 
       case 'ROLLER_COASTER':
       case 'KIPA_BASH':
+      case 'LATHE_SPEAR_THRUST':
         return {
-          readyNow: sameHeight && dist >= 32 && dist <= 260,
-          shouldApproach: dist > 260,
+          readyNow: sameHeight && dist >= 32 && dist <= 275,
+          shouldApproach: dist > 275,
           shouldBackOff: false,
         };
 
@@ -387,6 +404,8 @@ export class FighterAI {
       case 'GUITAR_NOTES':
       case 'OREO_BOOMERANG':
       case 'GLASSES_BLIND_THROW':
+      case 'YOGA_DRAGON_BEAM':
+      case 'CHISEL_MOG_BATTLE':
         return {
           readyNow: sameHeight && dist >= 44 && dist <= 430,
           shouldApproach: dist > 430,

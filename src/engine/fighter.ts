@@ -140,6 +140,44 @@ export class Fighter {
   /** 3-second cooldown frames remaining after any grab/throw attempt (hit or whiff) */
   public throwCooldownFrames = 0;
 
+  // === NEW ROSTER SPECIAL STATES ===
+  /** Peleg (Galactus): remaining frames scaled up as a giant */
+  public galactusScaleFrames = 0;
+  /** Peleg (Galactus): remaining frames actively chewing a caught opponent */
+  public galactusChewFrames = 0;
+  /** Opponent trapped/hidden inside Peleg's Galactus Chomp state */
+  public eatenByGalactusFrames = 0;
+  /** Amit Haimi: remaining frames holding & biting the opponent's feet */
+  public footBiteActiveFrames = 0;
+  /** Opponent lifted by Amit Haimi during Foot Bite */
+  public footBiteLiftedFrames = 0;
+  /** Opponent debuffed by Amit Haimi's Foot Bite (~3.5s slow + no jump) */
+  public footDebuffFrames = 0;
+  /** Amitai: remaining frames until delayed AI Prompt Burst detonates on this fighter (~7s) */
+  public aiPromptFrames = 0;
+  /** Amitai: stored damage for the pending AI Prompt Burst */
+  public aiPromptDamage = 0;
+  /** Amitai: caster playerIndex for stats/KO credit (-1 when none) */
+  public aiPromptCasterIndex: 0 | 1 | -1 = -1;
+  /** Scope: remaining frames working on the 8-bit lathe (invincible wind-up) */
+  public latheWindupFrames = 0;
+  /** Scope: remaining frames thrusting the very long machined metal rod */
+  public latheThrustFrames = 0;
+  /** Caspi: undodgeable 3.5s dance-lock debuff (can move freely, cannot attack/grab/special) */
+  public danceLockFrames = 0;
+  /** Oliver: 7.0s riding his small blonde pixel dog "Scar" with free movement + ramming attacks */
+  public scarRideFrames = 0;
+  /** Oliver: per-target hit cooldown frames between Scar ram hits */
+  public scarRamCooldownFrames = 0;
+  /** Wexler: 3.0s Mog Battle lock-in frames on both fighters when chisel lands */
+  public mogBattleFrames = 0;
+  /** Wexler: true on the fighter performing the mog (caster) */
+  public mogBattleWinner = false;
+  /** Stoller: 5.0s Podium Debate lock-in frames on both fighters */
+  public debateFrames = 0;
+  /** Stoller: true on Stoller (winner of the debate) */
+  public debateWinner = false;
+
   /** Prevents the same attack swing from landing more than once */
   public attackHasConnected = false;
   /** Tracks whether a special move's one-shot trigger already fired */
@@ -224,6 +262,24 @@ export class Fighter {
     this.pintoDrillFrames = 0;
     this.motoBurnoutActive = false;
     this.motoPinnedFrames = 0;
+    this.galactusScaleFrames = 0;
+    this.galactusChewFrames = 0;
+    this.eatenByGalactusFrames = 0;
+    this.footBiteActiveFrames = 0;
+    this.footBiteLiftedFrames = 0;
+    this.footDebuffFrames = 0;
+    this.aiPromptFrames = 0;
+    this.aiPromptDamage = 0;
+    this.aiPromptCasterIndex = -1;
+    this.latheWindupFrames = 0;
+    this.latheThrustFrames = 0;
+    this.danceLockFrames = 0;
+    this.scarRideFrames = 0;
+    this.scarRamCooldownFrames = 0;
+    this.mogBattleFrames = 0;
+    this.mogBattleWinner = false;
+    this.debateFrames = 0;
+    this.debateWinner = false;
     this.glitchAnchorX = this.x;
     this.attackHasConnected = false;
     this.specialActionTriggered = false;
@@ -312,12 +368,42 @@ export class Fighter {
     return this.coasterTrappedFrames > 0;
   }
 
+  public get isEatenByGalactus(): boolean {
+    return this.eatenByGalactusFrames > 0;
+  }
+
+  public get isFootBiteLifted(): boolean {
+    return this.footBiteLiftedFrames > 0;
+  }
+
+  public get hasFootDebuff(): boolean {
+    return this.footDebuffFrames > 0;
+  }
+
+  public get isDanceLocked(): boolean {
+    return this.danceLockFrames > 0;
+  }
+
+  public get isRidingScar(): boolean {
+    return this.scarRideFrames > 0;
+  }
+
+  public get isInMogBattle(): boolean {
+    return this.mogBattleFrames > 0;
+  }
+
+  public get isInDebate(): boolean {
+    return this.debateFrames > 0;
+  }
+
   public get moveSpeed(): number {
     let speed = 1.55 + this.config.stats.speed * 0.19;
     if (this.speedBoostFrames > 0) speed *= 1.38;
+    if (this.scarRideFrames > 0) speed *= 1.28;
     if (this.gorillaModeFrames > 0) speed *= 1.12;
     if (this.glitchFrames > 0) speed *= 0.58;
     if (this.smokeHazeFrames > 0) speed *= 0.74;
+    if (this.footDebuffFrames > 0) speed *= 0.48;
     if (this.campaignSpeedBonus > 0) speed *= 1 + this.campaignSpeedBonus;
     return speed;
   }
@@ -338,10 +424,15 @@ export class Fighter {
   public canUseSpecial(meterCost: number): boolean {
     return (
       !this.isSilenced &&
+      !this.isDanceLocked &&
       !this.isFrozen &&
       !this.isFleeing &&
       !this.isBeerLocked &&
       !this.isCoasterTrapped &&
+      !this.isEatenByGalactus &&
+      !this.isFootBiteLifted &&
+      !this.isInMogBattle &&
+      !this.isInDebate &&
       this.specialMeter >= meterCost &&
       this.specialCooldownMs <= 0 &&
       (this.state === 'IDLE' || this.state === 'WALK' || this.state === 'JUMP')
@@ -354,6 +445,10 @@ export class Fighter {
       !this.isFleeing &&
       !this.isBeerLocked &&
       !this.isCoasterTrapped &&
+      !this.isEatenByGalactus &&
+      !this.isFootBiteLifted &&
+      !this.isInMogBattle &&
+      !this.isInDebate &&
       this.dashCooldownFrames <= 0 &&
       (this.state === 'IDLE' || this.state === 'WALK' || this.state === 'JUMP' || this.state === 'BLOCK')
     );
@@ -369,6 +464,11 @@ export class Fighter {
       this.beerSeqPhase = 'NONE';
       this.beerSeqTimer = 0;
       this.skipClassBranch = 'NONE';
+      this.galactusScaleFrames = 0;
+      this.galactusChewFrames = 0;
+      this.footBiteActiveFrames = 0;
+      this.latheWindupFrames = 0;
+      this.latheThrustFrames = 0;
     }
     if (
       next === 'LIGHT_ATTACK' ||
@@ -599,6 +699,25 @@ export class Fighter {
           color: sp.projectileColor,
         };
       }
+
+      if (sp.type === 'LATHE_SPEAR_THRUST' && this.stateFrame >= 153 && this.stateFrame <= 167) {
+        // Scope thrusts a very long, sharp machined metal rod horizontally across huge range!
+        const w = 285;
+        const h = 18;
+        const hx = this.facing === 1 ? this.x + 8 : this.x - 8 - w;
+        return {
+          rect: { x: hx, y: this.y - 40, w, h },
+          damage: Math.max(18, Math.round(sp.damage * this.specialDamageMultiplier)),
+          knockbackX: 8.4,
+          knockbackY: -3.2,
+          hitstunFrames: 26,
+          hitstopFrames: 8,
+          screenShake: 9,
+          isHeavy: true,
+          isSpecial: true,
+          color: sp.projectileColor,
+        };
+      }
     }
 
     return null;
@@ -632,6 +751,13 @@ export class Fighter {
     if (this.beerDrinkFrames > 0) this.beerDrinkFrames--;
     if (this.beerLureFrames > 0) this.beerLureFrames--;
     if (this.motoPinnedFrames > 0) this.motoPinnedFrames--;
+    if (this.galactusScaleFrames > 0) this.galactusScaleFrames--;
+    if (this.footDebuffFrames > 0) this.footDebuffFrames--;
+    if (this.footBiteLiftedFrames > 0) this.footBiteLiftedFrames--;
+    if (this.latheThrustFrames > 0) this.latheThrustFrames--;
+    if (this.danceLockFrames > 0) this.danceLockFrames--;
+    if (this.scarRideFrames > 0) this.scarRideFrames--;
+    if (this.scarRamCooldownFrames > 0) this.scarRamCooldownFrames--;
 
     if (this.state === 'BLOCK') {
       this.blockHoldFrames++;
