@@ -223,6 +223,44 @@ export class InputManager {
   }
 
   /**
+   * Maps local keyboard/gamepad/touch inputs onto the 4 slots of a 2v2 match:
+   * - Slot 0 (P1): WASD + F/G/H/Space + Gamepad 0 + Touch
+   * - First additional HUMAN slot (if any): Arrow keys + J/K/L/Enter + Gamepad 1
+   * - Remaining slots default to neutral (CPU slots are computed by MatchEngine AI).
+   */
+  public pollTeamInputs(controls: readonly ('HUMAN' | 'CPU')[]): InputState[] {
+    const [p1, p2] = this.pollInputs();
+    const empty = (): InputState => ({
+      left: false,
+      right: false,
+      jump: false,
+      light: false,
+      heavy: false,
+      block: false,
+      special: false,
+      jumpPressed: false,
+      lightPressed: false,
+      heavyPressed: false,
+      blockPressed: false,
+      specialPressed: false,
+      dashDir: 0,
+      throwPressed: false,
+      anyPressed: false,
+      dropPressed: false,
+    });
+
+    const out: InputState[] = [p1, empty(), empty(), empty()];
+    let p2Assigned = false;
+    for (let i = 1; i < Math.min(4, controls.length); i++) {
+      if (controls[i] === 'HUMAN' && !p2Assigned) {
+        out[i] = p2;
+        p2Assigned = true;
+      }
+    }
+    return out;
+  }
+
+  /**
    * Single-device combined poll used in Online 1v1 so either player can play comfortably
    * with WASD + F/G/H/Space, Arrow keys + J/K/L/Enter, PC Gamepad, or mobile touch controls.
    */

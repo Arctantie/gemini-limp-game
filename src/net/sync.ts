@@ -328,7 +328,7 @@ export class HostSnapshotBuilder {
       ri: match.rivalIntro ? { ...match.rivalIntro } : null,
       co: match.callout ? { ...match.callout } : null,
       sf: match.superFlash ? { ...match.superFlash } : null,
-      f: [serializeFighter(match.fighters[0]), serializeFighter(match.fighters[1])],
+      f: match.fighters.map((fighter) => serializeFighter(fighter)),
       pr: match.projectiles.map((p) => ({
         ...p,
         x: round1(p.x),
@@ -342,7 +342,7 @@ export class HostSnapshotBuilder {
         ...h,
         x: round1(h.x),
         y: round1(h.y),
-        hitCooldowns: [h.hitCooldowns[0], h.hitCooldowns[1]],
+        hitCooldowns: [...h.hitCooldowns],
       })),
       dr: match.dropManager.drops.map((d) => ({ ...d, x: round1(d.x), y: round1(d.y) })),
       sfx,
@@ -489,9 +489,11 @@ export class RemoteInputAssembler {
  */
 export class GuestMatchSyncer {
   private lastSnapTick = -1;
-  private targets: [{ x: number; y: number }, { x: number; y: number }] = [
-    { x: 204, y: 232 },
-    { x: 420, y: 232 },
+  private targets: Array<{ x: number; y: number }> = [
+    { x: 156, y: 232 },
+    { x: 234, y: 232 },
+    { x: 390, y: 232 },
+    { x: 468, y: 232 },
   ];
   private hasAppliedFirst = false;
   private deliveredMatchOver = false;
@@ -532,10 +534,11 @@ export class GuestMatchSyncer {
     match.callout = snap.co ? { ...snap.co } : null;
     match.superFlash = snap.sf ? { ...snap.sf } : null;
 
-    for (let i = 0; i < 2; i++) {
-      const f = match.fighters[i as 0 | 1];
-      const fs = snap.f[i as 0 | 1];
-      this.targets[i as 0 | 1] = { x: fs.x, y: fs.y };
+    const count = Math.min(match.fighters.length, snap.f.length);
+    for (let i = 0; i < count; i++) {
+      const f = match.fighters[i];
+      const fs = snap.f[i];
+      this.targets[i] = { x: fs.x, y: fs.y };
 
       // Snap immediately on first snapshot, round transition, or large teleport; otherwise smooth-lerp
       const jumpDist = Math.hypot(fs.x - f.x, fs.y - f.y);
@@ -629,7 +632,7 @@ export class GuestMatchSyncer {
     match.shockwaves = snap.sw.map((s) => ({ ...s }));
     match.hazardManager.hazards = snap.hz.map((h) => ({
       ...h,
-      hitCooldowns: [h.hitCooldowns[0], h.hitCooldowns[1]],
+      hitCooldowns: [...h.hitCooldowns],
     }));
     match.dropManager.drops = snap.dr.map((d) => ({ ...d }));
 
@@ -666,9 +669,10 @@ export class GuestMatchSyncer {
       match.screenShake = Math.max(0, match.screenShake - 0.55);
     }
 
-    for (let i = 0; i < 2; i++) {
-      const f = match.fighters[i as 0 | 1];
-      const tgt = this.targets[i as 0 | 1];
+    for (let i = 0; i < match.fighters.length; i++) {
+      const f = match.fighters[i];
+      const tgt = this.targets[i];
+      if (!tgt) continue;
       // Blend toward latest authoritative target + subtle velocity prediction
       f.x += (tgt.x - f.x) * 0.48;
       f.y += (tgt.y - f.y) * 0.52;

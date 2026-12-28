@@ -158,14 +158,14 @@ export interface MatchStateSnapshot {
   rf: number;
   fb: number;
   fbs: 'canadian' | 'kipa';
-  fbo?: 0 | 1 | null;
+  fbo?: number | null;
   lw: 0 | 1 | null;
   mw: 0 | 1 | null;
   rer: 'KO' | 'TIME' | 'DRAW';
   ri: RivalIntroState | null;
   co: CalloutBanner | null;
   sf: SuperFlash | null;
-  f: [FighterSnapshot, FighterSnapshot];
+  f: FighterSnapshot[];
   pr: Projectile[];
   dp?: import('../engine/types').ActiveDeployable[];
   sw: Shockwave[];
@@ -213,6 +213,9 @@ export interface LobbyStatePacket {
   houseRules: HouseRules;
   matchSeq: number;
   rematchPending?: boolean;
+  onlineFormat?: '1v1' | '2v2';
+  teamA2Id?: string;
+  teamB2Id?: string;
 }
 
 export type NetMessage =

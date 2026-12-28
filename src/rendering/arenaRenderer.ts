@@ -69,8 +69,8 @@ export class ArenaRenderer {
 
   public render(
     match: MatchEngine,
-    sprites: [LoadedFighterSprites, LoadedFighterSprites],
-    localViewerIndex: 0 | 1 | null = null
+    sprites: LoadedFighterSprites[],
+    localViewerIndex: number | null = null
   ): void {
     this.frameTick++;
     this.syncBackingResolution();
@@ -114,24 +114,35 @@ export class ArenaRenderer {
     renderAfterimages(ctx, match.afterimages);
     renderShockwaves(ctx, match.shockwaves);
 
-    const [p1, p2] = match.fighters;
-    const p1OnTop =
-      p2.motoPinnedFrames > 0 ||
-      (p1.motoPinnedFrames <= 0 &&
-        (p1.state === 'LIGHT_ATTACK' ||
-          p1.state === 'COMBO_1' ||
-          p1.state === 'COMBO_2' ||
-          p1.state === 'COMBO_3' ||
-          p1.state === 'AIR_ATTACK' ||
-          p1.state === 'HEAVY_ATTACK' ||
-          p1.state === 'THROW' ||
-          p1.state === 'SPECIAL'));
-    if (p1OnTop) {
-      renderFighter(ctx, p2, sprites[1], platforms);
-      renderFighter(ctx, p1, sprites[0], platforms);
-    } else {
-      renderFighter(ctx, p1, sprites[0], platforms);
-      renderFighter(ctx, p2, sprites[1], platforms);
+    // Z-order sort: KO'd fighters in back, pinned next, idle/moving middle, attacking/special on top
+    const drawOrder = match.fighters
+      .map((f, idx) => ({ f, idx }))
+      .sort((a, b) => {
+        const rank = (fighter: typeof a.f): number => {
+          if (fighter.state === 'KO') return 0;
+          if (fighter.motoPinnedFrames > 0) return 1;
+          if (
+            fighter.state === 'LIGHT_ATTACK' ||
+            fighter.state === 'COMBO_1' ||
+            fighter.state === 'COMBO_2' ||
+            fighter.state === 'COMBO_3' ||
+            fighter.state === 'AIR_ATTACK' ||
+            fighter.state === 'HEAVY_ATTACK' ||
+            fighter.state === 'THROW' ||
+            fighter.state === 'SPECIAL'
+          ) {
+            return 3;
+          }
+          return 2;
+        };
+        return rank(a.f) - rank(b.f);
+      });
+
+    for (const entry of drawOrder) {
+      const sp = sprites[entry.idx] ?? sprites[0];
+      if (sp) {
+        renderFighter(ctx, entry.f, sp, platforms, match.is2v2);
+      }
     }
 
     renderDeployables(ctx, match.deployables, this.frameTick);
@@ -146,8 +157,16 @@ export class ArenaRenderer {
 
     // === SCREEN SPACE (CENTERED 480x270 HUD WITH UNIFORM ASPECT RATIO) ===
     const hudOffsetX = Math.round((viewW - VIEW_WIDTH) / 2);
+    const flashbangOwnerTeam =
+      match.flashbangOwnerIndex !== null
+        ? match.fighters[match.flashbangOwnerIndex]?.teamId
+        : undefined;
+    const viewerTeam =
+      localViewerIndex !== null ? match.fighters[localViewerIndex]?.teamId : undefined;
     const hideFlashbangForCaster =
-      localViewerIndex !== null && match.flashbangOwnerIndex === localViewerIndex;
+      localViewerIndex !== null &&
+      (match.flashbangOwnerIndex === localViewerIndex ||
+        (flashbangOwnerTeam !== undefined && flashbangOwnerTeam === viewerTeam));
 
     if (!hideFlashbangForCaster && match.flashbangFrames > 0) {
       ctx.save();

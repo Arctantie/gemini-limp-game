@@ -25,6 +25,7 @@ import type {
   MatchConfig,
   MatchMode,
   MatchSummary,
+  SlotControl,
   StageId,
 } from '../engine/types';
 import {
@@ -127,7 +128,17 @@ export class AvivShowdownApp {
   private cpuDifficulty: CpuDifficulty = getSavedCpuDifficulty();
   private p1Id: string;
   private p2Id: string;
+  private teamA2Id: string;
+  private teamB2Id: string;
+  private teamControls: [SlotControl, SlotControl, SlotControl, SlotControl] = [
+    'HUMAN',
+    'CPU',
+    'CPU',
+    'CPU',
+  ];
   private activeSlot: 0 | 1 = 0;
+  private activeTeamSlot: 0 | 1 | 2 | 3 = 0;
+  private onlineFormat: '1v1' | '2v2' = '1v1';
   private stageId: StageId = 'orna_classroom';
   private houseRules: HouseRules = {
     lowGravity: false,
@@ -198,6 +209,8 @@ export class AvivShowdownApp {
     initInstallPromptListeners();
     this.p1Id = this.roster[0]?.id ?? 'haitin';
     this.p2Id = this.roster[1]?.id ?? this.roster[0]?.id ?? 'nadav';
+    this.teamA2Id = this.roster[2]?.id ?? this.roster[0]?.id ?? 'haitin';
+    this.teamB2Id = this.roster[3]?.id ?? this.roster[1]?.id ?? this.roster[0]?.id ?? 'nadav';
 
     const unlockOnce = () => {
       this.sound.unlock();
@@ -245,7 +258,10 @@ export class AvivShowdownApp {
   }
 
   private get isOnlineConnected(): boolean {
-    return this.mode === 'ONLINE_1V1' && Boolean(this.peer?.isConnected && this.peer.role);
+    return (
+      (this.mode === 'ONLINE_1V1' || this.mode === 'ONLINE_2V2') &&
+      Boolean(this.peer?.isConnected && this.peer.role)
+    );
   }
 
   private get isOnlineHost(): boolean {
@@ -604,6 +620,9 @@ export class AvivShowdownApp {
       houseRules: { ...this.houseRules },
       matchSeq: this.onlineMatchSeq,
       rematchPending: this.guestRequestedRematch,
+      onlineFormat: this.onlineFormat,
+      teamA2Id: this.teamA2Id,
+      teamB2Id: this.teamB2Id,
     };
     this.peer.send(packet);
   }
@@ -637,6 +656,16 @@ export class AvivShowdownApp {
       this.p2Id = this.roster.some((f) => f.id === msg.p2Id)
         ? msg.p2Id
         : (this.roster[1]?.id ?? this.roster[0].id);
+      if (msg.teamA2Id && this.roster.some((f) => f.id === msg.teamA2Id)) {
+        this.teamA2Id = msg.teamA2Id;
+      }
+      if (msg.teamB2Id && this.roster.some((f) => f.id === msg.teamB2Id)) {
+        this.teamB2Id = msg.teamB2Id;
+      }
+      if (msg.onlineFormat) {
+        this.onlineFormat = msg.onlineFormat;
+        this.mode = msg.onlineFormat === '2v2' ? 'ONLINE_2V2' : 'ONLINE_1V1';
+      }
       this.onlineP1Ready = msg.p1Ready;
       this.onlineP2Ready = msg.p2Ready;
       this.stageId = msg.stageId;
@@ -1010,6 +1039,7 @@ export class AvivShowdownApp {
             roomCode: this.peer.roomCode,
             p1Ready: this.onlineP1Ready,
             p2Ready: this.onlineP2Ready,
+            onlineFormat: this.onlineFormat,
           }
         : undefined;
 
@@ -1021,7 +1051,11 @@ export class AvivShowdownApp {
         mode: this.mode,
         p1Id: this.p1Id,
         p2Id: this.p2Id,
+        teamA2Id: this.teamA2Id,
+        teamB2Id: this.teamB2Id,
+        teamControls: [...this.teamControls] as [SlotControl, SlotControl, SlotControl, SlotControl],
         activeSlot: this.activeSlot,
+        activeTeamSlot: this.activeTeamSlot,
         houseRules: { ...this.houseRules },
         muted: this.sound.isMuted(),
         touchMoveMode: this.touchMoveMode,
@@ -1062,17 +1096,80 @@ export class AvivShowdownApp {
           this.activeSlot = slot;
           this.renderSelectScreen();
         },
+        onSelectTeamFighter: (slot, fighterId) => {
+          this.sound.unlock();
+          this.sound.playMenuBlip();
+          if (this.isOnlineHost) {
+            if (slot === 1) {
+              this.teamA2Id = fighterId;
+            } else {
+              this.p1Id = fighterId;
+            }
+            this.onlineP1Ready = false;
+            this.broadcastLobbyState();
+            this.renderSelectScreen();
+            return;
+          }
+          if (this.isOnlineGuest) {
+            this.p2Id = fighterId;
+            this.onlineP2Ready = false;
+            this.peer?.send({ type: 'GUEST_PICK', fighterId, ready: false });
+            this.renderSelectScreen();
+            return;
+          }
+          if (slot === 0) {
+            this.p1Id = fighterId;
+            this.activeTeamSlot = 1;
+          } else if (slot === 1) {
+            this.teamA2Id = fighterId;
+            this.activeTeamSlot = 2;
+          } else if (slot === 2) {
+            this.p2Id = fighterId;
+            this.activeTeamSlot = 3;
+          } else {
+            this.teamB2Id = fighterId;
+          }
+          this.renderSelectScreen();
+        },
+        onSwitchTeamSlot: (slot) => {
+          this.sound.unlock();
+          this.sound.playMenuBlip();
+          this.activeTeamSlot = slot;
+          this.renderSelectScreen();
+        },
+        onToggleTeamSlotControl: (slot) => {
+          if (this.isOnlineConnected) return;
+          this.sound.unlock();
+          this.sound.playMenuBlip();
+          this.teamControls[slot] = this.teamControls[slot] === 'CPU' ? 'HUMAN' : 'CPU';
+          this.renderSelectScreen();
+        },
+        onToggleOnlineFormat: (format) => {
+          if (!this.isOnlineHost) return;
+          this.sound.unlock();
+          this.sound.playMenuBlip();
+          this.onlineFormat = format;
+          this.mode = format === '2v2' ? 'ONLINE_2V2' : 'ONLINE_1V1';
+          this.onlineP1Ready = false;
+          this.onlineP2Ready = false;
+          this.broadcastLobbyState();
+          this.renderSelectScreen();
+        },
         onChangeMode: (mode) => {
           this.sound.unlock();
           this.sound.playMenuBlip();
-          if (mode === 'ONLINE_1V1') {
-            this.mode = 'ONLINE_1V1';
+          if (mode === 'ONLINE_1V1' || mode === 'ONLINE_2V2') {
+            this.onlineFormat = mode === 'ONLINE_2V2' ? '2v2' : '1v1';
+            this.mode = mode;
             this.onlineErrorMsg = null;
             this.screen = 'ONLINE_LOBBY';
             this.renderCurrentScreen();
             return;
           }
           this.mode = mode;
+          if (mode === 'TEAM_2V2') {
+            this.activeTeamSlot = 0;
+          }
           this.renderSelectScreen();
         },
         onOpenCampaign: () => {
@@ -1142,17 +1239,24 @@ export class AvivShowdownApp {
           this.roster = getFullRoster();
           if (this.p1Id === fighterId) this.p1Id = this.roster[0].id;
           if (this.p2Id === fighterId) this.p2Id = this.roster[1]?.id ?? this.roster[0].id;
+          if (this.teamA2Id === fighterId) this.teamA2Id = this.roster[2]?.id ?? this.roster[0].id;
+          if (this.teamB2Id === fighterId) this.teamB2Id = this.roster[3]?.id ?? this.roster[1]?.id ?? this.roster[0].id;
           this.renderSelectScreen();
         },
         onRandomize: () => {
           this.sound.unlock();
           this.sound.playMenuBlip();
           if (this.roster.length >= 2) {
+            const pick = () => this.roster[Math.floor(Math.random() * this.roster.length)].id;
             const idx1 = Math.floor(Math.random() * this.roster.length);
             let idx2 = Math.floor(Math.random() * this.roster.length);
             if (idx2 === idx1) idx2 = (idx1 + 1) % this.roster.length;
             this.p1Id = this.roster[idx1].id;
             this.p2Id = this.roster[idx2].id;
+            if (this.mode === 'TEAM_2V2') {
+              this.teamA2Id = pick();
+              this.teamB2Id = pick();
+            }
           }
           this.renderSelectScreen();
         },
@@ -1206,6 +1310,10 @@ export class AvivShowdownApp {
       this.isOnlineConnected && this.peer?.role
         ? { role: this.peer.role, roomCode: this.peer.roomCode }
         : undefined;
+    const needsCpuDifficulty =
+      !this.isOnlineConnected &&
+      (this.mode === 'CPU' ||
+        (this.mode === 'TEAM_2V2' && this.teamControls.some((c) => c === 'CPU')));
 
     this.cleanupStageSelect = renderStageSelect(
       this.root,
@@ -1236,7 +1344,7 @@ export class AvivShowdownApp {
           this.sound.playMenuConfirm();
           const randomStage = STAGES[Math.floor(Math.random() * STAGES.length)] ?? STAGES[0];
           this.stageId = randomStage.id;
-          if (!this.isOnlineConnected && this.mode === 'CPU') {
+          if (needsCpuDifficulty) {
             this.screen = 'CPU_DIFFICULTY';
             this.renderCurrentScreen();
             return;
@@ -1255,7 +1363,7 @@ export class AvivShowdownApp {
           if (this.isOnlineGuest) return;
           this.sound.unlock();
           this.sound.playMenuConfirm();
-          if (!this.isOnlineConnected && this.mode === 'CPU') {
+          if (needsCpuDifficulty) {
             this.screen = 'CPU_DIFFICULTY';
             this.renderCurrentScreen();
             return;
@@ -1363,20 +1471,30 @@ export class AvivShowdownApp {
    */
   private async launchMatchScreen(): Promise<void> {
     const token = ++this.matchLaunchToken;
+    const is2v2 = !this.isTutorialMatch && !this.activeCampaignChapter && (this.mode === 'TEAM_2V2' || this.mode === 'ONLINE_2V2');
     const p1Config = this.roster.find((f) => f.id === this.p1Id) ?? this.roster[0];
     const p2Config = this.roster.find((f) => f.id === this.p2Id) ?? this.roster[1] ?? this.roster[0];
+    const teamA2Config = this.roster.find((f) => f.id === this.teamA2Id) ?? this.roster[2] ?? this.roster[0];
+    const teamB2Config = this.roster.find((f) => f.id === this.teamB2Id) ?? this.roster[3] ?? this.roster[1] ?? this.roster[0];
     const stageConfig = getStageConfig(this.stageId);
     const ruleBadges = this.getActiveRuleBadges();
     const isOnline = this.isOnlineConnected;
     const isHost = this.isOnlineHost;
     const isGuest = this.isOnlineGuest;
 
-    const [p1Sprites, p2Sprites] = await Promise.all([
+    const [p1Sprites, p2Sprites, a2Sprites, b2Sprites] = await Promise.all([
       loadFighterSprites(p1Config),
       loadFighterSprites(p2Config),
+      is2v2 ? loadFighterSprites(teamA2Config) : Promise.resolve(null),
+      is2v2 ? loadFighterSprites(teamB2Config) : Promise.resolve(null),
     ]);
     this.sprites.set(p1Config.id, p1Sprites);
     this.sprites.set(p2Config.id, p2Sprites);
+    if (a2Sprites) this.sprites.set(teamA2Config.id, a2Sprites);
+    if (b2Sprites) this.sprites.set(teamB2Config.id, b2Sprites);
+    const matchSprites: LoadedFighterSprites[] = is2v2
+      ? [p1Sprites, a2Sprites ?? p1Sprites, p2Sprites, b2Sprites ?? p2Sprites]
+      : [p1Sprites, p2Sprites];
 
     if (token !== this.matchLaunchToken || this.screen !== 'MATCH') {
       return;
@@ -1405,12 +1523,19 @@ export class AvivShowdownApp {
         : { ...this.houseRules };
 
     const p1Title = getActiveCampaignTitleText(this.campaignSave);
+    const effectiveTeamControls: SlotControl[] | undefined = is2v2
+      ? isOnline
+        ? ['HUMAN', 'CPU', 'HUMAN', 'CPU']
+        : [...this.teamControls]
+      : undefined;
+
     const matchConfig: MatchConfig = {
-      mode: isOnline ? 'ONLINE_1V1' : this.mode,
+      mode: isOnline ? (is2v2 ? 'ONLINE_2V2' : 'ONLINE_1V1') : this.mode,
       stageId: this.stageId,
       houseRules: effectiveHouseRules,
       cpuDifficulty: campChapter ? campChapter.difficulty : this.cpuDifficulty,
       tutorialMode: this.isTutorialMatch || undefined,
+      teamControls: effectiveTeamControls,
       campaignModifiers: campChapter
         ? {
             chapterNumber: campChapter.chapterNumber,
@@ -1429,10 +1554,12 @@ export class AvivShowdownApp {
     };
 
     const modePillText = isOnline
-      ? `ONLINE • ${this.peer?.roomCode ?? ''} (${isHost ? 'P1' : 'P2'})`
-      : this.mode === 'CPU'
-        ? `1P VS ${CPU_DIFFICULTY_PRESETS[this.cpuDifficulty].hudTag}`
-        : 'LOCAL 2P';
+      ? `ONLINE ${is2v2 ? '2V2' : '1V1'} • ${this.peer?.roomCode ?? ''} (${isHost ? 'P1' : 'P2'})`
+      : is2v2
+        ? '2V2 TEAM BRAWL'
+        : this.mode === 'CPU'
+          ? `1P VS ${CPU_DIFFICULTY_PRESETS[this.cpuDifficulty].hudTag}`
+          : 'LOCAL 2P';
 
     this.root.innerHTML = `
       <section class="match-screen" id="match-screen">
@@ -1796,9 +1923,17 @@ export class AvivShowdownApp {
     const showVictoryOverlay = (summary: MatchSummary) => {
       if (!this.match) return;
       const winnerIndex = summary.winnerIndex;
-      const winner = winnerIndex !== null ? this.match.fighters[winnerIndex] : null;
+      const winner =
+        winnerIndex !== null
+          ? this.match.fighters[is2v2 ? (winnerIndex === 0 ? 0 : 2) : winnerIndex]
+          : null;
       const winSprites = winnerIndex === 0 ? p1Sprites : p2Sprites;
-      victoryHeadline.textContent = winner ? `${winner.config.name} WINS!` : 'DRAW MATCH!';
+      victoryHeadline.textContent =
+        winnerIndex !== null
+          ? is2v2
+            ? `${winnerIndex === 0 ? 'TEAM A (BLUE)' : 'TEAM B (RED)'} WINS!`
+            : `${winner?.config.name ?? 'WINNER'} WINS!`
+          : 'DRAW MATCH!';
       victorySub.textContent = `FINAL SCORE: ${summary.roundWins[0]} - ${summary.roundWins[1]}`;
 
       const streakVal =
@@ -1831,17 +1966,28 @@ export class AvivShowdownApp {
 
       victoryStatsGrid.innerHTML = [0, 1]
         .map((idx) => {
-          const f = this.match!.fighters[idx as 0 | 1];
           const st = summary.stats[idx as 0 | 1];
           const bgs = summary.badges[idx as 0 | 1];
-          const slotLabel =
-            idx === 0 ? 'P1' : this.mode === 'CPU' ? 'CPU' : 'P2';
+          const slotLabel = is2v2
+            ? idx === 0
+              ? 'TEAM A'
+              : 'TEAM B'
+            : idx === 0
+              ? 'P1'
+              : this.mode === 'CPU'
+                ? 'CPU'
+                : 'P2';
+          const displayName = is2v2
+            ? idx === 0
+              ? `${p1Config.name} & ${teamA2Config.name}`
+              : `${p2Config.name} & ${teamB2Config.name}`
+            : this.match!.fighters[idx as 0 | 1].config.name;
           const blockSec = (st.blockFrames / 60).toFixed(1);
           return `
             <div class="vstat-col ${idx === 0 ? 'vstat-p1' : 'vstat-p2'}">
               <div class="vstat-head">
                 <span class="vstat-slot">${slotLabel}</span>
-                <span class="vstat-name">${f.config.name}</span>
+                <span class="vstat-name">${displayName}</span>
               </div>
               <div class="vstat-lines">
                 <span>DMG: <strong>${Math.round(st.damageDealt)}</strong></span>
@@ -1919,7 +2065,7 @@ export class AvivShowdownApp {
         }
         showVictoryOverlay(summary);
       },
-    });
+    }, is2v2 ? [teamA2Config, teamB2Config] : undefined);
 
     if (this.isTutorialMatch) {
       this.tutorialController = new TutorialController(
@@ -2033,6 +2179,10 @@ export class AvivShowdownApp {
           const dummyIn = this.tutorialController.computeDummyInput(this.match);
           this.match.step(p1In, dummyIn);
           this.tutorialController.observeTick(this.match);
+        } else if (is2v2) {
+          // === LOCAL 2V2 TEAM BRAWL ===
+          const teamInputs = this.input.pollTeamInputs(this.teamControls);
+          this.match.step(teamInputs[0], teamInputs[2], teamInputs);
         } else {
           // === LOCAL 1P VS CPU / LOCAL 2P ===
           const [p1In, p2In] = this.input.pollInputs();
@@ -2056,8 +2206,8 @@ export class AvivShowdownApp {
         if (this.touchControls) {
           const hideForIntro = this.match.phase === 'RIVAL_INTRO' || this.isPaused;
           this.touchControls.element.classList.toggle('is-intro-hidden', hideForIntro);
-          const localFighterIdx: 0 | 1 = isGuest ? 1 : 0;
-          const localFighter = this.match.fighters[localFighterIdx];
+          const localFighterIdx = isGuest ? (is2v2 ? 2 : 1) : 0;
+          const localFighter = this.match.fighters[localFighterIdx] ?? this.match.fighters[0];
           this.touchControls.setGrabAvailable(
             this.match.phase === 'FIGHTING' && localFighter.inThrowRange
           );
@@ -2066,14 +2216,16 @@ export class AvivShowdownApp {
       },
       () => {
         if (!this.match) return;
-        const localViewerIndex: 0 | 1 | null = isGuest
-          ? 1
+        const localViewerIndex: number | null = isGuest
+          ? is2v2
+            ? 2
+            : 1
           : isHost
             ? 0
-            : this.mode === 'CPU'
+            : this.mode === 'CPU' || this.mode === 'TEAM_2V2'
               ? 0
               : null;
-        renderer.render(this.match, [p1Sprites, p2Sprites], localViewerIndex);
+        renderer.render(this.match, matchSprites, localViewerIndex);
       },
       speedMultiplier
     );

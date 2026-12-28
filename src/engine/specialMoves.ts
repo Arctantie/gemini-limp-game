@@ -35,8 +35,9 @@ export interface SpecialMoveContext {
   stepRollerCoaster: (caster: Fighter) => boolean;
   executeDeadlockPullPunch: (caster: Fighter) => void;
   spawnDeployable: (d: ActiveDeployable) => void;
-  trimOreoMines: (ownerIndex: 0 | 1) => void;
+  trimOreoMines: (ownerIndex: number) => void;
   getOpponent: (caster: Fighter) => Fighter;
+  getOpponents: (caster: Fighter) => Fighter[];
   applyMotoBurnoutTick: (caster: Fighter, isFinalHit: boolean) => void;
   applyGalactusChompTick: (caster: Fighter, isSpitOut: boolean) => void;
   applyFootBiteHit: (caster: Fighter) => void;
@@ -1640,6 +1641,8 @@ export function updateSpecialMove(fighter: Fighter, ctx: SpecialMoveContext): bo
         const dist = Math.abs(opp.x - fighter.x);
         if (dist <= 118 && opp.state !== 'KO') {
           fighter.motoBurnoutActive = true;
+          fighter.lockedTargetIndex = opp.playerIndex;
+          opp.lockedByIndex = fighter.playerIndex;
           fighter.facing = opp.x >= fighter.x ? 1 : -1;
           ctx.playSound('slam');
           ctx.spawnFloatingText({
@@ -1669,6 +1672,8 @@ export function updateSpecialMove(fighter: Fighter, ctx: SpecialMoveContext): bo
         const opp = ctx.getOpponent(fighter);
         if (opp.state === 'KO') {
           fighter.motoBurnoutActive = false;
+          fighter.lockedTargetIndex = -1;
+          opp.lockedByIndex = -1;
           opp.motoPinnedFrames = 0;
           return true;
         }
@@ -1708,6 +1713,8 @@ export function updateSpecialMove(fighter: Fighter, ctx: SpecialMoveContext): bo
         }
         if (f >= 128) {
           opp.motoPinnedFrames = 0;
+          opp.lockedByIndex = -1;
+          fighter.lockedTargetIndex = -1;
           fighter.motoBurnoutActive = false;
           return true;
         }
@@ -2086,6 +2093,8 @@ export function updateSpecialMove(fighter: Fighter, ctx: SpecialMoveContext): bo
           target.x = fighter.x + fighter.facing * 26;
           target.y = Math.min(target.y, GROUND_Y - 10);
           ctx.applyGalactusChompTick(fighter, true);
+          target.lockedByIndex = -1;
+          fighter.lockedTargetIndex = -1;
           ctx.triggerScreenShake(9);
           ctx.playSound('slam');
           ctx.spawnRing({
@@ -2158,6 +2167,8 @@ export function updateSpecialMove(fighter: Fighter, ctx: SpecialMoveContext): bo
           if (dx >= -20 && dx <= 76 && dy <= 64) {
             // CAUGHT! Enter 2.5s chew state
             fighter.specialActionTriggered = true;
+            fighter.lockedTargetIndex = target.playerIndex;
+            target.lockedByIndex = fighter.playerIndex;
             fighter.vx = 0;
             fighter.galactusChewFrames = 150;
             fighter.galactusScaleFrames = 165;
@@ -2200,6 +2211,7 @@ export function updateSpecialMove(fighter: Fighter, ctx: SpecialMoveContext): bo
       if (f >= 34) {
         fighter.galactusScaleFrames = 0;
         fighter.galactusChewFrames = 0;
+        fighter.lockedTargetIndex = -1;
         return true;
       }
       return false;
@@ -2217,6 +2229,8 @@ export function updateSpecialMove(fighter: Fighter, ctx: SpecialMoveContext): bo
 
         if (target.state === 'KO') {
           target.footBiteLiftedFrames = 0;
+          target.lockedByIndex = -1;
+          fighter.lockedTargetIndex = -1;
           fighter.footBiteActiveFrames = 0;
           return true;
         }
@@ -2259,6 +2273,8 @@ export function updateSpecialMove(fighter: Fighter, ctx: SpecialMoveContext): bo
 
         if (fighter.footBiteActiveFrames <= 0) {
           target.footBiteLiftedFrames = 0;
+          target.lockedByIndex = -1;
+          fighter.lockedTargetIndex = -1;
           if (target.health > 0) {
             target.vx = fighter.facing * 4.4;
             target.vy = -2.2;
@@ -2276,6 +2292,8 @@ export function updateSpecialMove(fighter: Fighter, ctx: SpecialMoveContext): bo
           const dy = Math.abs(target.y - fighter.y);
           if (dx >= -14 && dx <= 62 && dy <= 52) {
             fighter.specialActionTriggered = true;
+            fighter.lockedTargetIndex = target.playerIndex;
+            target.lockedByIndex = fighter.playerIndex;
             fighter.vx = 0;
             fighter.footBiteActiveFrames = 36;
             target.footBiteLiftedFrames = 40;
@@ -2622,11 +2640,11 @@ export function updateSpecialMove(fighter: Fighter, ctx: SpecialMoveContext): bo
 
     case 'JAMAICAN_DANCE_LOCK': {
       // CASPI ("Hamakpitz"): spawns an 8-bit Jamaican singer playing music for ~3.5s (210f)
-      // and immediately applies an UNDODGEABLE 3.5s dance-lock debuff (opponent can move freely,
+      // and immediately applies an UNDODGEABLE 3.5s dance-lock debuff (opponents can move freely,
       // but cannot attack, grab, or use specials)!
       if (f === 8 && !fighter.specialActionTriggered) {
         fighter.specialActionTriggered = true;
-        const target = ctx.getOpponent(fighter);
+        const enemies = ctx.getOpponents(fighter);
         const singerX = Math.max(STAGE_LEFT + 28, Math.min(STAGE_RIGHT - 28, fighter.x - fighter.facing * 32));
         ctx.spawnDeployable({
           id: ctx.nextProjectileId(),
@@ -2641,8 +2659,9 @@ export function updateSpecialMove(fighter: Fighter, ctx: SpecialMoveContext): bo
           tickCooldown: 0,
         });
 
-        // Direct UNDODGEABLE dance lock (bypasses block, parry, i-frames, and range!)
-        if (target.state !== 'KO') {
+        // Direct UNDODGEABLE dance lock across living opposing-team fighters
+        for (const target of enemies) {
+          if (target.state === 'KO') continue;
           target.danceLockFrames = 210;
           if (
             target.state === 'LIGHT_ATTACK' ||
@@ -2881,8 +2900,8 @@ export function updateSpecialMove(fighter: Fighter, ctx: SpecialMoveContext): bo
     }
 
     case 'PODIUM_DEBATE': {
-      // STOLLER ("The Voter"): spawns two 8-bit debate podiums and locks both fighters
-      // facing each other for 5.0s (300f) of heated debate—Stoller wins for high damage!
+      // STOLLER ("The Voter"): spawns two 8-bit debate podiums and locks ONLY Stoller and the
+      // nearest living opposing fighter facing each other for 5.0s (300f) of heated debate!
       if (f === 6 && !fighter.specialActionTriggered) {
         fighter.specialActionTriggered = true;
         const target = ctx.getOpponent(fighter);
@@ -2900,6 +2919,8 @@ export function updateSpecialMove(fighter: Fighter, ctx: SpecialMoveContext): bo
           fighter.facing = stollerLeft ? 1 : -1;
           target.facing = stollerLeft ? -1 : 1;
 
+          fighter.lockedTargetIndex = target.playerIndex;
+          target.lockedByIndex = fighter.playerIndex;
           fighter.debateFrames = 300; // 5.0 seconds!
           fighter.debateWinner = true;
           target.debateFrames = 300;

@@ -662,6 +662,7 @@ export class FighterAI {
     const incomingProjectile = projectiles.find(
       (p) =>
         p.ownerIndex !== self.playerIndex &&
+        (p.teamId === undefined || p.teamId !== self.teamId) &&
         Math.abs(p.x - self.x) < 104 &&
         Math.abs(p.y - (self.y - 28)) < 46 &&
         Math.sign(p.vx) === Math.sign(self.x - p.x)

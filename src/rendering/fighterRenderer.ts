@@ -145,7 +145,8 @@ export function renderFighter(
   ctx: CanvasRenderingContext2D,
   fighter: Fighter,
   sprites: LoadedFighterSprites,
-  platforms: readonly StagePlatform[] = []
+  platforms: readonly StagePlatform[] = [],
+  showTeamRing = false
 ): void {
   // Victim hidden completely inside Peleg's Galactus Chomp state!
   if (fighter.isEatenByGalactus) {
@@ -176,11 +177,33 @@ export function renderFighter(
   ctx.ellipse(rx, surfaceY, shadowW / 2, 3.4 * shadowScale, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Player indicator pip on floor or platform lip
-  ctx.fillStyle = fighter.playerIndex === 0 ? '#ff4d5a' : '#00d9ff';
-  ctx.fillRect(rx - 7, surfaceY + 2, 14, 2);
+  if (showTeamRing) {
+    const isTeamA = fighter.teamId === 'A';
+    const ringStroke = isTeamA ? '#38bdf8' : '#ff4d5a';
+    const ringFill = isTeamA ? 'rgba(37, 99, 235, 0.24)' : 'rgba(220, 38, 38, 0.24)';
+    if (state !== 'KO') {
+      ctx.save();
+      ctx.fillStyle = ringFill;
+      ctx.strokeStyle = ringStroke;
+      ctx.lineWidth = fighter.playerIndex === 0 ? 1.8 : 1.3;
+      ctx.beginPath();
+      ctx.ellipse(rx, surfaceY, shadowW / 2 + 4, 4.8 * shadowScale, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.fillStyle = ringStroke;
+    ctx.fillRect(rx - 8, surfaceY + 3, 16, 2);
+  } else {
+    // Player indicator pip on floor or platform lip
+    ctx.fillStyle = fighter.playerIndex === 0 ? '#ff4d5a' : '#00d9ff';
+    ctx.fillRect(rx - 7, surfaceY + 2, 14, 2);
+  }
 
   ctx.save();
+  if (showTeamRing && state === 'KO') {
+    ctx.globalAlpha = 0.38;
+  }
   ctx.translate(rx, ry);
   ctx.scale(facing, 1);
 

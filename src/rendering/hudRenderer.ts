@@ -21,54 +21,84 @@ import { drawSpriteContain } from './spriteLoader';
 export function renderHud(
   ctx: CanvasRenderingContext2D,
   match: MatchEngine,
-  sprites: [LoadedFighterSprites, LoadedFighterSprites],
+  sprites: LoadedFighterSprites[],
   frameTick: number
 ): void {
-  const [p1, p2] = match.fighters;
+  const is2v2 = match.is2v2 && match.fighters.length >= 4;
 
-  ctx.fillStyle = 'rgba(10, 14, 28, 0.78)';
+  ctx.fillStyle = 'rgba(10, 14, 28, 0.80)';
   ctx.fillRect(0, 0, STAGE_WIDTH, 52);
   ctx.fillStyle = '#253252';
   ctx.fillRect(0, 52, STAGE_WIDTH, 1);
 
-  const cpuTag =
-    match.mode === 'CPU' ? CPU_DIFFICULTY_PRESETS[match.ai.getDifficulty()].hudTag : undefined;
+  if (is2v2) {
+    drawTeam2v2Hud(ctx, match, sprites, frameTick);
+  } else {
+    const [p1, p2] = match.fighters;
+    const cpuTag =
+      match.mode === 'CPU' ? CPU_DIFFICULTY_PRESETS[match.ai.getDifficulty()].hudTag : undefined;
 
-  drawPlayerHud(ctx, p1, sprites[0], match.roundWins[0], false, frameTick);
-  drawPlayerHud(ctx, p2, sprites[1], match.roundWins[1], true, frameTick, cpuTag);
+    drawPlayerHud(ctx, p1, sprites[0], match.roundWins[0], false, frameTick);
+    drawPlayerHud(ctx, p2, sprites[1], match.roundWins[1], true, frameTick, cpuTag);
+  }
 
   // Center timer box
   const timerBoxW = 42;
   const timerBoxX = Math.floor(STAGE_WIDTH / 2 - timerBoxW / 2);
   ctx.fillStyle = '#0c1020';
-  ctx.fillRect(timerBoxX, 6, timerBoxW, 28);
+  ctx.fillRect(timerBoxX, 4, timerBoxW, 26);
   ctx.strokeStyle = '#ffb703';
   ctx.lineWidth = 2;
-  ctx.strokeRect(timerBoxX + 1, 7, timerBoxW - 2, 26);
+  ctx.strokeRect(timerBoxX + 1, 5, timerBoxW - 2, 24);
 
   const timeStr = String(Math.max(0, Math.min(99, match.timerSeconds))).padStart(2, '0');
   ctx.font = 'bold 14px "Press Start 2P", monospace';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#12121a';
-  ctx.fillText(timeStr, STAGE_WIDTH / 2 + 1, 22);
+  ctx.fillText(timeStr, STAGE_WIDTH / 2 + 1, 19);
   ctx.fillStyle = match.timerSeconds <= 15 && frameTick % 16 < 8 ? '#ff4d5a' : '#ffe680';
-  ctx.fillText(timeStr, STAGE_WIDTH / 2, 21);
+  ctx.fillText(timeStr, STAGE_WIDTH / 2, 18);
 
-  ctx.font = '6px "Press Start 2P", monospace';
-  ctx.fillStyle = '#cbd5e1';
-  ctx.fillText(`RND ${match.roundNumber}`, STAGE_WIDTH / 2, 44);
+  if (is2v2) {
+    // Compact Team A (Blue) & Team B (Red) round win pips right beneath timer
+    for (let r = 0; r < ROUNDS_TO_WIN; r++) {
+      const ax = STAGE_WIDTH / 2 - 18 + r * 7;
+      ctx.fillStyle = r < match.roundWins[0] ? '#38bdf8' : '#1e293b';
+      ctx.fillRect(ax, 33, 5, 5);
+      const bx = STAGE_WIDTH / 2 + 6 + r * 7;
+      ctx.fillStyle = r < match.roundWins[1] ? '#ff4d5a' : '#1e293b';
+      ctx.fillRect(bx, 33, 5, 5);
+    }
+    ctx.font = '5.5px "Press Start 2P", monospace';
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillText(`RND ${match.roundNumber}`, STAGE_WIDTH / 2, 46);
+  } else {
+    ctx.font = '6px "Press Start 2P", monospace';
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillText(`RND ${match.roundNumber}`, STAGE_WIDTH / 2, 44);
+  }
 
   // Active status/buff chips beneath top bar
-  drawStatusPills(ctx, p1, 10, 56, false);
-  drawStatusPills(ctx, p2, STAGE_WIDTH - 10, 56, true);
-
-  // Combo counters
-  if (p1.comboCount >= 2) {
-    drawComboBadge(ctx, 14, 72, p1.comboCount, '#ffb703', 'left');
-  }
-  if (p2.comboCount >= 2) {
-    drawComboBadge(ctx, STAGE_WIDTH - 14, 72, p2.comboCount, '#00e5ff', 'right');
+  if (is2v2) {
+    const leadA = match.fighters[0].state !== 'KO' ? match.fighters[0] : match.fighters[1];
+    const leadB = match.fighters[2].state !== 'KO' ? match.fighters[2] : match.fighters[3];
+    drawStatusPills(ctx, leadA, 10, 56, false);
+    drawStatusPills(ctx, leadB, STAGE_WIDTH - 10, 56, true);
+    const maxComboA = Math.max(match.fighters[0].comboCount, match.fighters[1].comboCount);
+    const maxComboB = Math.max(match.fighters[2].comboCount, match.fighters[3].comboCount);
+    if (maxComboA >= 2) drawComboBadge(ctx, 14, 72, maxComboA, '#38bdf8', 'left');
+    if (maxComboB >= 2) drawComboBadge(ctx, STAGE_WIDTH - 14, 72, maxComboB, '#ff4d5a', 'right');
+  } else {
+    const [p1, p2] = match.fighters;
+    drawStatusPills(ctx, p1, 10, 56, false);
+    drawStatusPills(ctx, p2, STAGE_WIDTH - 10, 56, true);
+    if (p1.comboCount >= 2) {
+      drawComboBadge(ctx, 14, 72, p1.comboCount, '#ffb703', 'left');
+    }
+    if (p2.comboCount >= 2) {
+      drawComboBadge(ctx, STAGE_WIDTH - 14, 72, p2.comboCount, '#00e5ff', 'right');
+    }
   }
 
   // Sudden Death Warning Banner (top-center below timer!)
@@ -96,7 +126,8 @@ export function renderHud(
     const slideOffset = progress < 0.14 ? (1 - progress / 0.14) * 60 : 0;
     const bannerY = match.suddenDeathActive ? 72 : 66;
     const bannerW = 264;
-    const bannerX = Math.floor(STAGE_WIDTH / 2 - bannerW / 2 + (c.playerIndex === 0 ? -slideOffset : slideOffset));
+    const isLeftSide = c.teamId ? c.teamId === 'A' : c.playerIndex === 0;
+    const bannerX = Math.floor(STAGE_WIDTH / 2 - bannerW / 2 + (isLeftSide ? -slideOffset : slideOffset));
 
     ctx.fillStyle = 'rgba(10, 14, 28, 0.94)';
     ctx.fillRect(bannerX, bannerY, bannerW, 26);
@@ -125,7 +156,7 @@ export function renderHud(
   } else if (match.phase === 'ROUND_INTRO') {
     const isFight = match.phaseFrames >= 60;
     const title = isFight ? 'FIGHT!' : `ROUND ${match.roundNumber}`;
-    const sub = isFight ? 'SHOWDOWN TIME' : 'GET READY!';
+    const sub = isFight ? (is2v2 ? '2V2 TEAM BRAWL!' : 'SHOWDOWN TIME') : 'GET READY!';
     drawCenterAnnouncement(ctx, title, sub, isFight ? '#ffb703' : '#ffffff');
   } else if (match.phase === 'ROUND_OVER') {
     const headline =
@@ -136,25 +167,156 @@ export function renderHud(
           : 'DOUBLE K.O.!';
     const sub =
       match.lastRoundWinner !== null
-        ? `${match.fighters[match.lastRoundWinner].config.name} TAKES THE ROUND`
+        ? is2v2
+          ? `${match.lastRoundWinner === 0 ? 'TEAM A (BLUE)' : 'TEAM B (RED)'} TAKES THE ROUND`
+          : `${match.fighters[match.lastRoundWinner].config.name} TAKES THE ROUND`
         : 'ROUND DRAW';
-    drawCenterAnnouncement(ctx, headline, sub, '#ff4d5a');
+    drawCenterAnnouncement(
+      ctx,
+      headline,
+      sub,
+      is2v2 ? (match.lastRoundWinner === 0 ? '#38bdf8' : '#ff4d5a') : '#ff4d5a'
+    );
   }
+}
+
+function drawTeam2v2Hud(
+  ctx: CanvasRenderingContext2D,
+  match: MatchEngine,
+  sprites: LoadedFighterSprites[],
+  frameTick: number
+): void {
+  // Team A (Blue) stacked on Top-Left, Team B (Red) stacked on Top-Right
+  const drawCompactRow = (
+    fighter: Fighter,
+    sp: LoadedFighterSprites,
+    rowIndex: 0 | 1,
+    isRight: boolean,
+    slotTag: string
+  ) => {
+    const rowY = rowIndex === 0 ? 3 : 27;
+    const portraitSize = 20;
+    const barW = 178;
+    const hpH = 7;
+    const spH = 3;
+    const isKo = fighter.state === 'KO';
+    const teamColor = isRight ? '#ff4d5a' : '#38bdf8';
+
+    const portraitX = isRight ? STAGE_WIDTH - 6 - portraitSize : 6;
+    const barX = isRight ? portraitX - 5 - barW : portraitX + portraitSize + 5;
+
+    ctx.save();
+    if (isKo) ctx.globalAlpha = 0.52;
+
+    // Small face-only portrait icon with team color border
+    ctx.fillStyle = '#0c1020';
+    ctx.fillRect(portraitX - 1, rowY - 1, portraitSize + 2, portraitSize + 2);
+    ctx.strokeStyle = isKo ? '#475569' : teamColor;
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(portraitX - 0.5, rowY - 0.5, portraitSize + 1, portraitSize + 1);
+    ctx.imageSmoothingEnabled = false;
+    drawSpriteContain(
+      ctx,
+      sp.portraitSource,
+      sp.portraitWidth,
+      sp.portraitHeight,
+      portraitX + 1,
+      rowY + 1,
+      portraitSize - 2,
+      portraitSize - 2
+    );
+
+    if (isKo) {
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+      ctx.fillRect(portraitX, rowY, portraitSize, portraitSize);
+      ctx.font = 'bold 5px "Press Start 2P", monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#ff4d5a';
+      ctx.fillText('KO', portraitX + portraitSize / 2, rowY + portraitSize / 2 + 0.5);
+    }
+
+    // Name + slot tag (top 6px of row)
+    ctx.font = 'bold 5.2px "Press Start 2P", monospace';
+    ctx.textBaseline = 'top';
+    ctx.textAlign = isRight ? 'right' : 'left';
+    const labelX = isRight ? barX + barW : barX;
+    ctx.fillStyle = '#f8fafc';
+    const shortName = fighter.config.name.slice(0, 11);
+    ctx.fillText(`${shortName}`, labelX, rowY);
+
+    ctx.font = '4.8px "Press Start 2P", monospace';
+    ctx.textAlign = isRight ? 'left' : 'right';
+    ctx.fillStyle = teamColor;
+    ctx.fillText(slotTag, isRight ? barX : barX + barW, rowY);
+
+    // HP bar
+    const hpY = rowY + 7;
+    const hpRatio = Math.max(0, Math.min(1, fighter.health / Math.max(1, fighter.maxHealth)));
+    const dispRatio = Math.max(hpRatio, Math.min(1, fighter.displayHealth / Math.max(1, fighter.maxHealth)));
+
+    ctx.fillStyle = '#0c1020';
+    ctx.fillRect(barX - 1, hpY - 1, barW + 2, hpH + 2);
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(barX, hpY, barW, hpH);
+
+    // Trailing damage bar
+    const dispW = Math.round(barW * dispRatio);
+    ctx.fillStyle = '#fb923c';
+    ctx.fillRect(isRight ? barX + (barW - dispW) : barX, hpY, dispW, hpH);
+
+    // Active HP fill
+    const fillW = Math.round(barW * hpRatio);
+    ctx.fillStyle = hpRatio > 0.45 ? (isRight ? '#ef4444' : '#38bdf8') : hpRatio > 0.2 ? '#facc15' : '#ff2e4c';
+    ctx.fillRect(isRight ? barX + (barW - fillW) : barX, hpY, fillW, hpH);
+    ctx.fillStyle = 'rgba(255,255,255,0.22)';
+    ctx.fillRect(isRight ? barX + (barW - fillW) : barX, hpY, fillW, 2);
+
+    // Special meter bar
+    const spY = hpY + hpH + 2;
+    const spRatio = Math.max(0, Math.min(1, fighter.specialMeter / SPECIAL_METER_MAX));
+    const spReady = fighter.specialMeter >= SPECIAL_METER_COST && fighter.specialCooldownMs <= 0 && !isKo;
+    const spW = Math.round(barW * spRatio);
+
+    ctx.fillStyle = '#0c1020';
+    ctx.fillRect(barX - 1, spY - 1, barW + 2, spH + 2);
+    ctx.fillStyle = '#131c33';
+    ctx.fillRect(barX, spY, barW, spH);
+    ctx.fillStyle = spReady && frameTick % 12 < 6 ? '#ffffff' : spReady ? '#ffd166' : '#818cf8';
+    ctx.fillRect(isRight ? barX + (barW - spW) : barX, spY, spW, spH);
+
+    ctx.restore();
+  };
+
+  const slotTagFor = (idx: number): string => {
+    const ctrl = match.teamControls[idx] ?? 'CPU';
+    if (idx === 0) return 'P1';
+    if (match.mode === 'ONLINE_2V2' && idx === 2) return 'P2';
+    return ctrl === 'CPU' ? 'CPU' : `P${idx + 1}`;
+  };
+
+  drawCompactRow(match.fighters[0], sprites[0], 0, false, slotTagFor(0));
+  drawCompactRow(match.fighters[1], sprites[1], 1, false, slotTagFor(1));
+  drawCompactRow(match.fighters[2], sprites[2], 0, true, slotTagFor(2));
+  drawCompactRow(match.fighters[3], sprites[3], 1, true, slotTagFor(3));
 }
 
 function drawRivalIntroBox(
   ctx: CanvasRenderingContext2D,
   match: MatchEngine,
-  sprites: [LoadedFighterSprites, LoadedFighterSprites],
+  sprites: LoadedFighterSprites[],
   frameTick: number
 ): void {
   const intro = match.rivalIntro;
   if (!intro) return;
 
-  const [p1, p2] = match.fighters;
+  const p1 = match.fighters[0];
+  const p2 = match.is2v2 && match.fighters.length >= 4 ? match.fighters[2] : match.fighters[1];
+  const p1Sprite = sprites[0];
+  const p2Sprite = match.is2v2 && sprites.length >= 4 ? sprites[2] : sprites[1];
   const isP1Turn = intro.speakerIndex === 0;
   const activeFighter = isP1Turn ? p1 : p2;
-  const activeAccent = isP1Turn ? '#ff4d5a' : '#00d9ff';
+  const activeAccent = isP1Turn ? (match.is2v2 ? '#38bdf8' : '#ff4d5a') : (match.is2v2 ? '#ff4d5a' : '#00d9ff');
   const fullLine = intro.lines[intro.speakerIndex];
   const isTyping = intro.revealedChars < fullLine.length;
 
@@ -188,7 +350,7 @@ function drawRivalIntroBox(
         : STAGE_WIDTH - size - (active ? 18 : 24) + slideOffset;
     const y = (active ? 64 - talkBounce : 86);
     const frameColor = idx === 0 ? '#ff4d5a' : '#00d9ff';
-    const sp = sprites[idx];
+    const sp = idx === 0 ? p1Sprite : p2Sprite;
 
     ctx.save();
     if (!active) {

@@ -115,11 +115,13 @@ export function renderStageSelect(
 
         <div class="header-controls">
           <span class="match-mode-pill">${
-            state.mode === 'ONLINE_1V1'
-              ? `ONLINE • ${state.online?.roomCode ?? ''}`
-              : state.mode === 'CPU'
-                ? '1P VS CPU'
-                : 'LOCAL 2P'
+            state.mode === 'ONLINE_1V1' || state.mode === 'ONLINE_2V2'
+              ? `ONLINE ${state.mode === 'ONLINE_2V2' ? '2V2' : '1V1'} • ${state.online?.roomCode ?? ''}`
+              : state.mode === 'TEAM_2V2'
+                ? '2V2 TEAM'
+                : state.mode === 'CPU'
+                  ? '1P VS CPU'
+                  : 'LOCAL 2P'
           }</span>
           <button type="button" id="stage-controls-btn" class="arcade-btn arcade-btn-ghost" aria-label="View Controls">
             🎮 CONTROLS

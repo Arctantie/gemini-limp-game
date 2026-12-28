@@ -25,6 +25,7 @@ import {
   SPECIAL_METER_MAX,
   STAGE_LEFT,
   STAGE_RIGHT,
+  STAGE_WIDTH,
   SUDDEN_DEATH_MAX_INSET,
   SUDDEN_DEATH_SECONDS,
   SUDDEN_DEATH_WALL_SPEED,
@@ -60,11 +61,37 @@ import type {
   RivalIntroState,
   Shockwave,
   SlashArc,
+  SlotControl,
   SuperFlash,
+  TeamId,
 } from './types';
 import { resolveRivalIntro } from '../fighters/roster';
 import { StageHazardManager } from '../stages/hazards';
 import { getStageConfig, type StageConfig } from '../stages/stages';
+
+const MAX_ACTIVE_PROJECTILES = 110;
+const MAX_PING_PONG_PROJECTILES = 75;
+
+function createEmptyInput(): InputState {
+  return {
+    left: false,
+    right: false,
+    jump: false,
+    light: false,
+    heavy: false,
+    block: false,
+    special: false,
+    jumpPressed: false,
+    lightPressed: false,
+    heavyPressed: false,
+    blockPressed: false,
+    specialPressed: false,
+    dashDir: 0,
+    throwPressed: false,
+    anyPressed: false,
+    dropPressed: false,
+  };
+}
 
 export interface SoundHooks {
   playLightAttack: () => void;
@@ -95,8 +122,11 @@ export class MatchEngine {
   public readonly config: MatchConfig;
   public readonly stageConfig: StageConfig;
   public readonly mode: MatchMode;
-  public readonly fighters: [Fighter, Fighter];
+  public readonly is2v2: boolean;
+  public readonly fighters: Fighter[];
+  public readonly teamControls: SlotControl[];
   public readonly ai: FighterAI;
+  private readonly aiSlots: FighterAI[];
   public readonly hazardManager: StageHazardManager;
   public readonly dropManager = new DropManager();
 
@@ -109,7 +139,7 @@ export class MatchEngine {
   public rivalIntro: RivalIntroState | null = null;
   public suddenDeathActive = false;
   public suddenDeathWallInset = 0;
-  private wallBurnCooldown: [number, number] = [0, 0];
+  private wallBurnCooldown: number[] = [0, 0, 0, 0];
 
   public lastRoundWinner: 0 | 1 | null = null;
   public matchWinner: 0 | 1 | null = null;
@@ -133,19 +163,19 @@ export class MatchEngine {
   public rainFrames = 0;
   /** Map-wide falling banana rain timer for Haitin's reworked special */
   public bananaRainFrames = 0;
-  private bananaRainOwnerIndex: 0 | 1 | null = null;
+  private bananaRainOwnerIndex: number | null = null;
   private bananaRainCooldown = 0;
   /** Blinding whiteout timer for Wajchberg's Canadian Flashbang & Micha's Kipa Flashbang */
   public flashbangFrames = 0;
   public flashbangSource: 'canadian' | 'kipa' = 'canadian';
   /** Player index of whoever triggered the active flashbang (immune to whiteout/blind) */
-  public flashbangOwnerIndex: 0 | 1 | null = null;
+  public flashbangOwnerIndex: number | null = null;
 
   public readonly stats: [PlayerMatchStats, PlayerMatchStats] = [
     createEmptyPlayerStats(),
     createEmptyPlayerStats(),
   ];
-  /** Tracks worst HP deficit percentage faced by each player in the current round (for Comeback King badge) */
+  /** Tracks worst HP deficit percentage faced by each team in the current round (for Comeback King badge) */
   private roundMaxDeficit: [number, number] = [0, 0];
 
   private projectileCounter = 1;
@@ -157,18 +187,39 @@ export class MatchEngine {
     p2Config: FighterConfig,
     matchConfig: MatchConfig,
     sound: SoundHooks,
-    callbacks: MatchCallbacks = {}
+    callbacks: MatchCallbacks = {},
+    extraTeamConfigs?: [FighterConfig, FighterConfig]
   ) {
     this.config = matchConfig;
     this.stageConfig = getStageConfig(matchConfig.stageId);
     this.mode = matchConfig.mode;
-    this.fighters = [new Fighter(0, p1Config), new Fighter(1, p2Config)];
+    this.is2v2 = matchConfig.mode === 'TEAM_2V2' || matchConfig.mode === 'ONLINE_2V2';
+
+    if (this.is2v2) {
+      const a2Config = extraTeamConfigs?.[0] ?? p1Config;
+      const b2Config = extraTeamConfigs?.[1] ?? p2Config;
+      const cx = STAGE_WIDTH / 2;
+      this.fighters = [
+        new Fighter(0, p1Config, 'A', cx - 156),
+        new Fighter(1, a2Config, 'A', cx - 78),
+        new Fighter(2, p2Config, 'B', cx + 78),
+        new Fighter(3, b2Config, 'B', cx + 156),
+      ];
+      this.teamControls = matchConfig.teamControls?.length === 4
+        ? [...matchConfig.teamControls]
+        : matchConfig.mode === 'ONLINE_2V2'
+          ? ['HUMAN', 'CPU', 'HUMAN', 'CPU']
+          : ['HUMAN', 'CPU', 'CPU', 'CPU'];
+    } else {
+      this.fighters = [new Fighter(0, p1Config, 'A'), new Fighter(1, p2Config, 'B')];
+      this.teamControls = matchConfig.mode === 'CPU' ? ['HUMAN', 'CPU'] : ['HUMAN', 'HUMAN'];
+    }
 
     const mods = matchConfig.campaignModifiers;
     if (mods?.p1SpeedBonus) {
       this.fighters[0].campaignSpeedBonus = mods.p1SpeedBonus;
     }
-    if (mods?.p2HpMult && mods.p2HpMult !== 1) {
+    if (!this.is2v2 && mods?.p2HpMult && mods.p2HpMult !== 1) {
       this.fighters[1].maxHealth = Math.max(
         10,
         Math.round(this.fighters[1].maxHealth * mods.p2HpMult)
@@ -176,6 +227,9 @@ export class MatchEngine {
     }
 
     this.ai = new FighterAI(matchConfig.cpuDifficulty);
+    this.aiSlots = this.fighters.map((_, idx) =>
+      idx === 1 && !this.is2v2 ? this.ai : new FighterAI(matchConfig.cpuDifficulty)
+    );
     this.hazardManager = new StageHazardManager(
       matchConfig.stageId,
       matchConfig.houseRules.stageHazardsOff || Boolean(matchConfig.tutorialMode)
@@ -202,6 +256,128 @@ export class MatchEngine {
       beatDurationFrames: RIVAL_INTRO_BEAT_FRAMES,
       revealedChars: 0,
     };
+  }
+
+  public teamIndexOf(fighter: Fighter): 0 | 1 {
+    return fighter.teamId === 'A' ? 0 : 1;
+  }
+
+  public isEnemy(a: Fighter, b: Fighter): boolean {
+    return a.playerIndex !== b.playerIndex && a.teamId !== b.teamId;
+  }
+
+  public getOpponents(fighter: Fighter): Fighter[] {
+    if (!this.is2v2) {
+      return [this.fighters[fighter.playerIndex === 0 ? 1 : 0]];
+    }
+    return this.fighters.filter((f) => f.teamId !== fighter.teamId);
+  }
+
+  public getLivingOpponents(fighter: Fighter): Fighter[] {
+    return this.getOpponents(fighter).filter((f) => f.state !== 'KO');
+  }
+
+  public getTeammates(fighter: Fighter): Fighter[] {
+    if (!this.is2v2) return [fighter];
+    return this.fighters.filter((f) => f.teamId === fighter.teamId);
+  }
+
+  public getNearestLivingOpponent(fighter: Fighter, preferLocked = true): Fighter {
+    if (!this.is2v2) {
+      return this.fighters[fighter.playerIndex === 0 ? 1 : 0];
+    }
+    if (preferLocked && fighter.lockedTargetIndex >= 0) {
+      const locked = this.fighters[fighter.lockedTargetIndex];
+      if (locked && locked.teamId !== fighter.teamId && locked.state !== 'KO') {
+        return locked;
+      }
+    }
+    const living = this.getLivingOpponents(fighter);
+    if (living.length === 0) {
+      const enemies = this.getOpponents(fighter);
+      return enemies[0] ?? this.fighters[0];
+    }
+    let best = living[0];
+    let bestDist = Math.hypot(best.x - fighter.x, best.y - fighter.y);
+    for (let i = 1; i < living.length; i++) {
+      const d = Math.hypot(living[i].x - fighter.x, living[i].y - fighter.y);
+      if (d < bestDist) {
+        best = living[i];
+        bestDist = d;
+      }
+    }
+    return best;
+  }
+
+  private getLockedPartner(fighter: Fighter): Fighter | null {
+    if (fighter.lockedTargetIndex >= 0) {
+      return this.fighters[fighter.lockedTargetIndex] ?? null;
+    }
+    if (fighter.lockedByIndex >= 0) {
+      return this.fighters[fighter.lockedByIndex] ?? null;
+    }
+    return null;
+  }
+
+  private releaseLocksFor(fighter: Fighter): void {
+    const partnerIdx = fighter.lockedTargetIndex >= 0 ? fighter.lockedTargetIndex : fighter.lockedByIndex;
+    fighter.lockedTargetIndex = -1;
+    fighter.lockedByIndex = -1;
+    if (partnerIdx >= 0) {
+      const partner = this.fighters[partnerIdx];
+      if (partner) {
+        if (partner.lockedTargetIndex === fighter.playerIndex) partner.lockedTargetIndex = -1;
+        if (partner.lockedByIndex === fighter.playerIndex) partner.lockedByIndex = -1;
+        partner.eatenByGalactusFrames = 0;
+        partner.galactusChewFrames = 0;
+        partner.galactusScaleFrames = 0;
+        partner.footBiteLiftedFrames = 0;
+        partner.footBiteActiveFrames = 0;
+        partner.motoPinnedFrames = 0;
+        partner.motoBurnoutActive = false;
+        partner.coasterTrappedFrames = 0;
+        partner.coasterRidingWithEnemy = false;
+        partner.beerLureFrames = 0;
+        partner.beerDrinkFrames = 0;
+        partner.beerDrillFrames = 0;
+        if (partner.beerSeqPhase !== 'NONE') partner.beerSeqPhase = 'NONE';
+        partner.mogBattleFrames = 0;
+        partner.mogBattleWinner = false;
+        partner.debateFrames = 0;
+        partner.debateWinner = false;
+      }
+    }
+  }
+
+  private pushProjectileCapped(p: Projectile): void {
+    const owner = this.fighters[p.ownerIndex];
+    if (!p.teamId && owner) {
+      p.teamId = owner.teamId;
+    }
+    if (p.behavior === 'ping_pong') {
+      let pingPongCount = 0;
+      let oldestPingPongIdx = -1;
+      for (let i = 0; i < this.projectiles.length; i++) {
+        if (this.projectiles[i].behavior === 'ping_pong') {
+          if (oldestPingPongIdx === -1) oldestPingPongIdx = i;
+          pingPongCount++;
+        }
+      }
+      if (pingPongCount >= MAX_PING_PONG_PROJECTILES && oldestPingPongIdx !== -1) {
+        this.projectiles.splice(oldestPingPongIdx, 1);
+      }
+    }
+    if (this.projectiles.length >= MAX_ACTIVE_PROJECTILES) {
+      const dropIdx = this.projectiles.findIndex(
+        (pr) => pr.behavior === 'ping_pong' || pr.effectStyle === 'bullet' || pr.effectStyle === 'protest_sign'
+      );
+      if (dropIdx !== -1) {
+        this.projectiles.splice(dropIdx, 1);
+      } else {
+        this.projectiles.shift();
+      }
+    }
+    this.projectiles.push(p);
   }
 
   public get timerSeconds(): number {
@@ -247,7 +423,7 @@ export class MatchEngine {
     this.screenShake = 0;
     this.suddenDeathActive = false;
     this.suddenDeathWallInset = 0;
-    this.wallBurnCooldown = [0, 0];
+    this.wallBurnCooldown = this.fighters.map(() => 0);
     this.roundMaxDeficit = [0, 0];
     this.projectiles = [];
     this.deployables = [];
@@ -266,14 +442,12 @@ export class MatchEngine {
     this.flashbangFrames = 0;
     this.flashbangSource = 'canadian';
     this.flashbangOwnerIndex = null;
-    this.fighters[0].resetForRound(
-      this.config.houseRules.oneHpSuddenDeath,
-      this.config.houseRules.infiniteMeter
-    );
-    this.fighters[1].resetForRound(
-      this.config.houseRules.oneHpSuddenDeath,
-      this.config.houseRules.infiniteMeter
-    );
+    for (const fighter of this.fighters) {
+      fighter.resetForRound(
+        this.config.houseRules.oneHpSuddenDeath,
+        this.config.houseRules.infiniteMeter
+      );
+    }
 
     const mods = this.config.campaignModifiers;
     if (mods && !this.config.houseRules.oneHpSuddenDeath) {
@@ -289,7 +463,7 @@ export class MatchEngine {
           Math.max(this.fighters[0].specialMeter, mods.p1StartMeter)
         );
       }
-      if (mods.p2StartMeter && !this.config.houseRules.infiniteMeter) {
+      if (!this.is2v2 && mods.p2StartMeter && !this.config.houseRules.infiniteMeter) {
         this.fighters[1].specialMeter = Math.min(
           SPECIAL_METER_MAX,
           Math.max(this.fighters[1].specialMeter, mods.p2StartMeter)
@@ -299,7 +473,9 @@ export class MatchEngine {
 
     this.hazardManager.resetForRound();
     this.dropManager.resetForRound();
-    this.ai.reset();
+    for (const ai of this.aiSlots) {
+      ai.reset();
+    }
   }
 
   private beginRoundIntro(): void {
@@ -313,7 +489,19 @@ export class MatchEngine {
     this.beginRoundIntro();
   }
 
-  public step(p1Input: InputState, p2Input: InputState): void {
+  private getTeamHealthPct(teamId: TeamId): number {
+    let hp = 0;
+    let maxHp = 0;
+    for (const f of this.fighters) {
+      if (f.teamId === teamId) {
+        hp += Math.max(0, f.health);
+        maxHp += Math.max(1, f.maxHealth);
+      }
+    }
+    return maxHp > 0 ? hp / maxHp : 0;
+  }
+
+  public step(p1Input: InputState, p2Input: InputState, allInputs?: InputState[]): void {
     if (this.screenShake > 0) {
       this.screenShake = Math.max(0, this.screenShake - 0.55);
     }
@@ -344,8 +532,7 @@ export class MatchEngine {
 
     // === PRE-MATCH TWO-BEAT RIVAL INTRO ===
     if (this.phase === 'RIVAL_INTRO') {
-      this.fighters[0].animTick++;
-      this.fighters[1].animTick++;
+      for (const f of this.fighters) f.animTick++;
       if (this.rivalIntro) {
         const intro = this.rivalIntro;
         intro.beatFrames++;
@@ -362,7 +549,11 @@ export class MatchEngine {
           }
         }
 
-        const allowAdvance = intro.beatFrames > 14 && (p1Input.anyPressed || p2Input.anyPressed);
+        const anyPressed =
+          p1Input.anyPressed ||
+          p2Input.anyPressed ||
+          Boolean(allInputs?.some((inp) => inp.anyPressed));
+        const allowAdvance = intro.beatFrames > 14 && anyPressed;
         if (allowAdvance || intro.beatFrames >= intro.beatDurationFrames) {
           this.advanceRivalIntro();
         }
@@ -374,8 +565,7 @@ export class MatchEngine {
 
     // === ROUND INTRO ===
     if (this.phase === 'ROUND_INTRO') {
-      this.fighters[0].animTick++;
-      this.fighters[1].animTick++;
+      for (const f of this.fighters) f.animTick++;
       if (this.phaseFrames === 60) {
         this.sound.playFight();
       }
@@ -390,22 +580,16 @@ export class MatchEngine {
     if (this.phase === 'ROUND_OVER') {
       const grav = this.config.houseRules.lowGravity ? LOW_GRAVITY_MULTIPLIER : 1.0;
       const platforms = this.stageConfig.platforms;
-      this.fighters[0].tickTimersAndPhysics(
-        grav,
-        false,
-        this.activeStageLeft,
-        this.activeStageRight,
-        false,
-        platforms
-      );
-      this.fighters[1].tickTimersAndPhysics(
-        grav,
-        false,
-        this.activeStageLeft,
-        this.activeStageRight,
-        false,
-        platforms
-      );
+      for (const f of this.fighters) {
+        f.tickTimersAndPhysics(
+          grav,
+          false,
+          this.activeStageLeft,
+          this.activeStageRight,
+          false,
+          platforms
+        );
+      }
       if (this.phaseFrames >= ROUND_OVER_FRAMES) {
         if (this.roundWins[0] >= ROUNDS_TO_WIN || this.roundWins[1] >= ROUNDS_TO_WIN) {
           this.phase = 'MATCH_OVER';
@@ -424,6 +608,7 @@ export class MatchEngine {
               computePlayerBadges(this.stats[1], this.matchWinner === 1),
             ],
             winStreaks,
+            is2v2: this.is2v2,
           };
           this.callbacks.onMatchOver?.(summary);
         } else {
@@ -434,8 +619,7 @@ export class MatchEngine {
     }
 
     if (this.phase === 'MATCH_OVER') {
-      this.fighters[0].animTick++;
-      this.fighters[1].animTick++;
+      for (const f of this.fighters) f.animTick++;
       return;
     }
 
@@ -447,7 +631,7 @@ export class MatchEngine {
 
     // Boss slight meter edge (e.g. Campaign Finale)
     const p2MeterMult = this.config.campaignModifiers?.p2MeterRateMult;
-    if (!isTutorial && p2MeterMult && p2MeterMult > 1 && this.phaseFrames % 12 === 0) {
+    if (!this.is2v2 && !isTutorial && p2MeterMult && p2MeterMult > 1 && this.phaseFrames % 12 === 0) {
       this.fighters[1].specialMeter = Math.min(
         SPECIAL_METER_MAX,
         this.fighters[1].specialMeter + (p2MeterMult - 1) * 1.6
@@ -476,84 +660,108 @@ export class MatchEngine {
         SUDDEN_DEATH_MAX_INSET,
         this.suddenDeathWallInset + SUDDEN_DEATH_WALL_SPEED
       );
-      for (let i = 0; i < 2; i++) {
+      for (let i = 0; i < this.wallBurnCooldown.length; i++) {
         if (this.wallBurnCooldown[i] > 0) this.wallBurnCooldown[i]--;
       }
     }
 
     // Update contextual throw range flags (used by mobile UI for Grab pill)
-    const distBetween = Math.abs(this.fighters[0].x - this.fighters[1].x);
-    const sameLevel = Math.abs(this.fighters[0].y - this.fighters[1].y) <= 28;
-    const closeAndGrounded =
-      distBetween <= THROW_RANGE &&
-      sameLevel &&
-      this.fighters[0].isGrounded &&
-      this.fighters[1].isGrounded &&
-      this.fighters[0].state !== 'KO' &&
-      this.fighters[1].state !== 'KO';
-    this.fighters[0].inThrowRange =
-      closeAndGrounded && !this.fighters[0].isSilenced && this.fighters[0].throwCooldownFrames <= 0;
-    this.fighters[1].inThrowRange =
-      closeAndGrounded && !this.fighters[1].isSilenced && this.fighters[1].throwCooldownFrames <= 0;
+    for (const f of this.fighters) {
+      if (f.state === 'KO' || !f.isGrounded || f.isSilenced || f.throwCooldownFrames > 0) {
+        f.inThrowRange = false;
+        continue;
+      }
+      const enemies = this.getLivingOpponents(f);
+      f.inThrowRange = enemies.some(
+        (opp) =>
+          opp.isGrounded &&
+          Math.abs(f.y - opp.y) <= 28 &&
+          Math.abs(f.x - opp.x) <= THROW_RANGE
+      );
+    }
 
     // Track per-frame activity & comeback HP deficits
     this.stats[0].totalActiveFrames++;
     this.stats[1].totalActiveFrames++;
-    const p1Pct = this.fighters[0].health / Math.max(1, this.fighters[0].maxHealth);
-    const p2Pct = this.fighters[1].health / Math.max(1, this.fighters[1].maxHealth);
-    this.roundMaxDeficit[0] = Math.max(this.roundMaxDeficit[0], p2Pct - p1Pct);
-    this.roundMaxDeficit[1] = Math.max(this.roundMaxDeficit[1], p1Pct - p2Pct);
+    const teamAPct = this.getTeamHealthPct('A');
+    const teamBPct = this.getTeamHealthPct('B');
+    this.roundMaxDeficit[0] = Math.max(this.roundMaxDeficit[0], teamBPct - teamAPct);
+    this.roundMaxDeficit[1] = Math.max(this.roundMaxDeficit[1], teamAPct - teamBPct);
 
     const platforms = this.stageConfig.platforms;
 
-    const effectiveP2Input =
-      this.mode === 'CPU' && !isTutorial
-        ? this.ai.computeInput(
-            this.fighters[1],
-            this.fighters[0],
-            this.projectiles,
-            this.suddenDeathActive,
-            platforms
-          )
-        : p2Input;
+    // Resolve inputs per fighter slot (preserving exact 1v1 fast-path)
+    const resolvedInputs: InputState[] = this.fighters.map((f, idx) => {
+      if (!this.is2v2) {
+        if (idx === 0) return p1Input;
+        return this.mode === 'CPU' && !isTutorial
+          ? this.ai.computeInput(
+              this.fighters[1],
+              this.fighters[0],
+              this.projectiles,
+              this.suddenDeathActive,
+              platforms
+            )
+          : p2Input;
+      }
+      if (f.state === 'KO') return createEmptyInput();
+      const ctrl = this.teamControls[idx] ?? 'CPU';
+      if (ctrl === 'CPU') {
+        const nearestEnemy = this.getNearestLivingOpponent(f, false);
+        return this.aiSlots[idx].computeInput(
+          f,
+          nearestEnemy,
+          this.projectiles,
+          this.suddenDeathActive,
+          platforms
+        );
+      }
+      if (allInputs && allInputs[idx]) {
+        return allInputs[idx];
+      }
+      if (idx === 0) return p1Input;
+      if (idx === 2) return p2Input;
+      return createEmptyInput();
+    });
 
-    const p1WasAir = !this.fighters[0].isGrounded;
-    const p2WasAir = !this.fighters[1].isGrounded;
+    const wasAir = this.fighters.map((f) => !f.isGrounded);
 
-    this.updateFighterFsm(this.fighters[0], this.fighters[1], p1Input);
-    this.updateFighterFsm(this.fighters[1], this.fighters[0], effectiveP2Input);
+    for (let i = 0; i < this.fighters.length; i++) {
+      const fighter = this.fighters[i];
+      const opp = this.getNearestLivingOpponent(fighter, true);
+      this.updateFighterFsm(fighter, opp, resolvedInputs[i]);
+    }
 
     const gravMult = this.config.houseRules.lowGravity ? LOW_GRAVITY_MULTIPLIER : 1.0;
     const infMeter = this.config.houseRules.infiniteMeter;
 
-    this.fighters[0].tickTimersAndPhysics(
-      gravMult,
-      this.hazardManager.isLowFrictionAt(this.fighters[0].x),
-      this.activeStageLeft,
-      this.activeStageRight,
-      infMeter,
-      platforms
-    );
-    this.fighters[1].tickTimersAndPhysics(
-      gravMult,
-      this.hazardManager.isLowFrictionAt(this.fighters[1].x),
-      this.activeStageLeft,
-      this.activeStageRight,
-      infMeter,
-      platforms
-    );
+    for (const fighter of this.fighters) {
+      fighter.tickTimersAndPhysics(
+        gravMult,
+        this.hazardManager.isLowFrictionAt(fighter.x),
+        this.activeStageLeft,
+        this.activeStageRight,
+        infMeter,
+        platforms
+      );
+    }
 
     // Check Sudden Death closing wall burn/bounce
     if (this.suddenDeathActive) {
-      this.checkSuddenDeathWalls(this.fighters[0]);
-      this.checkSuddenDeathWalls(this.fighters[1]);
+      for (const fighter of this.fighters) {
+        this.checkSuddenDeathWalls(fighter);
+      }
     }
 
-    if (p1WasAir && this.fighters[0].isGrounded) this.spawnDust(this.fighters[0].x, this.fighters[0].y, 7);
-    if (p2WasAir && this.fighters[1].isGrounded) this.spawnDust(this.fighters[1].x, this.fighters[1].y, 7);
+    for (let i = 0; i < this.fighters.length; i++) {
+      if (wasAir[i] && this.fighters[i].isGrounded) {
+        this.spawnDust(this.fighters[i].x, this.fighters[i].y, 7);
+      }
+    }
 
-    this.tickFighterStatuses(this.fighters[0]);
-    this.tickFighterStatuses(this.fighters[1]);
+    for (const fighter of this.fighters) {
+      this.tickFighterStatuses(fighter);
+    }
 
     // Step Mid-Round Supply Drops & Stage Hazards
     this.dropManager.step(
@@ -567,10 +775,22 @@ export class MatchEngine {
     this.hazardManager.step(() => this.sound.playHazardWarn());
     this.resolveStageHazards();
 
-    resolveFighterPushbox(this.fighters[0], this.fighters[1]);
+    // Pushbox separation for all living fighter pairs
+    for (let i = 0; i < this.fighters.length; i++) {
+      for (let j = i + 1; j < this.fighters.length; j++) {
+        resolveFighterPushbox(this.fighters[i], this.fighters[j]);
+      }
+    }
 
-    this.resolveMeleeHit(this.fighters[0], this.fighters[1]);
-    this.resolveMeleeHit(this.fighters[1], this.fighters[0]);
+    // Melee hit resolution (Friendly Fire Off: opposing teams only!)
+    for (const attacker of this.fighters) {
+      if (attacker.state === 'KO') continue;
+      for (const defender of this.fighters) {
+        if (!this.isEnemy(attacker, defender) || defender.state === 'KO') continue;
+        this.resolveMeleeHit(attacker, defender);
+      }
+    }
+
     this.updateProjectiles();
     this.updateDeployables();
     this.updateShockwaves();
@@ -592,7 +812,7 @@ export class MatchEngine {
   private checkSuddenDeathWalls(fighter: Fighter): void {
     if (fighter.state === 'KO' || this.suddenDeathWallInset < 4) return;
     const idx = fighter.playerIndex;
-    if (this.wallBurnCooldown[idx] > 0) return;
+    if ((this.wallBurnCooldown[idx] ?? 0) > 0) return;
 
     const hitLeft = fighter.x <= this.activeStageLeft + 1;
     const hitRight = fighter.x >= this.activeStageRight - 1;
@@ -619,7 +839,8 @@ export class MatchEngine {
       maxLife: 26,
     });
     if (fighter.health <= 0) {
-      this.triggerKo(fighter, pushDir * 4.5, idx === 0 ? 1 : 0);
+      const creditTeam: 0 | 1 = this.teamIndexOf(fighter) === 0 ? 1 : 0;
+      this.triggerKo(fighter, pushDir * 4.5, creditTeam);
     }
   }
 
@@ -861,8 +1082,12 @@ export class MatchEngine {
   private getSpecialContext(): SpecialMoveContext {
     return {
       nextProjectileId: () => this.projectileCounter++,
-      spawnProjectile: (p) => this.projectiles.push(p),
-      spawnShockwave: (s) => this.shockwaves.push(s),
+      spawnProjectile: (p) => this.pushProjectileCapped(p),
+      spawnShockwave: (s) => {
+        const owner = this.fighters[s.ownerIndex];
+        if (!s.teamId && owner) s.teamId = owner.teamId;
+        this.shockwaves.push(s);
+      },
       spawnAfterimage: (a) => this.afterimages.push(a),
       spawnParticles: (list) => this.particles.push(...list),
       spawnRing: (r) => this.rings.push(r),
@@ -875,6 +1100,8 @@ export class MatchEngine {
         this.screenShake = Math.max(this.screenShake, amt);
       },
       showCallout: (banner) => {
+        const owner = this.fighters[banner.playerIndex];
+        if (!banner.teamId && owner) banner.teamId = owner.teamId;
         this.callout = banner;
       },
       playSound: (kind) => this.sound.playSpecial(kind),
@@ -886,6 +1113,8 @@ export class MatchEngine {
       stepRollerCoaster: (caster) => this.stepRollerCoaster(caster),
       executeDeadlockPullPunch: (caster) => this.executeDeadlockPullPunch(caster),
       spawnDeployable: (d) => {
+        const owner = this.fighters[d.ownerIndex];
+        if (!d.teamId && owner) d.teamId = owner.teamId;
         // Replace any existing deployable of the same kind owned by the same fighter to prevent clutter
         this.deployables = this.deployables.filter(
           (ex) => !(ex.kind === d.kind && ex.ownerIndex === d.ownerIndex)
@@ -897,9 +1126,10 @@ export class MatchEngine {
           (pr) => !(pr.behavior === 'oreo_mine' && pr.ownerIndex === ownerIndex)
         );
       },
-      getOpponent: (caster) => this.fighters[caster.playerIndex === 0 ? 1 : 0],
+      getOpponent: (caster) => this.getNearestLivingOpponent(caster, true),
+      getOpponents: (caster) => this.getLivingOpponents(caster),
       applyMotoBurnoutTick: (caster, isFinalHit) => {
-        const opp = this.fighters[caster.playerIndex === 0 ? 1 : 0];
+        const opp = this.getNearestLivingOpponent(caster, true);
         if (opp.state === 'KO' || opp.invulnerableFrames > 0) return;
         const dist = Math.abs(opp.x - caster.x);
         if (dist > 136) return;
@@ -921,7 +1151,7 @@ export class MatchEngine {
         });
       },
       applyGalactusChompTick: (caster, isSpitOut) => {
-        const opp = this.fighters[caster.playerIndex === 0 ? 1 : 0];
+        const opp = this.getNearestLivingOpponent(caster, true);
         if (opp.state === 'KO') return;
         const dmg = isSpitOut
           ? Math.max(7, Math.round(9 * caster.specialDamageMultiplier))
@@ -929,7 +1159,7 @@ export class MatchEngine {
         opp.health = Math.max(0, opp.health - dmg);
         opp.hitFlashFrames = isSpitOut ? 12 : 6;
         opp.hitstunFrames = isSpitOut ? 30 : 12;
-        this.stats[caster.playerIndex].damageDealt += dmg;
+        this.stats[this.teamIndexOf(caster)].damageDealt += dmg;
         this.sound.playHit(isSpitOut);
         if (isSpitOut) {
           opp.vx = caster.facing * 10.5;
@@ -940,89 +1170,93 @@ export class MatchEngine {
         }
         if (opp.health <= 0) {
           opp.eatenByGalactusFrames = 0;
-          this.triggerKo(opp, caster.facing * 9.5, caster.playerIndex);
+          this.triggerKo(opp, caster.facing * 9.5, this.teamIndexOf(caster));
         }
       },
       applyFootBiteHit: (caster) => {
-        const opp = this.fighters[caster.playerIndex === 0 ? 1 : 0];
+        const opp = this.getNearestLivingOpponent(caster, true);
         if (opp.state === 'KO') return;
         const sp = caster.config.specialMove;
         const dmg = Math.max(18, Math.round(sp.damage * caster.specialDamageMultiplier));
         opp.health = Math.max(0, opp.health - dmg);
         opp.hitFlashFrames = 12;
         opp.hitstunFrames = 24;
-        this.stats[caster.playerIndex].damageDealt += dmg;
+        this.stats[this.teamIndexOf(caster)].damageDealt += dmg;
         this.sound.playHit(true);
         if (opp.health <= 0) {
           opp.footBiteLiftedFrames = 0;
-          this.triggerKo(opp, caster.facing * 6.5, caster.playerIndex);
+          this.triggerKo(opp, caster.facing * 6.5, this.teamIndexOf(caster));
         }
       },
       applyFlagKnockback: (caster, centerX, radius) => {
-        const opp = this.fighters[caster.playerIndex === 0 ? 1 : 0];
-        if (opp.state === 'KO' || opp.invulnerableFrames > 0) return;
-        const dist = Math.abs(opp.x - centerX);
-        if (dist > radius) return;
-        const pushDir: 1 | -1 = opp.x >= centerX ? 1 : -1;
-        const sp = caster.config.specialMove;
-        const dmg = Math.max(8, Math.round(sp.damage * caster.specialDamageMultiplier));
-        this.applyDamage(caster, opp, {
-          damage: dmg,
-          knockbackX: pushDir * 9.8,
-          knockbackY: -4.2,
-          hitstunFrames: 24,
-          hitstopFrames: 6,
-          screenShake: 7,
-          isHeavy: true,
-          isSpecial: true,
-          isMelee: false,
-          color: '#3b82f6',
-          hitX: opp.x,
-          hitY: opp.y - 28,
-        });
+        for (const opp of this.getLivingOpponents(caster)) {
+          if (opp.invulnerableFrames > 0) continue;
+          const dist = Math.abs(opp.x - centerX);
+          if (dist > radius) continue;
+          const pushDir: 1 | -1 = opp.x >= centerX ? 1 : -1;
+          const sp = caster.config.specialMove;
+          const dmg = Math.max(8, Math.round(sp.damage * caster.specialDamageMultiplier));
+          this.applyDamage(caster, opp, {
+            damage: dmg,
+            knockbackX: pushDir * 9.8,
+            knockbackY: -4.2,
+            hitstunFrames: 24,
+            hitstopFrames: 6,
+            screenShake: 7,
+            isHeavy: true,
+            isSpecial: true,
+            isMelee: false,
+            color: '#3b82f6',
+            hitX: opp.x,
+            hitY: opp.y - 28,
+          });
+        }
       },
       applyPhoneFlashArc: (caster) => {
-        const opp = this.fighters[caster.playerIndex === 0 ? 1 : 0];
-        if (opp.state === 'KO' || opp.invulnerableFrames > 0 || caster.attackHasConnected) return;
-        // Directional 180-degree semi-circle flash AoE in front of Nadav
+        if (caster.attackHasConnected) return;
         const originX = caster.x + caster.facing * 14;
         const originY = caster.y - 34;
-        const dx = opp.x - originX;
-        const dy = opp.y - 30 - originY;
-        const inFront = dx * caster.facing >= -10;
-        const dist = Math.hypot(dx, dy);
-        if (!inFront || dist > 96) return;
+        let hitAny = false;
+        for (const opp of this.getLivingOpponents(caster)) {
+          if (opp.invulnerableFrames > 0) continue;
+          const dx = opp.x - originX;
+          const dy = opp.y - 30 - originY;
+          const inFront = dx * caster.facing >= -10;
+          const dist = Math.hypot(dx, dy);
+          if (!inFront || dist > 96) continue;
 
-        caster.attackHasConnected = true;
-        const sp = caster.config.specialMove;
-        const dmg = Math.max(
-          20,
-          Math.round(sp.damage * (0.8 + caster.config.stats.power * 0.025) * caster.specialDamageMultiplier)
-        );
-        this.applyDamage(caster, opp, {
-          damage: dmg,
-          knockbackX: caster.facing * 5.8,
-          knockbackY: -3.2,
-          hitstunFrames: 26,
-          hitstopFrames: 8,
-          screenShake: 9,
-          isHeavy: true,
-          isSpecial: true,
-          isMelee: false,
-          color: '#fef08a',
-          hitX: opp.x,
-          hitY: opp.y - 34,
-        });
+          hitAny = true;
+          const sp = caster.config.specialMove;
+          const dmg = Math.max(
+            20,
+            Math.round(sp.damage * (0.8 + caster.config.stats.power * 0.025) * caster.specialDamageMultiplier)
+          );
+          this.applyDamage(caster, opp, {
+            damage: dmg,
+            knockbackX: caster.facing * 5.8,
+            knockbackY: -3.2,
+            hitstunFrames: 26,
+            hitstopFrames: 8,
+            screenShake: 9,
+            isHeavy: true,
+            isSpecial: true,
+            isMelee: false,
+            color: '#fef08a',
+            hitX: opp.x,
+            hitY: opp.y - 34,
+          });
+        }
+        if (hitAny) caster.attackHasConnected = true;
       },
       applyDirectStatus: (caster, kind, durationFrames, directDamage, tickDamage) => {
-        // Direct, undodgeable status effect: bypasses projectiles, i-frames, block, and parry!
-        const opp = this.fighters[caster.playerIndex === 0 ? 1 : 0];
+        // Direct, undodgeable status effect: applies to nearest living opposing fighter!
+        const opp = this.getNearestLivingOpponent(caster, false);
         if (opp.state === 'KO') return;
 
         const dmg = Math.max(0, Math.round(directDamage * caster.specialDamageMultiplier));
         if (dmg > 0) {
           opp.health = Math.max(0, opp.health - dmg);
-          this.stats[caster.playerIndex].damageDealt += dmg;
+          this.stats[this.teamIndexOf(caster)].damageDealt += dmg;
           opp.hitFlashFrames = 8;
         }
 
@@ -1080,7 +1314,7 @@ export class MatchEngine {
         }
 
         if (opp.health <= 0) {
-          this.triggerKo(opp, caster.facing * 4.2, caster.playerIndex);
+          this.triggerKo(opp, caster.facing * 4.2, this.teamIndexOf(caster));
         }
       },
     };
@@ -1093,95 +1327,101 @@ export class MatchEngine {
   }
 
   private executeStinkyRain(caster: Fighter): void {
-    const target = this.fighters[caster.playerIndex === 0 ? 1 : 0];
     this.rainFrames = 240; // 4.0s map-wide rain!
     caster.stinkFrames = 240;
     this.sound.playSpecial('slam');
     this.screenShake = Math.max(this.screenShake, 7);
 
-    if (target.state === 'KO' || target.invulnerableFrames > 0) return;
+    for (const target of this.getLivingOpponents(caster)) {
+      if (target.invulnerableFrames > 0) continue;
 
-    const outcome = this.applyDamage(caster, target, {
-      damage: Math.round((caster.config.specialMove.damage || 8) * caster.specialDamageMultiplier),
-      knockbackX: caster.facing * 2.4,
-      knockbackY: -1.4,
-      hitstunFrames: 12,
-      hitstopFrames: 5,
-      screenShake: 6,
-      isHeavy: false,
-      isSpecial: true,
-      isMelee: false,
-      color: '#84cc16',
-      hitX: target.x,
-      hitY: target.y - 34,
-    });
-
-    // Unless parried, Evyatar's rain stink hypnotizes the enemy to turn around and run away!
-    if (outcome === 'HIT' && target.health > 0) {
-      target.fleeFrames = 210; // 3.5 seconds forced flee!
-      this.particles.push(...createBurstParticles(target.x, target.y - 40, '#84cc16', 18, 1.4, 4.4, -0.02, 'dust', '#38bdf8'));
-      this.floatingTexts.push({
-        x: target.x,
-        y: target.y - 68,
-        vy: -0.75,
-        text: 'STINKY! RUN AWAY!',
-        color: '#bef264',
-        life: 46,
-        maxLife: 46,
+      const outcome = this.applyDamage(caster, target, {
+        damage: Math.round((caster.config.specialMove.damage || 8) * caster.specialDamageMultiplier),
+        knockbackX: caster.facing * 2.4,
+        knockbackY: -1.4,
+        hitstunFrames: 12,
+        hitstopFrames: 5,
+        screenShake: 6,
+        isHeavy: false,
+        isSpecial: true,
+        isMelee: false,
+        color: '#84cc16',
+        hitX: target.x,
+        hitY: target.y - 34,
       });
+
+      // Unless parried, Evyatar's rain stink hypnotizes enemies to turn around and run away!
+      if (outcome === 'HIT' && target.health > 0) {
+        target.fleeFrames = 210; // 3.5 seconds forced flee!
+        this.particles.push(...createBurstParticles(target.x, target.y - 40, '#84cc16', 18, 1.4, 4.4, -0.02, 'dust', '#38bdf8'));
+        this.floatingTexts.push({
+          x: target.x,
+          y: target.y - 68,
+          vy: -0.75,
+          text: 'STINKY! RUN AWAY!',
+          color: '#bef264',
+          life: 46,
+          maxLife: 46,
+        });
+      }
     }
   }
 
   private executeCanadianFlashbang(caster: Fighter): void {
-    const target = this.fighters[caster.playerIndex === 0 ? 1 : 0];
     this.flashbangFrames = 210; // 3.5s blinding Canadian whiteout!
     this.flashbangSource = 'canadian';
     this.flashbangOwnerIndex = caster.playerIndex;
-    caster.blindFrames = 0; // Caster is always immune to own flashbang
+    for (const ally of this.getTeammates(caster)) {
+      ally.blindFrames = 0; // Caster & team are immune to friendly flashbang
+    }
     caster.whiteGlowFrames = 210;
     this.sound.playParry();
     this.sound.playSpecial('uppercut');
     this.screenShake = Math.max(this.screenShake, 9);
 
-    if (target.state === 'KO' || target.invulnerableFrames > 0) return;
+    for (const target of this.getLivingOpponents(caster)) {
+      if (target.invulnerableFrames > 0) continue;
 
-    const outcome = this.applyDamage(caster, target, {
-      damage: Math.round((caster.config.specialMove.damage || 10) * caster.specialDamageMultiplier),
-      knockbackX: caster.facing * 3.5,
-      knockbackY: -2.0,
-      hitstunFrames: 16,
-      hitstopFrames: 6,
-      screenShake: 8,
-      isHeavy: true,
-      isSpecial: true,
-      isMelee: false,
-      color: '#ffffff',
-      hitX: target.x,
-      hitY: target.y - 34,
-    });
-
-    if (outcome === 'HIT' && target.health > 0) {
-      target.blindFrames = 210; // 3.5s blinded!
-      this.floatingTexts.push({
-        x: target.x,
-        y: target.y - 68,
-        vy: -0.75,
-        text: 'FLASHBANGED!',
+      const outcome = this.applyDamage(caster, target, {
+        damage: Math.round((caster.config.specialMove.damage || 10) * caster.specialDamageMultiplier),
+        knockbackX: caster.facing * 3.5,
+        knockbackY: -2.0,
+        hitstunFrames: 16,
+        hitstopFrames: 6,
+        screenShake: 8,
+        isHeavy: true,
+        isSpecial: true,
+        isMelee: false,
         color: '#ffffff',
-        life: 46,
-        maxLife: 46,
+        hitX: target.x,
+        hitY: target.y - 34,
       });
+
+      if (outcome === 'HIT' && target.health > 0) {
+        target.blindFrames = 210; // 3.5s blinded!
+        this.floatingTexts.push({
+          x: target.x,
+          y: target.y - 68,
+          vy: -0.75,
+          text: 'FLASHBANGED!',
+          color: '#ffffff',
+          life: 46,
+          maxLife: 46,
+        });
+      }
     }
   }
 
   private triggerKipaFlashbang(victim: Fighter): void {
     if (victim.state === 'KO') return;
     // Exact same blinding pure-whiteout flashbang as Wajchberg, lasting 2.0 seconds (120 frames)!
-    const casterIdx: 0 | 1 = victim.playerIndex === 0 ? 1 : 0;
+    const caster = this.getNearestLivingOpponent(victim, false);
     this.flashbangFrames = Math.max(this.flashbangFrames, 120);
     this.flashbangSource = 'kipa';
-    this.flashbangOwnerIndex = casterIdx;
-    this.fighters[casterIdx].blindFrames = 0; // Caster is always immune
+    this.flashbangOwnerIndex = caster.playerIndex;
+    for (const ally of this.getTeammates(caster)) {
+      ally.blindFrames = 0;
+    }
     victim.blindFrames = Math.max(victim.blindFrames, 120);
     this.sound.playParry();
     this.sound.playSpecial('uppercut');
@@ -1211,7 +1451,7 @@ export class MatchEngine {
   }
 
   private executeBeerInvite(caster: Fighter): void {
-    const target = this.fighters[caster.playerIndex === 0 ? 1 : 0];
+    const target = this.getNearestLivingOpponent(caster, false);
     this.sound.playSpecial('projectile');
     this.rings.push({
       x: caster.x,
@@ -1236,6 +1476,8 @@ export class MatchEngine {
       return;
     }
 
+    caster.lockedTargetIndex = target.playerIndex;
+    target.lockedByIndex = caster.playerIndex;
     target.beerLureFrames = 140;
     target.vx = 0;
     caster.beerSeqPhase = 'LURE';
@@ -1255,12 +1497,13 @@ export class MatchEngine {
   }
 
   private stepBeerSequence(caster: Fighter): boolean {
-    const target = this.fighters[caster.playerIndex === 0 ? 1 : 0];
+    const target = this.getNearestLivingOpponent(caster, true);
     if (target.state === 'KO' || caster.beerSeqPhase === 'NONE') {
       target.beerLureFrames = 0;
       target.beerDrinkFrames = 0;
       target.beerDrillFrames = 0;
       caster.beerSeqPhase = 'NONE';
+      this.releaseLocksFor(caster);
       return true;
     }
 
@@ -1388,7 +1631,8 @@ export class MatchEngine {
         if (target.health <= 0) {
           target.beerDrillFrames = 0;
           caster.beerSeqPhase = 'NONE';
-          this.triggerKo(target, caster.facing * 6.0, caster.playerIndex);
+          this.releaseLocksFor(caster);
+          this.triggerKo(target, caster.facing * 6.0, this.teamIndexOf(caster));
           return true;
         }
       }
@@ -1400,6 +1644,7 @@ export class MatchEngine {
         target.hitstunFrames = 18;
         target.setState('HITSTUN');
         caster.beerSeqPhase = 'NONE';
+        this.releaseLocksFor(caster);
         this.sound.playHit(true);
         return true;
       }
@@ -1409,7 +1654,6 @@ export class MatchEngine {
   }
 
   private stepRollerCoaster(caster: Fighter): boolean {
-    const target = this.fighters[caster.playerIndex === 0 ? 1 : 0];
     caster.coasterActive = true;
 
     // Wheel rail sparks while riding!
@@ -1431,14 +1675,15 @@ export class MatchEngine {
 
     if (!caster.coasterRidingWithEnemy) {
       caster.vx = caster.facing * 6.8;
-      // Check if Matan scoops up the opponent into the cart!
-      if (target.state !== 'KO' && target.invulnerableFrames <= 0) {
-        const cartRect = {
-          x: caster.x - 20,
-          y: caster.y - 44,
-          w: 40,
-          h: 44,
-        };
+      // Check if Matan scoops up any living opposing fighter into the cart!
+      const cartRect = {
+        x: caster.x - 20,
+        y: caster.y - 44,
+        w: 40,
+        h: 44,
+      };
+      for (const target of this.getLivingOpponents(caster)) {
+        if (target.invulnerableFrames > 0) continue;
         if (rectsOverlap(cartRect, target.getHurtbox())) {
           if (!this.suddenDeathActive && target.isInParryWindow) {
             this.triggerParry(target, caster, target.x, target.y - 30);
@@ -1448,6 +1693,8 @@ export class MatchEngine {
           }
           // Opponent didn't dodge — they hop right into the cart with Matan!
           caster.coasterRidingWithEnemy = true;
+          caster.lockedTargetIndex = target.playerIndex;
+          target.lockedByIndex = caster.playerIndex;
           target.coasterTrappedFrames = 140;
           target.vx = 0;
           target.vy = 0;
@@ -1473,20 +1720,24 @@ export class MatchEngine {
             life: 38,
             maxLife: 38,
           });
+          break;
         }
       }
 
-      const hitWallEmpty =
-        (caster.facing === 1 && caster.x >= this.activeStageRight - 8) ||
-        (caster.facing === -1 && caster.x <= this.activeStageLeft + 8);
-      if (hitWallEmpty || caster.stateFrame >= 92) {
-        caster.vx = -caster.facing * 1.4;
-        caster.coasterActive = false;
-        return true;
+      if (!caster.coasterRidingWithEnemy) {
+        const hitWallEmpty =
+          (caster.facing === 1 && caster.x >= this.activeStageRight - 8) ||
+          (caster.facing === -1 && caster.x <= this.activeStageLeft + 8);
+        if (hitWallEmpty || caster.stateFrame >= 92) {
+          caster.vx = -caster.facing * 1.4;
+          caster.coasterActive = false;
+          return true;
+        }
+        return false;
       }
-      return false;
     }
 
+    const target = this.getNearestLivingOpponent(caster, true);
     // Riding together straight into the stage wall!!
     caster.vx = caster.facing * 8.4;
     caster.invulnerableFrames = Math.max(caster.invulnerableFrames, 4);
@@ -1508,6 +1759,7 @@ export class MatchEngine {
       target.coasterTrappedFrames = 0;
       caster.coasterActive = false;
       caster.coasterRidingWithEnemy = false;
+      this.releaseLocksFor(caster);
 
       if (target.state !== 'KO') {
         const wallDmg = Math.max(
@@ -1562,7 +1814,7 @@ export class MatchEngine {
   }
 
   private executeDeadlockPullPunch(caster: Fighter): void {
-    const target = this.fighters[caster.playerIndex === 0 ? 1 : 0];
+    const target = this.getNearestLivingOpponent(caster, false);
     if (target.state === 'KO') return;
 
     if (Math.abs(target.x - caster.x) > 2) {
@@ -1656,7 +1908,7 @@ export class MatchEngine {
         fighter.guardMeter = GUARD_BREAK_RECOVER_VALUE;
       }
     } else if (fighter.state === 'BLOCK') {
-      this.stats[fighter.playerIndex].blockFrames++;
+      this.stats[this.teamIndexOf(fighter)].blockFrames++;
       fighter.guardMeter = Math.max(0, fighter.guardMeter - GUARD_HOLD_DRAIN);
       fighter.guardRegenDelay = GUARD_REGEN_DELAY_FRAMES;
       if (fighter.guardMeter <= 0) {
@@ -1741,8 +1993,8 @@ export class MatchEngine {
       if (fighter.poisonFrames % 45 === 0) {
         const dmg = fighter.poisonTickDamage;
         fighter.health = Math.max(0, fighter.health - dmg);
-        const oppIdx = fighter.playerIndex === 0 ? 1 : 0;
-        this.stats[oppIdx].damageDealt += dmg;
+        const oppTeam: 0 | 1 = this.teamIndexOf(fighter) === 0 ? 1 : 0;
+        this.stats[oppTeam].damageDealt += dmg;
         fighter.hitFlashFrames = 5;
         this.sound.playHit(false);
         this.rings.push({
@@ -1765,7 +2017,7 @@ export class MatchEngine {
           maxLife: 28,
         });
         if (fighter.health <= 0) {
-          this.triggerKo(fighter, -fighter.facing * 3.5, oppIdx);
+          this.triggerKo(fighter, -fighter.facing * 3.5, oppTeam);
           return;
         }
       }
@@ -1833,8 +2085,8 @@ export class MatchEngine {
 
         const dmg = fighter.glitchTickDamage;
         fighter.health = Math.max(0, fighter.health - dmg);
-        const oppIdx = fighter.playerIndex === 0 ? 1 : 0;
-        this.stats[oppIdx].damageDealt += dmg;
+        const oppTeam: 0 | 1 = this.teamIndexOf(fighter) === 0 ? 1 : 0;
+        this.stats[oppTeam].damageDealt += dmg;
         fighter.hitFlashFrames = 6;
         if (fighter.state === 'IDLE' || fighter.state === 'WALK') {
           fighter.hitstunFrames = 7;
@@ -1862,7 +2114,7 @@ export class MatchEngine {
           maxLife: 26,
         });
         if (fighter.health <= 0) {
-          this.triggerKo(fighter, -fighter.facing * 3.8, oppIdx);
+          this.triggerKo(fighter, -fighter.facing * 3.5, oppTeam);
           return;
         }
       }
@@ -1989,15 +2241,17 @@ export class MatchEngine {
     // Safety cleanup if Peleg or Amit Haimi was interrupted mid-grab/chew
     if (fighter.eatenByGalactusFrames > 0) {
       fighter.eatenByGalactusFrames--;
-      const opp = this.fighters[fighter.playerIndex === 0 ? 1 : 0];
-      if (opp.state !== 'SPECIAL' || opp.galactusChewFrames <= 0) {
+      const holder = this.getLockedPartner(fighter);
+      if (!holder || holder.state !== 'SPECIAL' || holder.galactusChewFrames <= 0) {
         fighter.eatenByGalactusFrames = 0;
+        fighter.lockedByIndex = -1;
       }
     }
     if (fighter.footBiteLiftedFrames > 0) {
-      const opp = this.fighters[fighter.playerIndex === 0 ? 1 : 0];
-      if (opp.state !== 'SPECIAL' || opp.footBiteActiveFrames <= 0) {
+      const holder = this.getLockedPartner(fighter);
+      if (!holder || holder.state !== 'SPECIAL' || holder.footBiteActiveFrames <= 0) {
         fighter.footBiteLiftedFrames = 0;
+        fighter.lockedByIndex = -1;
       }
     }
 
@@ -2015,8 +2269,10 @@ export class MatchEngine {
         fighter.hitstunFrames = 26;
         fighter.vx = (fighter.x >= (STAGE_LEFT + STAGE_RIGHT) / 2 ? 1 : -1) * 4.5;
         fighter.vy = -3.8;
-        if (casterIdx === 0 || casterIdx === 1) {
-          this.stats[casterIdx].damageDealt += dmg;
+        const casterFighter = casterIdx >= 0 ? this.fighters[casterIdx] : undefined;
+        const creditTeam: 0 | 1 | undefined = casterFighter ? this.teamIndexOf(casterFighter) : undefined;
+        if (creditTeam !== undefined) {
+          this.stats[creditTeam].damageDealt += dmg;
         }
         this.hitStopFrames = Math.max(this.hitStopFrames, 8);
         this.screenShake = Math.max(this.screenShake, 10);
@@ -2054,7 +2310,7 @@ export class MatchEngine {
           maxLife: 48,
         });
         if (fighter.health <= 0) {
-          this.triggerKo(fighter, fighter.vx * 1.4, casterIdx === 0 || casterIdx === 1 ? casterIdx : undefined);
+          this.triggerKo(fighter, fighter.vx * 1.4, creditTeam);
         } else {
           fighter.setState('HITSTUN');
         }
@@ -2094,54 +2350,56 @@ export class MatchEngine {
           shape: 'dust',
         });
       }
-      const opp = this.fighters[fighter.playerIndex === 0 ? 1 : 0];
-      if (
-        fighter.scarRamCooldownFrames <= 0 &&
-        opp.state !== 'KO' &&
-        opp.invulnerableFrames <= 0 &&
-        Math.abs(opp.x - fighter.x) <= 36 &&
-        Math.abs(opp.y - fighter.y) <= 44
-      ) {
-        fighter.scarRamCooldownFrames = 48; // ~0.8s per-target ram cooldown!
-        const hitDir: 1 | -1 = Math.abs(fighter.vx) > 0.4 ? (fighter.vx >= 0 ? 1 : -1) : fighter.facing;
-        const dmg = Math.max(12, Math.round(fighter.config.specialMove.damage * fighter.specialDamageMultiplier));
-        this.applyDamage(fighter, opp, {
-          damage: dmg,
-          knockbackX: hitDir * 7.2,
-          knockbackY: -3.2,
-          hitstunFrames: 20,
-          hitstopFrames: 5,
-          screenShake: 6.5,
-          isHeavy: true,
-          isSpecial: true,
-          allowNormalBlock: true,
-          isMelee: false,
-          color: '#fbbf24',
-          hitX: (fighter.x + opp.x) / 2,
-          hitY: fighter.y - 24,
-        });
-        this.floatingTexts.push({
-          x: opp.x,
-          y: opp.y - 66,
-          vy: -0.8,
-          text: 'SCAR RAM!',
-          color: '#fde68a',
-          life: 30,
-          maxLife: 30,
-        });
+      if (fighter.scarRamCooldownFrames <= 0) {
+        for (const opp of this.getLivingOpponents(fighter)) {
+          if (
+            opp.invulnerableFrames <= 0 &&
+            Math.abs(opp.x - fighter.x) <= 36 &&
+            Math.abs(opp.y - fighter.y) <= 44
+          ) {
+            fighter.scarRamCooldownFrames = 48; // ~0.8s ram cooldown!
+            const hitDir: 1 | -1 = Math.abs(fighter.vx) > 0.4 ? (fighter.vx >= 0 ? 1 : -1) : fighter.facing;
+            const dmg = Math.max(12, Math.round(fighter.config.specialMove.damage * fighter.specialDamageMultiplier));
+            this.applyDamage(fighter, opp, {
+              damage: dmg,
+              knockbackX: hitDir * 7.2,
+              knockbackY: -3.2,
+              hitstunFrames: 20,
+              hitstopFrames: 5,
+              screenShake: 6.5,
+              isHeavy: true,
+              isSpecial: true,
+              allowNormalBlock: true,
+              isMelee: false,
+              color: '#fbbf24',
+              hitX: (fighter.x + opp.x) / 2,
+              hitY: fighter.y - 24,
+            });
+            this.floatingTexts.push({
+              x: opp.x,
+              y: opp.y - 66,
+              vy: -0.8,
+              text: 'SCAR RAM!',
+              color: '#fde68a',
+              life: 30,
+              maxLife: 30,
+            });
+            break;
+          }
+        }
       }
     }
 
     // Wexler ("Mogger"): 3.0s MOG BATTLE lock-in sequence!
     if (fighter.mogBattleFrames > 0) {
       fighter.mogBattleFrames--;
-      const opp = this.fighters[fighter.playerIndex === 0 ? 1 : 0];
-      if (fighter.mogBattleWinner && this.phase === 'FIGHTING' && opp.state !== 'KO') {
+      const opp = this.getLockedPartner(fighter) ?? this.getNearestLivingOpponent(fighter, true);
+      if (fighter.mogBattleWinner && this.phase === 'FIGHTING' && opp && opp.state !== 'KO') {
         if (fighter.mogBattleFrames === 120 || fighter.mogBattleFrames === 60) {
           const tickDmg = Math.max(6, Math.round(8 * fighter.specialDamageMultiplier));
           opp.health = Math.max(1, opp.health - tickDmg);
           opp.hitFlashFrames = 8;
-          this.stats[fighter.playerIndex].damageDealt += tickDmg;
+          this.stats[this.teamIndexOf(fighter)].damageDealt += tickDmg;
           this.sound.playHit(false);
           this.screenShake = Math.max(this.screenShake, 4.5);
           this.particles.push(
@@ -2162,7 +2420,7 @@ export class MatchEngine {
           opp.health = Math.max(0, opp.health - finishDmg);
           opp.hitFlashFrames = 14;
           opp.hitstunFrames = 24;
-          this.stats[fighter.playerIndex].damageDealt += finishDmg;
+          this.stats[this.teamIndexOf(fighter)].damageDealt += finishDmg;
           this.sound.playHit(true);
           this.screenShake = Math.max(this.screenShake, 8.5);
           this.rings.push({
@@ -2188,8 +2446,9 @@ export class MatchEngine {
           fighter.mogBattleWinner = false;
           opp.mogBattleFrames = 0;
           opp.mogBattleWinner = false;
+          this.releaseLocksFor(fighter);
           if (opp.health <= 0) {
-            this.triggerKo(opp, sepDir * 7.2, fighter.playerIndex);
+            this.triggerKo(opp, sepDir * 7.2, this.teamIndexOf(fighter));
           } else {
             opp.vx = sepDir * 5.2;
             opp.vy = -2.4;
@@ -2200,19 +2459,20 @@ export class MatchEngine {
         }
       } else if (fighter.mogBattleFrames === 0) {
         fighter.mogBattleWinner = false;
+        this.releaseLocksFor(fighter);
       }
     }
 
     // Stoller ("The Voter"): 5.0s PODIUM DEBATE lock-in sequence!
     if (fighter.debateFrames > 0) {
       fighter.debateFrames--;
-      const opp = this.fighters[fighter.playerIndex === 0 ? 1 : 0];
-      if (fighter.debateWinner && this.phase === 'FIGHTING' && opp.state !== 'KO') {
+      const opp = this.getLockedPartner(fighter) ?? this.getNearestLivingOpponent(fighter, true);
+      if (fighter.debateWinner && this.phase === 'FIGHTING' && opp && opp.state !== 'KO') {
         if (fighter.debateFrames > 20 && fighter.debateFrames % 48 === 0) {
           const lines = ['POINT OF ORDER!', 'CHECK THE POLLS!', 'FACT CHECK!', 'MOTION PASSED!', 'THE VOTERS AGREE!'];
           const speaker = (fighter.debateFrames / 48) % 2 === 0 ? fighter : opp;
           const line = lines[Math.floor(fighter.debateFrames / 48) % lines.length];
-          this.sound.playDialogueBlip(speaker.playerIndex);
+          this.sound.playDialogueBlip(this.teamIndexOf(speaker));
           this.floatingTexts.push({
             x: speaker.x,
             y: speaker.y - 78,
@@ -2233,7 +2493,7 @@ export class MatchEngine {
           opp.health = Math.max(0, opp.health - dmg);
           opp.hitFlashFrames = 14;
           opp.hitstunFrames = 28;
-          this.stats[fighter.playerIndex].damageDealt += dmg;
+          this.stats[this.teamIndexOf(fighter)].damageDealt += dmg;
           this.sound.playHit(true);
           this.screenShake = Math.max(this.screenShake, 9.5);
           this.rings.push({
@@ -2261,8 +2521,9 @@ export class MatchEngine {
           fighter.debateWinner = false;
           opp.debateFrames = 0;
           opp.debateWinner = false;
+          this.releaseLocksFor(fighter);
           if (opp.health <= 0) {
-            this.triggerKo(opp, pushDir * 8.2, fighter.playerIndex);
+            this.triggerKo(opp, pushDir * 8.2, this.teamIndexOf(fighter));
           } else {
             opp.vx = pushDir * 7.6;
             opp.vy = -3.8;
@@ -2272,11 +2533,12 @@ export class MatchEngine {
         }
       } else if (fighter.debateFrames === 0) {
         fighter.debateWinner = false;
+        this.releaseLocksFor(fighter);
       }
     }
   }
 
-  private triggerKo(defender: Fighter, knockbackX: number, attackerIndex?: 0 | 1): void {
+  private triggerKo(defender: Fighter, knockbackX: number, attackerTeamIndex?: 0 | 1): void {
     if (this.config.tutorialMode) {
       defender.health = Math.max(25, Math.round(defender.maxHealth * 0.35));
       return;
@@ -2301,19 +2563,13 @@ export class MatchEngine {
     defender.debateFrames = 0;
     defender.debateWinner = false;
     defender.specialInvulnActive = false;
-    const other = this.fighters[defender.playerIndex === 0 ? 1 : 0];
-    other.eatenByGalactusFrames = 0;
-    other.footBiteLiftedFrames = 0;
-    other.mogBattleFrames = 0;
-    other.mogBattleWinner = false;
-    other.debateFrames = 0;
-    other.debateWinner = false;
+    this.releaseLocksFor(defender);
 
     defender.setState('KO');
     defender.vx = knockbackX;
     defender.vy = -5.8;
-    if (attackerIndex !== undefined) {
-      this.stats[attackerIndex].kos++;
+    if (attackerTeamIndex !== undefined) {
+      this.stats[attackerTeamIndex].kos++;
     }
     this.hitStopFrames = 16;
     this.screenShake = 13;
@@ -2398,7 +2654,7 @@ export class MatchEngine {
     defender.invulnerableFrames = PARRY_FLASH_FRAMES + 2;
     defender.gainMeter(22);
     defender.guardMeter = Math.min(GUARD_MAX, defender.guardMeter + 18);
-    this.stats[defender.playerIndex].parries++;
+    this.stats[this.teamIndexOf(defender)].parries++;
 
     if (attacker && attacker.state !== 'KO') {
       attacker.hitstunFrames = PARRY_ATTACKER_STAGGER_FRAMES;
@@ -2445,6 +2701,7 @@ export class MatchEngine {
   }
 
   private executeThrow(attacker: Fighter, defender: Fighter): void {
+    if (!this.isEnemy(attacker, defender)) return;
     const wasBlocking = defender.state === 'BLOCK';
     attacker.facing = defender.x >= attacker.x ? 1 : -1;
     attacker.setState('THROW');
@@ -2460,8 +2717,9 @@ export class MatchEngine {
     defender.health = Math.max(0, defender.health - dmg);
     attacker.gainMeter(10);
     defender.gainMeter(8);
-    this.stats[attacker.playerIndex].damageDealt += dmg;
-    this.stats[attacker.playerIndex].throwsLanded++;
+    const attackerTeam = this.teamIndexOf(attacker);
+    this.stats[attackerTeam].damageDealt += dmg;
+    this.stats[attackerTeam].throwsLanded++;
 
     this.hitStopFrames = 7;
     this.screenShake = 6.5;
@@ -2493,7 +2751,7 @@ export class MatchEngine {
     });
 
     if (defender.health <= 0) {
-      this.triggerKo(defender, attacker.facing * 7.6, attacker.playerIndex);
+      this.triggerKo(defender, attacker.facing * 7.6, attackerTeam);
     }
   }
 
@@ -2661,7 +2919,7 @@ export class MatchEngine {
       if (fighter.comboBuffered && fighter.stateFrame >= 9) {
         fighter.setState('COMBO_2');
         fighter.vx = fighter.facing * 1.4;
-        this.stats[fighter.playerIndex].lightAttacks++;
+        this.stats[this.teamIndexOf(fighter)].lightAttacks++;
         this.sound.playLightAttack();
         return;
       }
@@ -2693,7 +2951,7 @@ export class MatchEngine {
       if (fighter.comboBuffered && fighter.stateFrame >= 9) {
         fighter.setState('COMBO_3');
         fighter.vx = fighter.facing * 2.2;
-        this.stats[fighter.playerIndex].lightAttacks++;
+        this.stats[this.teamIndexOf(fighter)].lightAttacks++;
         this.sound.playHeavyAttack();
         return;
       }
@@ -2860,7 +3118,7 @@ export class MatchEngine {
         if (Math.abs(opponent.x - fighter.x) > 2) {
           fighter.facing = opponent.x >= fighter.x ? 1 : -1;
         }
-        this.stats[fighter.playerIndex].specialsUsed++;
+        this.stats[this.teamIndexOf(fighter)].specialsUsed++;
         activateSpecialMove(fighter, this.getSpecialContext(), this.config.houseRules.infiniteMeter);
         return;
       }
@@ -2868,7 +3126,7 @@ export class MatchEngine {
       // Airborne attack (Light or Heavy while in the air!)
       if (!fighter.isGrounded && (input.lightPressed || input.heavyPressed)) {
         fighter.setState('AIR_ATTACK');
-        this.stats[fighter.playerIndex].lightAttacks++;
+        this.stats[this.teamIndexOf(fighter)].lightAttacks++;
         this.sound.playLightAttack();
         return;
       }
@@ -2876,7 +3134,7 @@ export class MatchEngine {
       if (input.heavyPressed) {
         fighter.setState('HEAVY_ATTACK');
         if (fighter.isGrounded) fighter.vx = fighter.facing * 1.4;
-        this.stats[fighter.playerIndex].heavyAttacks++;
+        this.stats[this.teamIndexOf(fighter)].heavyAttacks++;
         this.sound.playHeavyAttack();
         return;
       }
@@ -2884,7 +3142,7 @@ export class MatchEngine {
       if (input.lightPressed) {
         fighter.setState('COMBO_1');
         if (fighter.isGrounded) fighter.vx = fighter.facing * 0.9;
-        this.stats[fighter.playerIndex].lightAttacks++;
+        this.stats[this.teamIndexOf(fighter)].lightAttacks++;
         this.sound.playLightAttack();
         return;
       }
@@ -3065,6 +3323,12 @@ export class MatchEngine {
       hitY: number;
     }
   ): 'PARRY' | 'BLOCK' | 'HIT' {
+    // Friendly Fire Off: teammates can never damage or debuff each other
+    if (!this.isEnemy(attacker, defender)) {
+      return 'BLOCK';
+    }
+    const attackerTeam = this.teamIndexOf(attacker);
+
     // 0. SHAHAR SHOAM'S 10s GLASSES DEBUFF: 70% chance every attack misses (evaluated on host!)
     if (attacker.glassesMissFrames > 0 && attacker !== defender && Math.random() < 0.7) {
       this.sound.playLightAttack();
@@ -3093,7 +3357,7 @@ export class MatchEngine {
       const chip = Math.max(1, Math.round(hit.damage * 0.22));
       const guardDrain = hit.isHeavy ? 26 : 14;
       defender.health = Math.max(0, defender.health - chip);
-      this.stats[attacker.playerIndex].damageDealt += chip;
+      this.stats[attackerTeam].damageDealt += chip;
       defender.guardMeter = Math.max(0, defender.guardMeter - guardDrain);
       defender.guardRegenDelay = GUARD_REGEN_DELAY_FRAMES;
       defender.vx = hit.knockbackX * 0.45;
@@ -3138,7 +3402,7 @@ export class MatchEngine {
         });
       }
       if (defender.health <= 0) {
-        this.triggerKo(defender, hit.knockbackX * 1.15, attacker.playerIndex);
+        this.triggerKo(defender, hit.knockbackX * 1.15, attackerTeam);
       }
       return 'BLOCK';
     }
@@ -3148,7 +3412,7 @@ export class MatchEngine {
     const piercedByGorilla = regularBlockAttempt && Boolean(hit.pierceBlock) && !hit.isSpecial;
 
     defender.health = Math.max(0, defender.health - hit.damage);
-    this.stats[attacker.playerIndex].damageDealt += hit.damage;
+    this.stats[attackerTeam].damageDealt += hit.damage;
     // Frozen enemies absorb hits with minimal knockback so they stay locked in place!
     defender.vx = defender.isFrozen ? hit.knockbackX * 0.25 : hit.knockbackX;
     defender.vy = defender.isFrozen ? 0 : hit.knockbackY;
@@ -3158,8 +3422,8 @@ export class MatchEngine {
 
     attacker.comboCount++;
     attacker.comboResetTimer = 75;
-    this.stats[attacker.playerIndex].maxCombo = Math.max(
-      this.stats[attacker.playerIndex].maxCombo,
+    this.stats[attackerTeam].maxCombo = Math.max(
+      this.stats[attackerTeam].maxCombo,
       attacker.comboCount
     );
 
@@ -3229,7 +3493,7 @@ export class MatchEngine {
     });
 
     if (defender.health <= 0) {
-      this.triggerKo(defender, hit.knockbackX * 1.15, attacker.playerIndex);
+      this.triggerKo(defender, hit.knockbackX * 1.15, attackerTeam);
     }
 
     return 'HIT';
@@ -3330,7 +3594,7 @@ export class MatchEngine {
           p.dropCooldown--;
           if (p.dropCooldown <= 0 && p.x >= STAGE_LEFT + 18 && p.x <= STAGE_RIGHT - 18) {
             p.dropCooldown = 11;
-            const target = this.fighters[p.ownerIndex === 0 ? 1 : 0];
+            const target = this.getNearestLivingOpponent(this.fighters[p.ownerIndex], false);
             const signLabels = ['NO!', 'DEMO', 'ZIV!', 'PROTEST', 'STRIKE', 'MARCH'];
             const idx = Math.abs(Math.floor(p.lifeFrames / 11)) % signLabels.length;
             // Aim toward the enemy with tricky staggered horizontal/vertical spread so signs are hard to dodge!
@@ -3392,7 +3656,7 @@ export class MatchEngine {
           p.dropCooldown--;
           if (p.dropCooldown <= 0 && p.x >= STAGE_LEFT + 16 && p.x <= STAGE_RIGHT - 16) {
             p.dropCooldown = 14;
-            const target = this.fighters[p.ownerIndex === 0 ? 1 : 0];
+            const target = this.getNearestLivingOpponent(this.fighters[p.ownerIndex], false);
             const dx = target.x - p.x;
             const clampedVx = Math.max(-6.4, Math.min(6.4, dx / 24 + (Math.random() - 0.5) * 1.4));
             newlySpawned.push({
@@ -3529,7 +3793,7 @@ export class MatchEngine {
         }
       } else if (p.behavior === 'homing_pizza') {
         // Tomer Levi's Papa Louie spinning pizza smoothly chases the opponent for ~8 seconds!
-        const target = this.fighters[p.ownerIndex === 0 ? 1 : 0];
+        const target = this.getNearestLivingOpponent(this.fighters[p.ownerIndex], false);
         if (target.state !== 'KO') {
           const dx = target.x - p.x;
           const dy = target.y - 34 - p.y;
@@ -3611,7 +3875,7 @@ export class MatchEngine {
         }
       } else if (p.behavior === 'homing_bottle') {
         // Yahel's 18+ Beer Bottle actively tracks and steers toward the enemy's live position!
-        const target = this.fighters[p.ownerIndex === 0 ? 1 : 0];
+        const target = this.getNearestLivingOpponent(this.fighters[p.ownerIndex], false);
         if (target.state !== 'KO') {
           const dx = target.x - p.x;
           const dy = target.y - 32 - p.y;
@@ -3870,8 +4134,8 @@ export class MatchEngine {
         continue;
       }
 
-      const target = this.fighters[p.ownerIndex === 0 ? 1 : 0];
       const owner = this.fighters[p.ownerIndex];
+      const ownerTeam = p.teamId ?? owner.teamId;
       const projRect = { x: p.x - p.width / 2, y: p.y - p.height / 2, w: p.width, h: p.height };
 
       // Boomerang caught cleanly by Eyal on its return trip!
@@ -3885,20 +4149,35 @@ export class MatchEngine {
         continue;
       }
 
+      // Friendly Fire Off: only check living opposing-team fighters (ownerIndex !== target.playerIndex && teamId !== target.teamId)
+      let hitTarget: Fighter | null = null;
+      if (!p.hitCooldown || p.hitCooldown <= 0) {
+        for (const candidate of this.fighters) {
+          if (
+            candidate.playerIndex === p.ownerIndex ||
+            candidate.teamId === ownerTeam ||
+            candidate.state === 'KO' ||
+            candidate.invulnerableFrames > 0
+          ) {
+            continue;
+          }
+          if (rectsOverlap(projRect, candidate.getHurtbox())) {
+            hitTarget = candidate;
+            break;
+          }
+        }
+      }
+
       // Dash i-frames (invulnerableFrames > 0) allow passing cleanly straight through projectiles!
-      if (
-        (!p.hitCooldown || p.hitCooldown <= 0) &&
-        target.state !== 'KO' &&
-        target.invulnerableFrames <= 0 &&
-        rectsOverlap(projRect, target.getHurtbox())
-      ) {
+      if (hitTarget) {
+        const target = hitTarget;
         if (p.behavior === 'bomb') {
           this.detonateBomb(p, target);
           this.projectiles.splice(i, 1);
           continue;
         }
         if (p.behavior === 'chisel') {
-          // WEXLER ("Mogger"): Chisel connected! Lock both fighters into a 3.0s MOG BATTLE!
+          // WEXLER ("Mogger"): Chisel connected! Lock ONLY Wexler and the hit opponent into a 3.0s MOG BATTLE!
           const midX = Math.max(STAGE_LEFT + 70, Math.min(STAGE_RIGHT - 70, (owner.x + target.x) / 2));
           const ownerLeft = owner.x <= target.x;
           owner.x = ownerLeft ? midX - 42 : midX + 42;
@@ -3911,6 +4190,8 @@ export class MatchEngine {
           target.vy = 0;
           owner.facing = ownerLeft ? 1 : -1;
           target.facing = ownerLeft ? -1 : 1;
+          owner.lockedTargetIndex = target.playerIndex;
+          target.lockedByIndex = owner.playerIndex;
           owner.mogBattleFrames = 180; // 3.0 seconds!
           owner.mogBattleWinner = true;
           target.mogBattleFrames = 180;
@@ -4096,7 +4377,9 @@ export class MatchEngine {
     }
 
     if (newlySpawned.length > 0) {
-      this.projectiles.push(...newlySpawned);
+      for (const np of newlySpawned) {
+        this.pushProjectileCapped(np);
+      }
     }
   }
 
@@ -4106,31 +4389,41 @@ export class MatchEngine {
       s.x += s.vx;
       s.life--;
 
-      const target = this.fighters[s.ownerIndex === 0 ? 1 : 0];
       const owner = this.fighters[s.ownerIndex];
+      const ownerTeam = s.teamId ?? owner.teamId;
       const rect = { x: s.x - s.width / 2, y: s.y - s.height, w: s.width, h: s.height };
 
-      if (
-        !s.hitApplied &&
-        target.state !== 'KO' &&
-        target.invulnerableFrames <= 0 &&
-        rectsOverlap(rect, target.getHurtbox())
-      ) {
-        s.hitApplied = true;
-        this.applyDamage(owner, target, {
-          damage: s.damage,
-          knockbackX: Math.sign(s.vx) * 5.0,
-          knockbackY: -4.2,
-          hitstunFrames: 20,
-          hitstopFrames: 5,
-          screenShake: 5,
-          isHeavy: true,
-          isSpecial: s.isSpecial ?? true,
-          isMelee: false,
-          color: s.color,
-          hitX: s.x,
-          hitY: s.y - 10,
-        });
+      for (const target of this.fighters) {
+        if (
+          target.playerIndex === s.ownerIndex ||
+          target.teamId === ownerTeam ||
+          target.state === 'KO' ||
+          target.invulnerableFrames > 0
+        ) {
+          continue;
+        }
+        if (s.hitTargetIds?.includes(target.playerIndex)) continue;
+        if (!this.is2v2 && s.hitApplied) continue;
+
+        if (rectsOverlap(rect, target.getHurtbox())) {
+          s.hitApplied = true;
+          if (!s.hitTargetIds) s.hitTargetIds = [];
+          s.hitTargetIds.push(target.playerIndex);
+          this.applyDamage(owner, target, {
+            damage: s.damage,
+            knockbackX: Math.sign(s.vx) * 5.0,
+            knockbackY: -4.2,
+            hitstunFrames: 20,
+            hitstopFrames: 5,
+            screenShake: 5,
+            isHeavy: true,
+            isSpecial: s.isSpecial ?? true,
+            isMelee: false,
+            color: s.color,
+            hitX: s.x,
+            hitY: s.y - 10,
+          });
+        }
       }
 
       if (s.life <= 0 || s.x < STAGE_LEFT - 20 || s.x > STAGE_RIGHT + 20) {
@@ -4143,13 +4436,13 @@ export class MatchEngine {
    * Detonates one of Tamir's bombs on direct hit, floor impact, or fuse expiration.
    * Renders a crisp 8-bit blast ring matching the 58px radial splash radius and applies
    * reduced falloff splash damage without ever double-hitting the same target.
-   * Tamir (owner) is always immune to self-damage.
+   * Owner & teammates are always immune to friendly bomb damage.
    */
   private detonateBomb(p: Projectile, directHitTarget: Fighter | null): void {
     const splashRadius = 58;
     const directRadius = 22;
     const owner = this.fighters[p.ownerIndex];
-    const target = this.fighters[p.ownerIndex === 0 ? 1 : 0];
+    const ownerTeam = p.teamId ?? owner.teamId;
     const cx = p.x;
     const cy = Math.min(GROUND_Y - 6, p.y);
 
@@ -4182,47 +4475,56 @@ export class MatchEngine {
       ...createBurstParticles(cx, cy - 2, '#ef4444', 20, 1.8, 5.4, 0.14, 'spark', '#fde047')
     );
 
-    if (target.state === 'KO' || target.invulnerableFrames > 0) return;
+    for (const target of this.fighters) {
+      if (
+        target.playerIndex === p.ownerIndex ||
+        target.teamId === ownerTeam ||
+        target.state === 'KO' ||
+        target.invulnerableFrames > 0
+      ) {
+        continue;
+      }
 
-    const targetCenterX = target.x;
-    const targetCenterY = target.y - 26;
-    const dist = Math.hypot(targetCenterX - cx, targetCenterY - cy);
+      const targetCenterX = target.x;
+      const targetCenterY = target.y - 26;
+      const dist = Math.hypot(targetCenterX - cx, targetCenterY - cy);
 
-    if (directHitTarget === target || dist <= directRadius) {
-      // Full direct-hit damage (never also applies splash on same detonation!)
-      this.applyDamage(owner, target, {
-        damage: p.damage,
-        knockbackX: (target.x >= cx ? 1 : -1) * p.knockbackX,
-        knockbackY: p.knockbackY,
-        hitstunFrames: 18,
-        hitstopFrames: 5,
-        screenShake: 7,
-        isHeavy: true,
-        isSpecial: true,
-        isMelee: false,
-        color: '#ef4444',
-        hitX: cx,
-        hitY: cy - 10,
-      });
-    } else if (dist <= splashRadius) {
-      // Reduced falloff AoE splash damage + light outward knockback
-      const falloff = 1 - (dist - directRadius) / (splashRadius - directRadius);
-      const splashMult = 0.48 + Math.max(0, Math.min(1, falloff)) * 0.28; // ~48%–76%
-      const splashDmg = Math.max(4, Math.round(p.damage * splashMult));
-      this.applyDamage(owner, target, {
-        damage: splashDmg,
-        knockbackX: (target.x >= cx ? 1 : -1) * (p.knockbackX * 0.58),
-        knockbackY: p.knockbackY * 0.55,
-        hitstunFrames: 11,
-        hitstopFrames: 3,
-        screenShake: 4,
-        isHeavy: false,
-        isSpecial: true,
-        isMelee: false,
-        color: '#fb923c',
-        hitX: cx,
-        hitY: cy - 10,
-      });
+      if (directHitTarget === target || dist <= directRadius) {
+        // Full direct-hit damage (never also applies splash on same detonation!)
+        this.applyDamage(owner, target, {
+          damage: p.damage,
+          knockbackX: (target.x >= cx ? 1 : -1) * p.knockbackX,
+          knockbackY: p.knockbackY,
+          hitstunFrames: 18,
+          hitstopFrames: 5,
+          screenShake: 7,
+          isHeavy: true,
+          isSpecial: true,
+          isMelee: false,
+          color: '#ef4444',
+          hitX: cx,
+          hitY: cy - 10,
+        });
+      } else if (dist <= splashRadius) {
+        // Reduced falloff AoE splash damage + light outward knockback
+        const falloff = 1 - (dist - directRadius) / (splashRadius - directRadius);
+        const splashMult = 0.48 + Math.max(0, Math.min(1, falloff)) * 0.28; // ~48%–76%
+        const splashDmg = Math.max(4, Math.round(p.damage * splashMult));
+        this.applyDamage(owner, target, {
+          damage: splashDmg,
+          knockbackX: (target.x >= cx ? 1 : -1) * (p.knockbackX * 0.58),
+          knockbackY: p.knockbackY * 0.55,
+          hitstunFrames: 11,
+          hitstopFrames: 3,
+          screenShake: 4,
+          isHeavy: false,
+          isSpecial: true,
+          isMelee: false,
+          color: '#fb923c',
+          hitX: cx,
+          hitY: cy - 10,
+        });
+      }
     }
   }
 
@@ -4231,6 +4533,7 @@ export class MatchEngine {
    * and Pinto's CONTRACTOR_TENT intrusion counter-attack.
    */
   private applyScrewdriverDrillTick(caster: Fighter, target: Fighter, dmgOverride?: number): void {
+    if (!this.isEnemy(caster, target)) return;
     const tickDmg =
       dmgOverride ??
       Math.max(
@@ -4238,7 +4541,7 @@ export class MatchEngine {
         Math.round((caster.config.specialMove.damage / 6) * caster.specialDamageMultiplier)
       );
     target.health = Math.max(0, target.health - tickDmg);
-    this.stats[caster.playerIndex].damageDealt += tickDmg;
+    this.stats[this.teamIndexOf(caster)].damageDealt += tickDmg;
     target.hitFlashFrames = 6;
     this.sound.playHit(false);
     this.screenShake = Math.max(this.screenShake, 2.4);
@@ -4274,27 +4577,34 @@ export class MatchEngine {
       life: 24,
       maxLife: 24,
     });
+    if (target.health <= 0) {
+      this.triggerKo(target, caster.facing * 5.0, this.teamIndexOf(caster));
+    }
   }
 
   /**
    * Updates persistent owner-tracked deployables:
-   *  - Pinto's 5s Contractor Tent (heals Pinto inside; triggers reused Toled screwdriver on intrusion)
-   *  - Yohan's Dual FRC Battery + sparking wire trap (2s stun + low DoT with per-target stun cooldown)
+   *  - Pinto's 5s Contractor Tent (heals owner/teammates inside; drills enemy intruders)
+   *  - Yohan's Dual FRC Battery + sparking wire trap (2s stun + low DoT on enemies only)
+   *  - Nuni's Flag House (heals owner/teammates only, never enemies)
    */
   private updateDeployables(): void {
     for (let i = this.deployables.length - 1; i >= 0; i--) {
       const d = this.deployables[i];
       const owner = this.fighters[d.ownerIndex];
-      const opp = this.fighters[d.ownerIndex === 0 ? 1 : 0];
+      const allies = this.getTeammates(owner);
+      const enemies = this.getOpponents(owner);
       d.lifeFrames--;
       if (d.lifeFrames <= 0) {
         if (d.kind === 'tent') {
           // Guarantee clean release of all tent/screwdriver locks on tent expiration!
           owner.pintoDrillFrames = 0;
-          if (owner.beerSeqPhase === 'NONE' && opp.beerDrillFrames > 0) {
-            opp.beerDrillFrames = 0;
-            if (opp.state === 'HITSTUN' && opp.hitstunFrames <= 0) {
-              opp.setState('IDLE');
+          for (const opp of enemies) {
+            if (owner.beerSeqPhase === 'NONE' && opp.beerDrillFrames > 0) {
+              opp.beerDrillFrames = 0;
+              if (opp.state === 'HITSTUN' && opp.hitstunFrames <= 0) {
+                opp.setState('IDLE');
+              }
             }
           }
         }
@@ -4308,51 +4618,59 @@ export class MatchEngine {
       const halfW = d.width / 2;
 
       if (d.kind === 'tent') {
-        const ownerInside = owner.state !== 'KO' && Math.abs(owner.x - d.x) <= halfW && owner.y >= d.y - d.height;
-        const oppInside = opp.state !== 'KO' && Math.abs(opp.x - d.x) <= halfW && opp.y >= d.y - d.height;
-        d.intruderActive = oppInside;
+        const intruder =
+          enemies.find(
+            (opp) => opp.state !== 'KO' && Math.abs(opp.x - d.x) <= halfW && opp.y >= d.y - d.height
+          ) ?? null;
+        d.intruderActive = Boolean(intruder);
 
-        // If opponent stepped out or was knocked out of the tent, immediately release any tent drill lock!
-        if (!oppInside && owner.beerSeqPhase === 'NONE' && opp.beerDrillFrames > 0) {
-          opp.beerDrillFrames = 0;
-          owner.pintoDrillFrames = 0;
-          if (opp.state === 'HITSTUN' && opp.hitstunFrames <= 0) {
-            opp.setState('IDLE');
+        // Release tent drill lock for any enemy outside the tent
+        for (const opp of enemies) {
+          const inside = opp.state !== 'KO' && Math.abs(opp.x - d.x) <= halfW && opp.y >= d.y - d.height;
+          if (!inside && owner.beerSeqPhase === 'NONE' && opp.beerDrillFrames > 0) {
+            opp.beerDrillFrames = 0;
+            if (opp.state === 'HITSTUN' && opp.hitstunFrames <= 0) {
+              opp.setState('IDLE');
+            }
           }
+        }
+        if (!intruder && owner.beerSeqPhase === 'NONE') {
+          owner.pintoDrillFrames = 0;
         }
 
         if (d.tickCooldown > 0) d.tickCooldown--;
 
-        // Inside Tent (Self): Pinto steadily heals HP (clamped to maxHealth, respects 1-HP Sudden Death!)
-        if (
-          ownerInside &&
-          !this.config.houseRules.oneHpSuddenDeath &&
-          owner.health < owner.maxHealth &&
-          d.lifeFrames % 22 === 0
-        ) {
-          const healAmt = Math.min(4, owner.maxHealth - owner.health);
-          owner.health += healAmt;
-          this.floatingTexts.push({
-            x: owner.x + (Math.random() - 0.5) * 12,
-            y: owner.y - 56,
-            vy: -0.65,
-            text: `+${healAmt} HP`,
-            color: '#7bf1a8',
-            life: 22,
-            maxLife: 22,
-          });
-          this.particles.push(
-            ...createBurstParticles(owner.x, owner.y - 30, '#7bf1a8', 4, 0.6, 1.8, -0.05, 'plus', '#ffffff')
-          );
+        // Inside Tent (Owner & Teammates): steadily heal HP (clamped to maxHealth, respects 1-HP Sudden Death!)
+        if (!this.config.houseRules.oneHpSuddenDeath && d.lifeFrames % 22 === 0) {
+          for (const ally of allies) {
+            const allyInside =
+              ally.state !== 'KO' && Math.abs(ally.x - d.x) <= halfW && ally.y >= d.y - d.height;
+            if (allyInside && ally.health < ally.maxHealth) {
+              const healAmt = Math.min(4, ally.maxHealth - ally.health);
+              ally.health += healAmt;
+              this.floatingTexts.push({
+                x: ally.x + (Math.random() - 0.5) * 12,
+                y: ally.y - 56,
+                vy: -0.65,
+                text: `+${healAmt} HP`,
+                color: '#7bf1a8',
+                life: 22,
+                maxLife: 22,
+              });
+              this.particles.push(
+                ...createBurstParticles(ally.x, ally.y - 30, '#7bf1a8', 4, 0.6, 1.8, -0.05, 'plus', '#ffffff')
+              );
+            }
+          }
         }
 
         // Enemy Intrusion: reuse Toled's screwdriver drill attack!
-        if (oppInside && d.tickCooldown <= 0 && opp.invulnerableFrames <= 0) {
+        if (intruder && d.tickCooldown <= 0 && intruder.invulnerableFrames <= 0) {
           d.tickCooldown = 20;
-          owner.facing = opp.x >= owner.x ? 1 : -1;
+          owner.facing = intruder.x >= owner.x ? 1 : -1;
           owner.pintoDrillFrames = 24;
-          opp.beerDrillFrames = 24;
-          this.applyScrewdriverDrillTick(owner, opp);
+          intruder.beerDrillFrames = 24;
+          this.applyScrewdriverDrillTick(owner, intruder);
         }
       } else if (d.kind === 'jamaican_singer') {
         // Caspi ("Hamakpitz"): 8-bit Jamaican singer plays music with floating pixel note particles!
@@ -4372,35 +4690,35 @@ export class MatchEngine {
           });
         }
       } else if (d.kind === 'flag_house') {
-        // Nuni ("The Right Winger"): persistent house next to the Israeli flag heals ONLY Nuni on a 6s (360f) cooldown!
+        // Nuni ("The Right Winger"): persistent house next to the Israeli flag heals ONLY owner/teammates on a 6s (360f) cooldown!
         d.lifeFrames = Math.max(d.lifeFrames, 9999);
         if (d.tickCooldown > 0) d.tickCooldown--;
-        const ownerNear =
-          owner.state !== 'KO' &&
-          Math.abs(owner.x - d.x) <= halfW + 10 &&
-          owner.y >= d.y - 72;
-        if (
-          ownerNear &&
-          d.tickCooldown <= 0 &&
-          !this.config.houseRules.oneHpSuddenDeath &&
-          owner.health < owner.maxHealth
-        ) {
-          const healAmt = Math.min(22, owner.maxHealth - owner.health);
-          owner.health += healAmt;
-          d.tickCooldown = 360; // 6.0 second cooldown!
-          this.sound.playPickup();
-          this.floatingTexts.push({
-            x: owner.x,
-            y: owner.y - 64,
-            vy: -0.75,
-            text: `+${healAmt} HP!`,
-            color: '#7bf1a8',
-            life: 36,
-            maxLife: 36,
-          });
-          this.particles.push(
-            ...createBurstParticles(owner.x, owner.y - 32, '#7bf1a8', 14, 1.0, 3.2, -0.04, 'plus', '#60a5fa')
+        if (d.tickCooldown <= 0 && !this.config.houseRules.oneHpSuddenDeath) {
+          const healTarget = allies.find(
+            (ally) =>
+              ally.state !== 'KO' &&
+              ally.health < ally.maxHealth &&
+              Math.abs(ally.x - d.x) <= halfW + 10 &&
+              ally.y >= d.y - 72
           );
+          if (healTarget) {
+            const healAmt = Math.min(22, healTarget.maxHealth - healTarget.health);
+            healTarget.health += healAmt;
+            d.tickCooldown = 360; // 6.0 second cooldown!
+            this.sound.playPickup();
+            this.floatingTexts.push({
+              x: healTarget.x,
+              y: healTarget.y - 64,
+              vy: -0.75,
+              text: `+${healAmt} HP!`,
+              color: '#7bf1a8',
+              life: 36,
+              maxLife: 36,
+            });
+            this.particles.push(
+              ...createBurstParticles(healTarget.x, healTarget.y - 32, '#7bf1a8', 14, 1.0, 3.2, -0.04, 'plus', '#60a5fa')
+            );
+          }
         }
       } else if (d.kind === 'battery_trap') {
         // Ambient sparking wire arcs
@@ -4419,15 +4737,17 @@ export class MatchEngine {
           });
         }
 
-        const oppOnTrap =
-          opp.state !== 'KO' &&
-          opp.invulnerableFrames <= 0 &&
-          Math.abs(opp.x - d.x) <= halfW &&
-          opp.y >= d.y - d.height;
-
         if (d.tickCooldown > 0) d.tickCooldown--;
 
-        if (oppOnTrap) {
+        let zappedAny = false;
+        for (const opp of enemies) {
+          const oppOnTrap =
+            opp.state !== 'KO' &&
+            opp.invulnerableFrames <= 0 &&
+            Math.abs(opp.x - d.x) <= halfW &&
+            opp.y >= d.y - d.height;
+          if (!oppOnTrap) continue;
+
           // 2.0s stun (120f) with per-target stun cooldown (180f) so trap never infinitely re-stun locks!
           if (opp.trapStunCooldownFrames <= 0) {
             opp.freezeFrames = Math.max(opp.freezeFrames, 120);
@@ -4447,10 +4767,10 @@ export class MatchEngine {
           }
           // Low DoT while standing on the sparking wire
           if (d.tickCooldown <= 0) {
-            d.tickCooldown = 25;
+            zappedAny = true;
             const dotDmg = Math.max(2, Math.round(2 * owner.specialDamageMultiplier));
             opp.health = Math.max(0, opp.health - dotDmg);
-            this.stats[owner.playerIndex].damageDealt += dotDmg;
+            this.stats[this.teamIndexOf(owner)].damageDealt += dotDmg;
             opp.hitFlashFrames = 5;
             this.sound.playHit(false);
             this.floatingTexts.push({
@@ -4462,7 +4782,13 @@ export class MatchEngine {
               life: 20,
               maxLife: 20,
             });
+            if (opp.health <= 0) {
+              this.triggerKo(opp, (opp.x >= d.x ? 1 : -1) * 4.5, this.teamIndexOf(owner));
+            }
           }
+        }
+        if (zappedAny) {
+          d.tickCooldown = 25;
         }
       }
     }
@@ -4512,20 +4838,21 @@ export class MatchEngine {
 
   private checkRoundEnd(): void {
     if (this.config.tutorialMode) return;
-    const p1 = this.fighters[0];
-    const p2 = this.fighters[1];
 
-    const p1Dead = p1.health <= 0;
-    const p2Dead = p2.health <= 0;
+    const teamA = this.fighters.filter((f) => f.teamId === 'A');
+    const teamB = this.fighters.filter((f) => f.teamId === 'B');
+
+    const teamADead = teamA.every((f) => f.health <= 0 || f.state === 'KO');
+    const teamBDead = teamB.every((f) => f.health <= 0 || f.state === 'KO');
     const timeUp = this.timerFrames <= 0;
 
-    if (!p1Dead && !p2Dead && !timeUp) return;
+    if (!teamADead && !teamBDead && !timeUp) return;
 
     // Close-health tie at 0 seconds extends cleanly into Sudden Death overtime!
-    if (timeUp && !p1Dead && !p2Dead) {
-      const p1Pct = p1.health / Math.max(1, p1.maxHealth);
-      const p2Pct = p2.health / Math.max(1, p2.maxHealth);
-      if (Math.abs(p1Pct - p2Pct) < 0.08 && this.suddenDeathWallInset < SUDDEN_DEATH_MAX_INSET - 4) {
+    if (timeUp && !teamADead && !teamBDead) {
+      const aPct = this.getTeamHealthPct('A');
+      const bPct = this.getTeamHealthPct('B');
+      if (Math.abs(aPct - bPct) < 0.08 && this.suddenDeathWallInset < SUDDEN_DEATH_MAX_INSET - 4) {
         this.timerFrames = 10 * FIXED_FPS;
         if (!this.suddenDeathActive) this.activateSuddenDeath();
         return;
@@ -4541,24 +4868,24 @@ export class MatchEngine {
     this.projectiles = this.projectiles.filter((pr) => pr.behavior !== 'banana_rain');
 
     let winner: 0 | 1 | null = null;
-    if (p1Dead && p2Dead) {
+    if (teamADead && teamBDead) {
       this.roundEndReason = 'DRAW';
       winner = null;
-    } else if (p1Dead) {
+    } else if (teamADead) {
       this.roundEndReason = 'KO';
       winner = 1;
-    } else if (p2Dead) {
+    } else if (teamBDead) {
       this.roundEndReason = 'KO';
       winner = 0;
     } else {
-      const p1Pct = p1.health / Math.max(1, p1.maxHealth);
-      const p2Pct = p2.health / Math.max(1, p2.maxHealth);
+      const aPct = this.getTeamHealthPct('A');
+      const bPct = this.getTeamHealthPct('B');
       this.roundEndReason = 'TIME';
-      if (Math.abs(p1Pct - p2Pct) < 0.001) {
+      if (Math.abs(aPct - bPct) < 0.001) {
         winner = null;
         this.roundEndReason = 'DRAW';
       } else {
-        winner = p1Pct > p2Pct ? 0 : 1;
+        winner = aPct > bPct ? 0 : 1;
       }
     }
 
@@ -4568,8 +4895,8 @@ export class MatchEngine {
       if (this.roundMaxDeficit[winner] >= 0.35) {
         this.stats[winner].comebackRoundWon = true;
       }
-      const winFighter = this.fighters[winner];
-      if (!this.config.houseRules.oneHpSuddenDeath && winFighter.health / winFighter.maxHealth >= 0.85) {
+      const winPct = this.getTeamHealthPct(winner === 0 ? 'A' : 'B');
+      if (!this.config.houseRules.oneHpSuddenDeath && winPct >= 0.85) {
         this.stats[winner].flawlessRoundWon = true;
       }
     }

@@ -19,7 +19,7 @@ import {
   STAGE_WIDTH,
 } from './constants';
 import { findLandingPlatform, isOverPlatform } from './platforms';
-import type { FighterConfig, FighterState, Rect, StagePlatform } from './types';
+import type { FighterConfig, FighterState, Rect, StagePlatform, TeamId } from './types';
 
 export interface ActiveHitbox {
   rect: Rect;
@@ -35,7 +35,10 @@ export interface ActiveHitbox {
 }
 
 export class Fighter {
-  public readonly playerIndex: 0 | 1;
+  public readonly playerIndex: number;
+  public readonly teamId: TeamId;
+  public readonly spawnX: number;
+  public readonly spawnFacing: 1 | -1;
   public readonly config: FighterConfig;
 
   public x: number;
@@ -158,7 +161,10 @@ export class Fighter {
   /** Amitai: stored damage for the pending AI Prompt Burst */
   public aiPromptDamage = 0;
   /** Amitai: caster playerIndex for stats/KO credit (-1 when none) */
-  public aiPromptCasterIndex: 0 | 1 | -1 = -1;
+  public aiPromptCasterIndex = -1;
+  /** Single-target lock/cutscene pairing indices (-1 when unlocked) for 4-fighter safety */
+  public lockedTargetIndex = -1;
+  public lockedByIndex = -1;
   /** Scope: remaining frames working on the 8-bit lathe (invincible wind-up) */
   public latheWindupFrames = 0;
   /** Scope: remaining frames thrusting the very long machined metal rod */
@@ -192,28 +198,35 @@ export class Fighter {
   /** Remaining frames where one-way platforms are ignored after pressing Down to drop through (~200ms) */
   public dropThroughFrames = 0;
 
-  constructor(playerIndex: 0 | 1, config: FighterConfig) {
+  constructor(playerIndex: number, config: FighterConfig, teamId?: TeamId, spawnX?: number) {
     this.playerIndex = playerIndex;
+    this.teamId = teamId ?? (playerIndex === 0 ? 'A' : 'B');
     this.config = config;
+    this.spawnFacing = this.teamId === 'A' ? 1 : -1;
+    this.spawnX =
+      spawnX ??
+      (this.teamId === 'A'
+        ? STAGE_WIDTH / 2 - SPAWN_OFFSET_X
+        : STAGE_WIDTH / 2 + SPAWN_OFFSET_X);
     // Rebalanced ~1.85x base HP for 25-45s back-and-forth rounds while preserving stat spread
     this.maxHealth = Math.round(145 + config.stats.health * 10);
     this.health = this.maxHealth;
     this.displayHealth = this.maxHealth;
-    this.x = playerIndex === 0 ? STAGE_WIDTH / 2 - SPAWN_OFFSET_X : STAGE_WIDTH / 2 + SPAWN_OFFSET_X;
+    this.x = this.spawnX;
     this.y = GROUND_Y;
-    this.facing = playerIndex === 0 ? 1 : -1;
+    this.facing = this.spawnFacing;
   }
 
   public resetForRound(oneHpSuddenDeath = false, infiniteMeter = false): void {
     this.maxHealth = oneHpSuddenDeath ? 1 : Math.round(145 + this.config.stats.health * 10);
-    this.x = this.playerIndex === 0 ? STAGE_WIDTH / 2 - SPAWN_OFFSET_X : STAGE_WIDTH / 2 + SPAWN_OFFSET_X;
+    this.x = this.spawnX;
     this.y = GROUND_Y;
     this.vx = 0;
     this.vy = 0;
     this.grounded = true;
     this.onPlatform = false;
     this.dropThroughFrames = 0;
-    this.facing = this.playerIndex === 0 ? 1 : -1;
+    this.facing = this.spawnFacing;
     this.state = 'IDLE';
     this.stateFrame = 0;
     this.health = this.maxHealth;
@@ -271,6 +284,8 @@ export class Fighter {
     this.aiPromptFrames = 0;
     this.aiPromptDamage = 0;
     this.aiPromptCasterIndex = -1;
+    this.lockedTargetIndex = -1;
+    this.lockedByIndex = -1;
     this.latheWindupFrames = 0;
     this.latheThrustFrames = 0;
     this.danceLockFrames = 0;

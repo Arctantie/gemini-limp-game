@@ -19,7 +19,7 @@ export interface ActiveHazard {
   direction: 1 | -1;
   damage: number;
   /** Per-player hit immunity timer so a single hazard doesn't multi-hit every frame */
-  hitCooldowns: [number, number];
+  hitCooldowns: number[];
   /** Auxiliary animation phase (e.g. pendulum angle or crane progress 0..1) */
   progress: number;
 }
@@ -110,8 +110,9 @@ export class StageHazardManager {
 
     for (let i = this.hazards.length - 1; i >= 0; i--) {
       const h = this.hazards[i];
-      if (h.hitCooldowns[0] > 0) h.hitCooldowns[0]--;
-      if (h.hitCooldowns[1] > 0) h.hitCooldowns[1]--;
+      for (let c = 0; c < h.hitCooldowns.length; c++) {
+        if (h.hitCooldowns[c] > 0) h.hitCooldowns[c]--;
+      }
 
       h.timerFrames--;
       if (h.phase === 'TELEGRAPH') {
@@ -251,7 +252,7 @@ export class StageHazardManager {
   }
 
   public evaluateHitForFighter(
-    playerIndex: 0 | 1,
+    playerIndex: number,
     hurtbox: Rect,
     overlaps: (a: Rect, b: Rect) => boolean,
     isBlockingOrDucking = false
@@ -259,7 +260,7 @@ export class StageHazardManager {
     if (this.disabled) return null;
 
     for (const h of this.hazards) {
-      if (h.hitCooldowns[playerIndex] > 0) continue;
+      if ((h.hitCooldowns[playerIndex] ?? 0) > 0) continue;
       if (h.kind === 'PATROL_FLASHLIGHT' && isBlockingOrDucking) continue;
 
       const box = this.getHazardHitbox(h);
@@ -660,7 +661,7 @@ export class StageHazardManager {
       height,
       direction: dir,
       damage: desc.damage,
-      hitCooldowns: [0, 0],
+      hitCooldowns: [0, 0, 0, 0],
       progress: 0,
     });
   }

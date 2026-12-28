@@ -202,7 +202,11 @@ export type FighterState =
   | 'HITSTUN'
   | 'KO';
 
-export type MatchMode = 'CPU' | 'LOCAL_2P' | 'ONLINE_1V1';
+export type TeamId = 'A' | 'B';
+
+export type SlotControl = 'HUMAN' | 'CPU';
+
+export type MatchMode = 'CPU' | 'LOCAL_2P' | 'ONLINE_1V1' | 'TEAM_2V2' | 'ONLINE_2V2';
 
 export type CpuDifficulty = 'easy' | 'medium' | 'hard';
 
@@ -255,6 +259,8 @@ export interface MatchConfig {
   campaignModifiers?: CampaignMatchModifiers;
   /** Interactive Tutorial mode: disables round timeout/KO on dummy, skips rival intro */
   tutorialMode?: boolean;
+  /** Per-slot control assignment for 2v2 mode: [TeamA-1, TeamA-2, TeamB-1, TeamB-2] */
+  teamControls?: SlotControl[];
 }
 
 export type MatchPhase =
@@ -343,7 +349,8 @@ export type DropKind = 'HEAL' | 'FULL_METER' | 'SPEED_BOOST' | 'TRAP';
 export interface ActiveDeployable {
   id: number;
   kind: 'tent' | 'battery_trap' | 'jamaican_singer' | 'flag_house';
-  ownerIndex: 0 | 1;
+  ownerIndex: number;
+  teamId?: TeamId;
   x: number;
   y: number;
   width: number;
@@ -369,7 +376,8 @@ export interface MidRoundDrop {
 
 export interface Projectile {
   id: number;
-  ownerIndex: 0 | 1;
+  ownerIndex: number;
+  teamId?: TeamId;
   x: number;
   y: number;
   vx: number;
@@ -479,7 +487,8 @@ export interface SuperFlash {
 }
 
 export interface Shockwave {
-  ownerIndex: 0 | 1;
+  ownerIndex: number;
+  teamId?: TeamId;
   x: number;
   y: number;
   vx: number;
@@ -490,6 +499,7 @@ export interface Shockwave {
   life: number;
   maxLife: number;
   hitApplied: boolean;
+  hitTargetIds?: number[];
   isSpecial?: boolean;
 }
 
@@ -516,14 +526,15 @@ export interface CalloutBanner {
   fighterName: string;
   moveName: string;
   color: string;
-  playerIndex: 0 | 1;
+  playerIndex: number;
+  teamId?: TeamId;
   framesRemaining: number;
   totalFrames: number;
 }
 
 export interface RivalIntroState {
   lines: [string, string];
-  /** Active speaking beat: 0 = Player 1 speaks, 1 = Player 2 responds */
+  /** Active speaking beat: 0 = Player 1 / Team A speaks, 1 = Player 2 / Team B responds */
   speakerIndex: 0 | 1;
   /** Elapsed frames in the current speaking beat */
   beatFrames: number;
@@ -560,4 +571,5 @@ export interface MatchSummary {
   stats: [PlayerMatchStats, PlayerMatchStats];
   badges: [MatchBadge[], MatchBadge[]];
   winStreaks: [number, number];
+  is2v2?: boolean;
 }
