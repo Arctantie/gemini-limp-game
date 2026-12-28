@@ -2322,13 +2322,30 @@ select {
 
 /* Mobile & Landscape Phone: reclaim 100% height for the game screen! */
 @media (max-width: 960px), (max-height: 520px) {
+  html,
+  body {
+    overscroll-behavior: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
   .controls-legend {
     display: none;
   }
 
+  .match-screen {
+    width: 100dvw;
+    height: 100dvh;
+    max-width: 100dvw;
+    max-height: 100dvh;
+    overflow: hidden;
+    touch-action: none;
+  }
+
+  /* Compact, low-profile translucent corner strips pinned to top-left & top-right safe areas */
   .match-topbar {
     position: absolute;
-    top: max(4px, env(safe-area-inset-top));
+    top: max(3px, env(safe-area-inset-top));
     left: max(6px, env(safe-area-inset-left));
     right: max(6px, env(safe-area-inset-right));
     padding: 0;
@@ -2336,20 +2353,14 @@ select {
     border-bottom: none;
     align-items: flex-start;
     pointer-events: none;
+    z-index: 26;
   }
 
   .match-topbar-left,
   .match-topbar-right {
-    flex-direction: column;
+    flex-direction: row;
     gap: 4px;
-  }
-
-  .match-topbar-left {
-    align-items: flex-start;
-  }
-
-  .match-topbar-right {
-    align-items: flex-end;
+    align-items: center;
   }
 
   .match-topbar-title,
@@ -2361,93 +2372,131 @@ select {
   .match-topbar-left .arcade-btn,
   .match-topbar-right .arcade-btn {
     pointer-events: auto;
-    background: rgba(10, 14, 28, 0.72);
-    border-color: rgba(255, 255, 255, 0.25);
-    color: #e2e8f0;
-    padding: 5px 8px;
-    font-size: 7.5px;
+    background: rgba(8, 13, 26, 0.58);
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    color: rgba(241, 245, 249, 0.9);
+    padding: 3px 6px;
+    font-size: 6.5px;
+    line-height: 1.1;
+    border-radius: 5px;
     box-shadow: none;
+    backdrop-filter: blur(2px);
+    opacity: 0.78;
   }
 
+  .match-topbar-left .arcade-btn:active,
+  .match-topbar-right .arcade-btn:active {
+    opacity: 1;
+  }
+
+  /* Full-viewport edge-to-edge arena canvas (eliminates wasted side letterbox bars) */
   .arena-viewport {
     padding: 0;
-    width: 100vw;
+    width: 100dvw;
     height: 100dvh;
+    overflow: hidden;
   }
 
   .arena-frame {
-    width: min(100vw, calc(100dvh * 16 / 9));
-    height: min(100dvh, calc(100vw * 9 / 16));
+    width: 100dvw;
+    height: 100dvh;
     max-width: none;
+    aspect-ratio: auto;
     border: none;
     box-shadow: none;
   }
 
-  .touch-action-btn {
-    width: 66px;
-    height: 66px;
+  .arena-canvas {
+    width: 100%;
+    height: 100%;
+    image-rendering: pixelated;
   }
 
-  .touch-btn-light {
-    width: 70px;
-    height: 70px;
+  /* Clean, semi-transparent bottom-corner touch controls (safe-area aware) */
+  .touch-controls {
+    padding: 6px max(10px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom))
+      max(10px, env(safe-area-inset-left));
   }
 
-  .touch-btn-dir {
-    width: 52px;
-    height: 46px;
+  .touch-cluster {
+    gap: 5px;
   }
 
+  .touch-btn,
   .touch-joystick-base {
-    width: 122px;
-    height: 122px;
-  }
-}
-
-@media (max-height: 430px) {
-  .touch-action-btn {
-    width: 62px;
-    height: 62px;
+    opacity: 0.68;
+    transition: opacity 0.1s ease, transform 0.08s ease;
   }
 
-  .touch-btn-light {
-    width: 66px;
-    height: 66px;
+  .touch-btn.is-pressed,
+  .touch-joystick-base.is-active {
+    opacity: 0.98;
+  }
+
+  .touch-btn-grab.is-on-cooldown {
+    opacity: 0.44;
+  }
+
+  /* Tighter, thumb-friendly bottom-right combat arc that stays out of the fight center */
+  .touch-grab-row {
+    gap: 6px;
+    padding-right: 4px;
+    min-height: 26px;
+    margin-bottom: 2px;
+  }
+
+  .touch-btn-dash,
+  .touch-btn-grab {
+    min-width: 68px;
+    height: clamp(26px, 7.2dvh, 31px) !important;
+    padding: 0 9px;
+    gap: 4px;
   }
 
   .touch-action-arc {
-    gap: 8px;
+    gap: 6px;
   }
 
   .touch-arc-row {
-    gap: 10px;
+    gap: 8px;
   }
 
-  .touch-btn-dir {
-    width: 50px;
-    height: 42px;
+  .touch-action-btn {
+    width: clamp(44px, 12.6dvh, 54px);
+    height: clamp(44px, 12.6dvh, 54px);
   }
 
-  .touch-dpad-mid-row {
-    gap: 28px;
-  }
-
-  .touch-joystick-base {
-    width: 116px;
-    height: 116px;
-  }
-
-  .touch-joystick-knob {
-    width: 48px;
-    height: 48px;
+  .touch-btn-light {
+    width: clamp(48px, 13.8dvh, 58px);
+    height: clamp(48px, 13.8dvh, 58px);
   }
 
   .touch-glyph {
-    font-size: 14px;
+    font-size: clamp(12px, 3.6dvh, 15px);
   }
 
   .touch-sub {
-    font-size: 6.5px;
+    font-size: 6px;
+  }
+
+  /* Compact bottom-left movement pad / joystick */
+  .touch-joystick-base {
+    width: clamp(94px, 26dvh, 112px);
+    height: clamp(94px, 26dvh, 112px);
+  }
+
+  .touch-joystick-knob {
+    width: clamp(38px, 11dvh, 46px);
+    height: clamp(38px, 11dvh, 46px);
+  }
+
+  .touch-btn-dir {
+    width: clamp(40px, 11dvh, 48px);
+    height: clamp(34px, 9.5dvh, 42px);
+  }
+
+  .touch-dpad-mid-row {
+    gap: 24px;
   }
 }
 

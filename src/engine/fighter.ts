@@ -527,8 +527,8 @@ export class Fighter {
         };
       }
 
-      if (sp.type === 'VIBECODE_GLITCH' && this.stateFrame >= 16 && this.stateFrame <= 28) {
-        // Eitan fires a thin, far-reaching horizontal laser beam across the arena!
+      if (sp.type === 'VIBECODE_GLITCH' && this.stateFrame >= 16 && this.stateFrame <= 148) {
+        // Eitan fires a thin, far-reaching horizontal laser beam across the arena (~2.2s active duration)!
         const w = 640;
         const h = 14;
         const hx = this.facing === 1 ? this.x + 14 : this.x - 14 - w;

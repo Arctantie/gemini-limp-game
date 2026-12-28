@@ -1370,9 +1370,9 @@ function renderSpecialProp(
       ctx.beginPath();
       ctx.arc(lx + 18, ly + 2, chargeR, 0, Math.PI * 2);
       ctx.stroke();
-    } else if (stateFrame <= 33) {
-      // Thin, far-reaching horizontal pixel laser beam spanning the arena with clean fade-out!
-      const fade = stateFrame > 27 ? Math.max(0, 1 - (stateFrame - 27) / 6) : 1;
+    } else if (stateFrame <= 154) {
+      // Thin, far-reaching horizontal pixel laser beam spanning the arena (~2.2s active + 6f fade-out)!
+      const fade = stateFrame > 148 ? Math.max(0, 1 - (stateFrame - 148) / 6) : 1;
       const beamLen = 640;
       const pulse = Math.sin(animTick * 1.1) * 1.2;
       ctx.save();

@@ -576,7 +576,23 @@ export function updateSpecialMove(fighter: Fighter, ctx: SpecialMoveContext): bo
           maxLife: 32,
         });
       }
-      return f >= 36;
+      if (f > 16 && f <= 148 && f % 6 === 0) {
+        // Sustained electric sparks humming along the thin horizontal beam over its +2s extended duration
+        ctx.spawnParticles(
+          createBurstParticles(
+            fighter.x + fighter.facing * (30 + ((f * 37) % 420)),
+            fighter.y - 34,
+            f % 12 === 0 ? '#ffffff' : '#38bdf8',
+            4,
+            0.8,
+            2.6,
+            0.01,
+            'spark',
+            '#c084fc'
+          )
+        );
+      }
+      return f >= 156;
     }
 
     case 'EPILEPSY_FREEZE': {
