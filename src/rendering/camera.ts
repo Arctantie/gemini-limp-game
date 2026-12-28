@@ -11,8 +11,6 @@ import {
 } from '../engine/constants';
 import type { Fighter } from '../engine/fighter';
 
-/** Screen-space anchor where the camera focus point (camX, camY) is projected */
-const SCREEN_ANCHOR_X = VIEW_WIDTH / 2;
 /** Vertically centers camera focus inside the playable area beneath the top HUD bar */
 const SCREEN_ANCHOR_Y = HUD_HEIGHT + (VIEW_HEIGHT - HUD_HEIGHT) / 2; // 161
 
@@ -41,8 +39,8 @@ export class ArenaCamera {
     this.initialized = false;
   }
 
-  public update(fighters: readonly Fighter[], instant = false): void {
-    const { targetX, targetY, targetZoom } = this.computeTarget(fighters);
+  public update(fighters: readonly Fighter[], instant = false, viewWidth = VIEW_WIDTH): void {
+    const { targetX, targetY, targetZoom } = this.computeTarget(fighters, viewWidth);
 
     if (!this.initialized || instant) {
       this.x = targetX;
@@ -59,23 +57,37 @@ export class ArenaCamera {
     this.x += (targetX - this.x) * posLerp;
     this.y += (targetY - this.y) * posLerp;
 
+    // Never zoom out wider than STAGE_WIDTH so out-of-bounds void is never exposed
+    const minSafeZoom = Math.max(CAMERA_MIN_ZOOM, viewWidth / STAGE_WIDTH);
+    if (this.zoom < minSafeZoom) this.zoom = minSafeZoom;
+
     // Re-clamp post-lerp so zooming/panning transitions can never peek outside stage bounds
-    const clamped = this.clampCenter(this.x, this.y, this.zoom);
+    const clamped = this.clampCenter(this.x, this.y, this.zoom, viewWidth);
     this.x = clamped.x;
     this.y = clamped.y;
   }
 
-  public applyTransform(ctx: CanvasRenderingContext2D, shakeX = 0, shakeY = 0): void {
-    ctx.translate(SCREEN_ANCHOR_X + shakeX, SCREEN_ANCHOR_Y + shakeY);
+  public applyTransform(
+    ctx: CanvasRenderingContext2D,
+    shakeX = 0,
+    shakeY = 0,
+    viewWidth = VIEW_WIDTH
+  ): void {
+    ctx.translate(viewWidth / 2 + shakeX, SCREEN_ANCHOR_Y + shakeY);
     ctx.scale(this.zoom, this.zoom);
     ctx.translate(-this.x, -this.y);
   }
 
-  private computeTarget(fighters: readonly Fighter[]): {
+  private computeTarget(
+    fighters: readonly Fighter[],
+    viewWidth: number
+  ): {
     targetX: number;
     targetY: number;
     targetZoom: number;
   } {
+    const minSafeZoom = Math.max(CAMERA_MIN_ZOOM, viewWidth / STAGE_WIDTH);
+
     // Prefer active (non-KO) fighters, falling back to all fighters if everyone is KO
     let tracked = fighters.filter((f) => f.state !== 'KO');
     if (tracked.length === 0) tracked = [...fighters];
@@ -83,7 +95,7 @@ export class ArenaCamera {
       return {
         targetX: STAGE_WIDTH / 2,
         targetY: GROUND_Y - 56,
-        targetZoom: 1.0,
+        targetZoom: Math.max(1.0, minSafeZoom),
       };
     }
 
@@ -108,13 +120,13 @@ export class ArenaCamera {
     const spanY = Math.max(110, boxMaxY - boxMinY);
 
     const playableH = VIEW_HEIGHT - HUD_HEIGHT;
-    const zoomX = VIEW_WIDTH / spanX;
+    const zoomX = viewWidth / spanX;
     const zoomY = playableH / spanY;
-    const targetZoom = Math.max(CAMERA_MIN_ZOOM, Math.min(CAMERA_MAX_ZOOM, Math.min(zoomX, zoomY)));
+    const targetZoom = Math.max(minSafeZoom, Math.min(CAMERA_MAX_ZOOM, Math.min(zoomX, zoomY)));
 
     const rawX = (boxMinX + boxMaxX) / 2;
     const rawY = (boxMinY + boxMaxY) / 2;
-    const clamped = this.clampCenter(rawX, rawY, targetZoom);
+    const clamped = this.clampCenter(rawX, rawY, targetZoom, viewWidth);
 
     return {
       targetX: clamped.x,
@@ -123,8 +135,13 @@ export class ArenaCamera {
     };
   }
 
-  private clampCenter(cx: number, cy: number, zoom: number): { x: number; y: number } {
-    const halfViewW = VIEW_WIDTH / (2 * zoom);
+  private clampCenter(
+    cx: number,
+    cy: number,
+    zoom: number,
+    viewWidth: number
+  ): { x: number; y: number } {
+    const halfViewW = viewWidth / (2 * zoom);
     const minCamX = halfViewW;
     const maxCamX = STAGE_WIDTH - halfViewW;
     const x =

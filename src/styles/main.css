@@ -2342,24 +2342,25 @@ select {
     touch-action: none;
   }
 
-  /* Compact, low-profile translucent corner strips pinned to top-left & top-right safe areas */
+  /* Dedicated slim top utility bar above the arena canvas — ZERO overlap with HP bars, names, or CPU tag */
   .match-topbar {
-    position: absolute;
-    top: max(3px, env(safe-area-inset-top));
-    left: max(6px, env(safe-area-inset-left));
-    right: max(6px, env(safe-area-inset-right));
-    padding: 0;
-    background: transparent;
-    border-bottom: none;
-    align-items: flex-start;
-    pointer-events: none;
+    position: relative;
+    flex-shrink: 0;
+    height: calc(26px + env(safe-area-inset-top));
+    padding: env(safe-area-inset-top) max(8px, env(safe-area-inset-right)) 0
+      max(8px, env(safe-area-inset-left));
+    background: #090e1d;
+    border-bottom: 1px solid rgba(56, 189, 248, 0.28);
+    align-items: center;
+    justify-content: space-between;
+    pointer-events: auto;
     z-index: 26;
   }
 
   .match-topbar-left,
   .match-topbar-right {
     flex-direction: row;
-    gap: 4px;
+    gap: 5px;
     align-items: center;
   }
 
@@ -2372,16 +2373,15 @@ select {
   .match-topbar-left .arcade-btn,
   .match-topbar-right .arcade-btn {
     pointer-events: auto;
-    background: rgba(8, 13, 26, 0.58);
-    border: 1px solid rgba(255, 255, 255, 0.24);
-    color: rgba(241, 245, 249, 0.9);
-    padding: 3px 6px;
+    background: rgba(17, 26, 48, 0.9);
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    color: #f1f5f9;
+    padding: 3px 7px;
     font-size: 6.5px;
     line-height: 1.1;
-    border-radius: 5px;
+    border-radius: 4px;
     box-shadow: none;
-    backdrop-filter: blur(2px);
-    opacity: 0.78;
+    opacity: 0.92;
   }
 
   .match-topbar-left .arcade-btn:active,
@@ -2389,17 +2389,18 @@ select {
     opacity: 1;
   }
 
-  /* Full-viewport edge-to-edge arena canvas (eliminates wasted side letterbox bars) */
+  /* Full-viewport edge-to-edge arena canvas below the slim utility bar (uniform scale via dynamic backing buffer) */
   .arena-viewport {
     padding: 0;
+    flex: 1;
+    min-height: 0;
     width: 100dvw;
-    height: 100dvh;
     overflow: hidden;
   }
 
   .arena-frame {
-    width: 100dvw;
-    height: 100dvh;
+    width: 100%;
+    height: 100%;
     max-width: none;
     aspect-ratio: auto;
     border: none;
@@ -2409,10 +2410,11 @@ select {
   .arena-canvas {
     width: 100%;
     height: 100%;
+    object-fit: contain;
     image-rendering: pixelated;
   }
 
-  /* Clean, semi-transparent bottom-corner touch controls (safe-area aware) */
+  /* Clean, semi-transparent bottom-corner touch controls (safe-area aware, 1:1 circular buttons) */
   .touch-controls {
     padding: 6px max(10px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom))
       max(10px, env(safe-area-inset-left));
@@ -2464,11 +2466,15 @@ select {
   .touch-action-btn {
     width: clamp(44px, 12.6dvh, 54px);
     height: clamp(44px, 12.6dvh, 54px);
+    aspect-ratio: 1 / 1;
+    flex-shrink: 0;
   }
 
   .touch-btn-light {
     width: clamp(48px, 13.8dvh, 58px);
     height: clamp(48px, 13.8dvh, 58px);
+    aspect-ratio: 1 / 1;
+    flex-shrink: 0;
   }
 
   .touch-glyph {
@@ -2479,15 +2485,18 @@ select {
     font-size: 6px;
   }
 
-  /* Compact bottom-left movement pad / joystick */
+  /* Compact bottom-left movement pad / joystick (strict 1:1 circle) */
   .touch-joystick-base {
     width: clamp(94px, 26dvh, 112px);
     height: clamp(94px, 26dvh, 112px);
+    aspect-ratio: 1 / 1;
+    flex-shrink: 0;
   }
 
   .touch-joystick-knob {
     width: clamp(38px, 11dvh, 46px);
     height: clamp(38px, 11dvh, 46px);
+    aspect-ratio: 1 / 1;
   }
 
   .touch-btn-dir {

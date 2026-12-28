@@ -1,4 +1,4 @@
-import { VIEW_HEIGHT, VIEW_WIDTH } from '../engine/constants';
+import { STAGE_WIDTH, VIEW_HEIGHT, VIEW_WIDTH } from '../engine/constants';
 import type { MatchEngine } from '../engine/match';
 import type { LoadedFighterSprites } from '../engine/types';
 import { ArenaCamera } from './camera';
@@ -24,20 +24,25 @@ import {
 } from './stageRenderer';
 
 /**
- * Renders at 2x HD Retro resolution (960x540) mapped cleanly onto the 480x270
- * screen-space HUD and dynamic fighter-tracking world camera with crisp
- * nearest-neighbor sprite rendering.
+ * Renders at 2x HD Retro density (`logicalWidth * 2` x `540`) with strict uniform
+ * scale (`scaleX === scaleY`). On 16:9 desktop this is 960x540 (480x270 logical);
+ * on ultra-wide mobile landscape phones, logicalWidth expands smoothly up to
+ * STAGE_WIDTH (640) so more of the arena background shows on the sides with ZERO
+ * horizontal stretching of sprites, portraits, or HUD elements.
  */
 const RENDER_SCALE = 2;
 
 export class ArenaRenderer {
+  private readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
   private readonly camera = new ArenaCamera();
   private lastMatchRef: MatchEngine | null = null;
   private lastRoundNumber = -1;
+  private logicalWidth = VIEW_WIDTH;
   private frameTick = 0;
 
   constructor(canvas: HTMLCanvasElement) {
+    this.canvas = canvas;
     canvas.width = VIEW_WIDTH * RENDER_SCALE;
     canvas.height = VIEW_HEIGHT * RENDER_SCALE;
     const ctx = canvas.getContext('2d');
@@ -47,13 +52,30 @@ export class ArenaRenderer {
     this.ctx = ctx;
   }
 
+  private syncBackingResolution(): void {
+    const rect = this.canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const aspect = rect.width / rect.height;
+    const targetLogicalW = Math.max(
+      VIEW_WIDTH,
+      Math.min(STAGE_WIDTH, Math.round(VIEW_HEIGHT * aspect))
+    );
+    if (targetLogicalW !== this.logicalWidth) {
+      this.logicalWidth = targetLogicalW;
+      this.canvas.width = targetLogicalW * RENDER_SCALE;
+      this.canvas.height = VIEW_HEIGHT * RENDER_SCALE;
+    }
+  }
+
   public render(
     match: MatchEngine,
     sprites: [LoadedFighterSprites, LoadedFighterSprites],
     localViewerIndex: 0 | 1 | null = null
   ): void {
     this.frameTick++;
+    this.syncBackingResolution();
     const ctx = this.ctx;
+    const viewW = this.logicalWidth;
 
     // Snap camera immediately on a new match or fresh round so there's no swoop glitch
     const isFreshView =
@@ -63,7 +85,7 @@ export class ArenaRenderer {
       this.lastRoundNumber = match.roundNumber;
       this.camera.reset();
     }
-    this.camera.update(match.fighters, isFreshView);
+    this.camera.update(match.fighters, isFreshView, viewW);
 
     ctx.setTransform(RENDER_SCALE, 0, 0, RENDER_SCALE, 0, 0);
     ctx.imageSmoothingEnabled = false;
@@ -77,9 +99,9 @@ export class ArenaRenderer {
       shakeY = Math.round((Math.random() - 0.5) * 2 * match.screenShake * 2) / 2;
     }
 
-    // === WORLD SPACE (BOUNDED FIGHTER-TRACKING CAMERA) ===
+    // === WORLD SPACE (UNIFORM-SCALE BOUNDED FIGHTER-TRACKING CAMERA) ===
     ctx.save();
-    this.camera.applyTransform(ctx, shakeX, shakeY);
+    this.camera.applyTransform(ctx, shakeX, shakeY, viewW);
 
     renderStage(ctx, match.config.stageId, this.frameTick);
     renderStageHazards(ctx, match.hazardManager.hazards, this.frameTick);
@@ -122,12 +144,22 @@ export class ArenaRenderer {
     renderFloatingTexts(ctx, match.floatingTexts);
     ctx.restore();
 
-    // === SCREEN SPACE (480x270 FIXED VIEWPORT OVERLAYS & HUD) ===
+    // === SCREEN SPACE (CENTERED 480x270 HUD WITH UNIFORM ASPECT RATIO) ===
+    const hudOffsetX = Math.round((viewW - VIEW_WIDTH) / 2);
     const hideFlashbangForCaster =
       localViewerIndex !== null && match.flashbangOwnerIndex === localViewerIndex;
-    if (!hideFlashbangForCaster) {
+
+    if (!hideFlashbangForCaster && match.flashbangFrames > 0) {
+      ctx.save();
+      // Cover full expanded viewport width during flashbang
+      ctx.scale(viewW / VIEW_WIDTH, 1);
       renderFlashbangOverlay(ctx, match.flashbangFrames, match.flashbangSource);
+      ctx.restore();
     }
+
+    ctx.save();
+    ctx.translate(hudOffsetX, 0);
     renderHud(ctx, match, sprites, this.frameTick);
+    ctx.restore();
   }
 }
