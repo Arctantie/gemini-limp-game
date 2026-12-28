@@ -64,7 +64,7 @@ export function renderOnlineLobby(
           <div class="online-card-badge badge-host">PLAYER 1 • HOST</div>
           <h2 class="online-card-title">CREATE ROOM</h2>
           <p class="online-card-desc">
-            Start a private 1v1 lobby, share the 5-character code with a friend, and pick the stage &amp; house rules.
+            Start a private lobby (1v1, or 2v2 with up to 4 players), share the 5-character code with friends, and pick the stage &amp; house rules.
           </p>
 
           ${
@@ -97,7 +97,7 @@ export function renderOnlineLobby(
 
         <!-- JOIN ROOM (GUEST — P2) -->
         <article class="online-card online-card-guest">
-          <div class="online-card-badge badge-guest">PLAYER 2 • GUEST</div>
+          <div class="online-card-badge badge-guest">GUEST • P2–P4</div>
           <h2 class="online-card-title">JOIN ROOM</h2>
           <p class="online-card-desc">
             Enter your friend's 5-character room code to connect directly over WebRTC DataChannels.

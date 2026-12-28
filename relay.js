@@ -18,7 +18,7 @@ function sendJson(ws, obj) {
 }
 
 /**
- * Attaches an in-memory 1v1 room relay on `/ws` to any Node HTTP server.
+ * Attaches an in-memory room relay (1 host + up to 3 guests) on `/ws` to any Node HTTP server.
  * Works over standard HTTPS/WSS port 443 so mobile 4G/5G CGNAT and strict Wi-Fi
  * firewalls never block connections.
  */
@@ -28,7 +28,11 @@ export function attachRoomRelay(httpServer) {
     maxPayload: MAX_MESSAGE_BYTES,
   });
 
-  /** @type {Map<string, { host: import('ws').WebSocket | null, guest: import('ws').WebSocket | null, createdAt: number }>} */
+  /**
+   * Room = 1 host + up to `capacity` guests (default 1 for 1v1; host raises to 3 for online 2v2).
+   * Guests occupy stable slots 1..3.
+   * @type {Map<string, { host: import('ws').WebSocket | null, guests: Map<number, import('ws').WebSocket>, capacity: number, createdAt: number }>}
+   */
   const rooms = new Map();
 
   httpServer.on('upgrade', (req, socket, head) => {
@@ -47,7 +51,7 @@ export function attachRoomRelay(httpServer) {
     const now = Date.now();
     for (const [code, room] of rooms.entries()) {
       const hostDead = !room.host || room.host.readyState !== 1;
-      const guestDead = !room.guest || room.guest.readyState !== 1;
+      const guestDead = ![...room.guests.values()].some((g) => g.readyState === 1);
       if ((hostDead && guestDead) || now - room.createdAt > STALE_ROOM_MS) {
         rooms.delete(code);
       }
@@ -93,18 +97,28 @@ export function attachRoomRelay(httpServer) {
       const room = rooms.get(code);
       if (!room) return;
 
-      const peer = role === 'HOST' ? room.guest : room.host;
-      if (role === 'HOST') room.host = null;
-      if (role === 'GUEST') room.guest = null;
-
-      if (peer && peer.readyState === 1) {
-        sendJson(peer, {
-          _relay: 'PEER_LEFT',
-          reason: notifyReason || 'Opponent disconnected from the match.',
-        });
+      if (role === 'HOST') {
+        room.host = null;
+        for (const g of room.guests.values()) {
+          sendJson(g, {
+            _relay: 'PEER_LEFT',
+            reason: notifyReason || 'Host disconnected from the match.',
+          });
+        }
+      } else if (role === 'GUEST') {
+        const slot = ws._slot;
+        if (slot && room.guests.get(slot) === ws) room.guests.delete(slot);
+        if (room.host && room.host.readyState === 1) {
+          sendJson(room.host, {
+            _relay: 'PEER_LEFT',
+            slot,
+            reason: notifyReason || 'A player disconnected from the match.',
+          });
+        }
       }
+      ws._slot = 0;
 
-      if (!room.host && !room.guest) {
+      if (!room.host && room.guests.size === 0) {
         rooms.delete(code);
       }
     };
@@ -120,9 +134,19 @@ export function attachRoomRelay(httpServer) {
         if (!code) return;
         const room = rooms.get(code);
         if (!room) return;
-        const peer = ws._role === 'HOST' ? room.guest : room.host;
-        if (peer && peer.readyState === 1) {
-          peer.send(text);
+        if (ws._role === 'HOST') {
+          // Host -> every guest (snapshots / lobby state are shared)
+          for (const g of room.guests.values()) {
+            if (g.readyState === 1) g.send(text);
+          }
+        } else if (room.host && room.host.readyState === 1) {
+          // Guest -> host, tagged with the guest's slot so the host can tell players apart
+          let out = text;
+          const brace = text.lastIndexOf('}');
+          if (brace > 0 && text.startsWith('{')) {
+            out = `${text.slice(0, brace)},"_slot":${ws._slot}}`;
+          }
+          room.host.send(out);
         }
         return;
       }
@@ -151,10 +175,18 @@ export function attachRoomRelay(httpServer) {
           sendJson(ws, { _relay: 'ERROR', code: 'ROOM_TAKEN', message: 'Room code already in use.' });
           return;
         }
-        rooms.set(code, { host: ws, guest: null, createdAt: Date.now() });
+        rooms.set(code, { host: ws, guests: new Map(), capacity: 1, createdAt: Date.now() });
         ws._roomCode = code;
         ws._role = 'HOST';
         sendJson(ws, { _relay: 'HOSTED', code });
+        return;
+      }
+
+      if (msg._relay === 'CAPACITY') {
+        const room = ws._roomCode ? rooms.get(ws._roomCode) : null;
+        if (room && ws._role === 'HOST') {
+          room.capacity = Math.max(1, Math.min(3, Number(msg.max) || 1));
+        }
         return;
       }
 
@@ -170,20 +202,26 @@ export function attachRoomRelay(httpServer) {
           });
           return;
         }
-        if (room.guest && room.guest.readyState === 1) {
+        for (const [slot, g] of room.guests) {
+          if (g.readyState !== 1) room.guests.delete(slot);
+        }
+        if (room.guests.size >= room.capacity) {
           sendJson(ws, {
             _relay: 'ERROR',
             code: 'ROOM_FULL',
-            message: `Room "${code}" already has 2 players connected.`,
+            message: `Room "${code}" is full (${room.guests.size + 1}/${room.capacity + 1} players).`,
           });
           return;
         }
 
-        room.guest = ws;
+        let slot = 1;
+        while (room.guests.has(slot)) slot++;
+        room.guests.set(slot, ws);
         ws._roomCode = code;
         ws._role = 'GUEST';
-        sendJson(room.host, { _relay: 'PAIRED', role: 'HOST', code });
-        sendJson(ws, { _relay: 'PAIRED', role: 'GUEST', code });
+        ws._slot = slot;
+        sendJson(room.host, { _relay: 'PAIRED', role: 'HOST', code, slot });
+        sendJson(ws, { _relay: 'PAIRED', role: 'GUEST', code, slot });
         return;
       }
 

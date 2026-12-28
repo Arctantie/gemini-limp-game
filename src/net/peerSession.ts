@@ -18,7 +18,12 @@ export type PeerConnectionState =
 
 export interface PeerSessionCallbacks {
   onStateChange: (state: PeerConnectionState, detail?: string) => void;
-  onMessage: (msg: NetMessage) => void;
+  /** `slot` is the sending guest's slot (1..3) when received by the host. */
+  onMessage: (msg: NetMessage, slot?: number) => void;
+  /** Host only: a guest took a slot (1..3). */
+  onPeerJoin?: (slot: number) => void;
+  /** Host only: a guest left a slot while other guests are still connected. */
+  onPeerLeave?: (slot: number) => void;
   onDisconnect: (reason: string) => void;
 }
 
@@ -29,6 +34,7 @@ interface RelayControlMessage {
   _relay: 'HOSTED' | 'PAIRED' | 'PEER_LEFT' | 'ERROR' | 'PONG';
   code?: string;
   role?: NetRole;
+  slot?: number;
   message?: string;
   reason?: string;
 }
@@ -49,6 +55,11 @@ export class PeerSession {
   public role: NetRole | null = null;
   public roomCode = '';
   public state: PeerConnectionState = 'IDLE';
+  /** Guest: my slot (1..3). Host: always 0. */
+  public slot = 0;
+  /** Host: currently connected guest slots. */
+  public guestSlots = new Set<number>();
+  private guestCapacity = 1;
 
   private ws: WebSocket | null = null;
   private wsKeepaliveTimer: number | null = null;
@@ -69,9 +80,23 @@ export class PeerSession {
     return this.state === 'CONNECTED';
   }
 
+  /** Host only: how many guests may join (1 for 1v1, 3 for online 2v2). */
+  public setGuestCapacity(n: number): void {
+    this.guestCapacity = Math.max(1, Math.min(3, n));
+    if (this.role === 'HOST' && this.ws && this.ws.readyState === WebSocket.OPEN) {
+      try {
+        this.ws.send(JSON.stringify({ _relay: 'CAPACITY', max: this.guestCapacity }));
+      } catch {
+        // ignore
+      }
+    }
+  }
+
   public hostRoom(): string {
     this.cleanup();
     this.destroyed = false;
+    this.guestSlots.clear();
+    this.slot = 0;
     this.role = 'HOST';
     this.roomCode = generateRoomCode();
     this.setState('CREATING', `Opening room ${this.roomCode}...`);
@@ -90,6 +115,8 @@ export class PeerSession {
     this.cleanup();
     this.destroyed = false;
     this.role = 'GUEST';
+    this.slot = 0;
+    this.guestSlots.clear();
     this.roomCode = code;
     this.setState('CONNECTING', `Connecting to room ${code}...`);
 
@@ -176,15 +203,24 @@ export class PeerSession {
         if (ctrl._relay === 'PONG') return;
 
         if (ctrl._relay === 'HOSTED') {
+          if (this.guestCapacity > 1) {
+            ws.send(JSON.stringify({ _relay: 'CAPACITY', max: this.guestCapacity }));
+          }
           this.setState('WAITING', 'Waiting for opponent...');
           return;
         }
         if (ctrl._relay === 'PAIRED') {
           this.clearConnectTimer();
-          this.setState('CONNECTED', `Connected to room ${this.roomCode}`);
+          const pairedSlot = ctrl.slot ?? 1;
+          if (this.role === 'HOST') this.guestSlots.add(pairedSlot);
+          else this.slot = pairedSlot;
+          if (this.state !== 'CONNECTED') {
+            this.setState('CONNECTED', `Connected to room ${this.roomCode}`);
+          }
           if (this.role) {
             this.send({ type: 'HELLO', role: this.role });
           }
+          if (this.role === 'HOST') this.cb.onPeerJoin?.(pairedSlot);
           return;
         }
         if (ctrl._relay === 'ERROR') {
@@ -199,6 +235,13 @@ export class PeerSession {
           return;
         }
         if (ctrl._relay === 'PEER_LEFT') {
+          if (this.role === 'HOST' && ctrl.slot) {
+            this.guestSlots.delete(ctrl.slot);
+            if (this.guestSlots.size > 0) {
+              this.cb.onPeerLeave?.(ctrl.slot);
+              return;
+            }
+          }
           this.handleRemoteClose(ctrl.reason || 'Opponent disconnected from the match.');
           return;
         }
@@ -212,7 +255,8 @@ export class PeerSession {
           this.handleRemoteClose(msg.reason ?? 'Opponent left the room.');
           return;
         }
-        this.cb.onMessage(msg);
+        const fromSlot = (parsed as { _slot?: number })._slot;
+        this.cb.onMessage(msg, fromSlot);
       }
     };
 
@@ -354,10 +398,13 @@ export class PeerSession {
     conn.on('open', () => {
       if (this.destroyed) return;
       this.clearConnectTimer();
+      if (this.role === 'HOST') this.guestSlots.add(1);
+      else this.slot = 1;
       this.setState('CONNECTED', `Connected to room ${this.roomCode}`);
       if (this.role) {
         this.send({ type: 'HELLO', role: this.role });
       }
+      if (this.role === 'HOST') this.cb.onPeerJoin?.(1);
     });
 
     conn.on('data', (raw) => {
@@ -368,7 +415,7 @@ export class PeerSession {
           this.handleRemoteClose(msg.reason ?? 'Opponent left the room.');
           return;
         }
-        this.cb.onMessage(msg);
+        this.cb.onMessage(msg, this.role === 'HOST' ? 1 : undefined);
       }
     });
 

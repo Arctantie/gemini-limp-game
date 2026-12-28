@@ -27,6 +27,7 @@ import type {
   MatchSummary,
   SlotControl,
   StageId,
+  InputState,
 } from '../engine/types';
 import {
   deleteCustomFighter,
@@ -194,7 +195,16 @@ export class AvivShowdownApp {
   private onlineStatusMsg = '';
   private onlineErrorMsg: string | null = null;
   private onlineP1Ready = false;
-  private onlineP2Ready = false;
+  /** Ready flags for guest slots 1..3 (index = slot - 1). */
+  private guestReady: boolean[] = [false, false, false];
+  /** Host: connected guest slots (1..3). */
+  private connectedGuests = new Set<number>();
+  private get onlineP2Ready(): boolean {
+    return this.guestReady[0];
+  }
+  private set onlineP2Ready(v: boolean) {
+    this.guestReady[0] = v;
+  }
   private onlineP1Level = this.progression.level;
   private onlineP2Level = 1;
   private onlineMatchSeq = 0;
@@ -204,7 +214,15 @@ export class AvivShowdownApp {
   // Match-scoped P2P sync helpers
   private hostSoundRecorder: HostSoundRecorder | null = null;
   private hostSnapshotBuilder = new HostSnapshotBuilder();
-  private remoteInput = new RemoteInputAssembler();
+  private remoteInputs = new Map<number, RemoteInputAssembler>();
+  private getRemoteInput(slot: number): RemoteInputAssembler {
+    let r = this.remoteInputs.get(slot);
+    if (!r) {
+      r = new RemoteInputAssembler();
+      this.remoteInputs.set(slot, r);
+    }
+    return r;
+  }
   private guestSyncer = new GuestMatchSyncer();
   private guestMatchOverCallback: ((summary: MatchSummary) => void) | null = null;
 
@@ -290,6 +308,61 @@ export class AvivShowdownApp {
 
   private get isOnlineGuest(): boolean {
     return this.isOnlineConnected && this.peer?.role === 'GUEST';
+  }
+
+  private get isOnline2v2(): boolean {
+    return this.onlineFormat === '2v2';
+  }
+
+  /** Maps a relay guest slot (1..3) to its fighter index [A1, A2, B1, B2]. */
+  private fighterSlotForGuest(slot: number): number {
+    if (!this.isOnline2v2) return 1;
+    return slot === 1 ? 2 : slot === 2 ? 1 : 3;
+  }
+
+  /** Fighter index this client plays as online (host = 0). */
+  private get myFighterSlot(): number {
+    return this.isOnlineGuest ? this.fighterSlotForGuest(this.peer?.slot ?? 1) : 0;
+  }
+
+  private getFighterIdAt(i: number): string {
+    return [this.p1Id, this.teamA2Id, this.p2Id, this.teamB2Id][i] ?? this.p1Id;
+  }
+
+  private setFighterIdAt(i: number, id: string): void {
+    if (i === 0) this.p1Id = id;
+    else if (i === 1) this.teamA2Id = id;
+    else if (i === 2) this.p2Id = id;
+    else this.teamB2Id = id;
+  }
+
+  private resetOnlineReady(): void {
+    this.onlineP1Ready = false;
+    this.guestReady = [false, false, false];
+  }
+
+  /** Host: every connected guest has readied up (needs at least one guest). */
+  private allGuestsReady(): boolean {
+    if (this.connectedGuests.size === 0) return false;
+    for (const slot of this.connectedGuests) {
+      if (!this.guestReady[slot - 1]) return false;
+    }
+    return true;
+  }
+
+  /** Per fighter slot [A1, A2, B1, B2]: is a human connected? */
+  private onlineSlotHuman(): boolean[] {
+    const out = [true, false, false, false];
+    for (const g of this.connectedGuests) out[this.fighterSlotForGuest(g)] = true;
+    return out;
+  }
+
+  private onlineSlotReady(): boolean[] {
+    const out = [this.onlineP1Ready, false, false, false];
+    for (const g of this.connectedGuests) {
+      out[this.fighterSlotForGuest(g)] = Boolean(this.guestReady[g - 1]);
+    }
+    return out;
   }
 
   private async preloadAllSprites(): Promise<void> {
@@ -515,7 +588,7 @@ export class AvivShowdownApp {
           return;
         }
         if (ev.confirm) {
-          if (this.isOnlineHost && (!this.onlineP1Ready || !this.onlineP2Ready)) {
+          if (this.isOnlineHost && (!this.onlineP1Ready || !this.allGuestsReady())) {
             (this.root.querySelector('#online-ready-btn') as HTMLButtonElement | null)?.click();
           } else {
             (this.root.querySelector('#next-stage-btn') as HTMLButtonElement | null)?.click();
@@ -609,9 +682,8 @@ export class AvivShowdownApp {
 
           if (state === 'CONNECTED') {
             this.sound.playMenuConfirm();
-            this.mode = 'ONLINE_1V1';
-            this.onlineP1Ready = false;
-            this.onlineP2Ready = false;
+            this.mode = this.onlineFormat === '2v2' ? 'ONLINE_2V2' : 'ONLINE_1V1';
+            this.resetOnlineReady();
             this.guestRequestedRematch = false;
             if (this.peer?.role === 'HOST') {
               this.onlineP1Level = this.progression.level;
@@ -630,11 +702,35 @@ export class AvivShowdownApp {
             this.renderOnlineLobbyScreen();
           }
         },
-        onMessage: (msg) => this.handleNetMessage(msg),
+        onMessage: (msg, slot) => this.handleNetMessage(msg, slot),
+        onPeerJoin: (slot) => {
+          if (this.peer?.role !== 'HOST') return;
+          this.connectedGuests.add(slot);
+          this.guestReady[slot - 1] = false;
+          if (this.screen === 'MATCH') {
+            // Late joiner mid-match: seat them as a spectator until the next lobby.
+            this.broadcastLobbyState();
+            return;
+          }
+          this.broadcastLobbyState();
+          if (this.screen === 'SELECT') this.renderSelectScreen();
+        },
+        onPeerLeave: (slot) => {
+          this.connectedGuests.delete(slot);
+          this.guestReady[slot - 1] = false;
+          this.getRemoteInput(slot).reset();
+          if (this.match && this.match.teamControls.length === 4) {
+            const idx = this.fighterSlotForGuest(slot);
+            this.match.teamControls[idx] = 'CPU';
+          }
+          this.sound.playMenuBlip();
+          this.broadcastLobbyState();
+          if (this.screen === 'SELECT') this.renderSelectScreen();
+        },
         onDisconnect: (reason) => {
+          this.connectedGuests.clear();
           this.stopMatch();
-          this.onlineP1Ready = false;
-          this.onlineP2Ready = false;
+          this.resetOnlineReady();
           this.guestRequestedRematch = false;
           this.onlineErrorMsg = reason;
           this.onlineStatusMsg = '';
@@ -648,14 +744,15 @@ export class AvivShowdownApp {
 
   private disconnectOnlineAndReturnToMenu(): void {
     this.stopMatch();
+    this.connectedGuests.clear();
+    this.remoteInputs.clear();
     if (this.peer) {
       this.peer.disconnect(true, 'Opponent left the lobby.');
     }
     this.peerState = 'IDLE';
     this.onlineErrorMsg = null;
     this.onlineStatusMsg = '';
-    this.onlineP1Ready = false;
-    this.onlineP2Ready = false;
+    this.resetOnlineReady();
     this.guestRequestedRematch = false;
     this.mode = 'CPU';
     this.screen = 'SELECT';
@@ -678,6 +775,8 @@ export class AvivShowdownApp {
       p2Id: this.p2Id,
       p1Ready: this.onlineP1Ready,
       p2Ready: this.onlineP2Ready,
+      guestReady: [...this.guestReady],
+      guestSlots: [...this.connectedGuests],
       stageId: this.stageId,
       houseRules: { ...this.houseRules },
       matchSeq: this.onlineMatchSeq,
@@ -691,7 +790,7 @@ export class AvivShowdownApp {
     this.peer.send(packet);
   }
 
-  private handleNetMessage(msg: NetMessage): void {
+  private handleNetMessage(msg: NetMessage, fromSlot?: number): void {
     if (msg.type === 'HELLO') {
       if (this.isOnlineHost) {
         if (typeof msg.level === 'number' && msg.level >= 1) {
@@ -711,13 +810,14 @@ export class AvivShowdownApp {
     }
 
     if (msg.type === 'GUEST_PICK' && this.isOnlineHost) {
+      const gSlot = fromSlot ?? 1;
       if (this.roster.some((f) => f.id === msg.fighterId)) {
-        this.p2Id = msg.fighterId;
+        this.setFighterIdAt(this.fighterSlotForGuest(gSlot), msg.fighterId);
       }
-      if (typeof msg.level === 'number' && msg.level >= 1) {
+      if (gSlot === 1 && typeof msg.level === 'number' && msg.level >= 1) {
         this.onlineP2Level = Math.min(50, Math.floor(msg.level));
       }
-      this.onlineP2Ready = msg.ready;
+      this.guestReady[gSlot - 1] = msg.ready;
       this.sound.playMenuBlip();
       this.broadcastLobbyState();
       if (this.screen === 'SELECT') {
@@ -746,6 +846,8 @@ export class AvivShowdownApp {
       }
       this.onlineP1Ready = msg.p1Ready;
       this.onlineP2Ready = msg.p2Ready;
+      if (msg.guestReady) this.guestReady = [...msg.guestReady];
+      this.connectedGuests = new Set(msg.guestSlots ?? [1]);
       if (typeof msg.p1Level === 'number' && msg.p1Level >= 1) {
         this.onlineP1Level = Math.min(50, Math.floor(msg.p1Level));
       }
@@ -774,7 +876,7 @@ export class AvivShowdownApp {
     }
 
     if (msg.type === 'GUEST_INPUT' && this.isOnlineHost) {
-      this.remoteInput.receive(msg);
+      this.getRemoteInput(fromSlot ?? 1).receive(msg);
       return;
     }
 
@@ -1085,6 +1187,9 @@ export class AvivShowdownApp {
           this.sound.playMenuConfirm();
           this.onlineErrorMsg = null;
           const peer = this.ensurePeerSession();
+          this.connectedGuests.clear();
+          this.remoteInputs.clear();
+          peer.setGuestCapacity(this.onlineFormat === '2v2' ? 3 : 1);
           peer.hostRoom();
           this.renderOnlineLobbyScreen();
         },
@@ -1135,6 +1240,21 @@ export class AvivShowdownApp {
             onlineFormat: this.onlineFormat,
             p1Level: this.peer.role === 'HOST' ? this.progression.level : this.onlineP1Level,
             p2Level: this.peer.role === 'GUEST' ? this.progression.level : this.onlineP2Level,
+            ...(this.onlineFormat === '2v2'
+              ? (() => {
+                  const mine = this.myFighterSlot as 0 | 1 | 2 | 3;
+                  const human = this.onlineSlotHuman();
+                  return {
+                    slotHuman: human,
+                    slotReady: this.onlineSlotReady(),
+                    slotOwned: this.isOnlineHost
+                      ? human.map((h, i) => i === 0 || !h)
+                      : human.map((_, i) => i === mine),
+                    mySlot: mine,
+                    allReady: this.onlineP1Ready && this.allGuestsReady(),
+                  };
+                })()
+              : {}),
           }
         : undefined;
 
@@ -1202,19 +1322,16 @@ export class AvivShowdownApp {
           this.sound.unlock();
           this.sound.playMenuBlip();
           if (this.isOnlineHost) {
-            if (slot === 1) {
-              this.teamA2Id = fighterId;
-            } else {
-              this.p1Id = fighterId;
-            }
+            this.setFighterIdAt(slot, fighterId);
             this.onlineP1Ready = false;
             this.broadcastLobbyState();
             this.renderSelectScreen();
             return;
           }
           if (this.isOnlineGuest) {
-            this.p2Id = fighterId;
-            this.onlineP2Ready = false;
+            const mine = this.myFighterSlot;
+            this.setFighterIdAt(mine, fighterId);
+            this.guestReady[(this.peer?.slot ?? 1) - 1] = false;
             this.peer?.send({ type: 'GUEST_PICK', fighterId, ready: false });
             this.renderSelectScreen();
             return;
@@ -1248,12 +1365,13 @@ export class AvivShowdownApp {
         },
         onToggleOnlineFormat: (format) => {
           if (!this.isOnlineHost) return;
+          if (format === '1v1' && this.connectedGuests.size > 1) return;
           this.sound.unlock();
           this.sound.playMenuBlip();
           this.onlineFormat = format;
+          this.peer?.setGuestCapacity(format === '2v2' ? 3 : 1);
           this.mode = format === '2v2' ? 'ONLINE_2V2' : 'ONLINE_1V1';
-          this.onlineP1Ready = false;
-          this.onlineP2Ready = false;
+          this.resetOnlineReady();
           this.broadcastLobbyState();
           this.renderSelectScreen();
         },
@@ -1390,11 +1508,12 @@ export class AvivShowdownApp {
             this.broadcastLobbyState();
             this.renderSelectScreen();
           } else if (this.isOnlineGuest) {
-            this.onlineP2Ready = !this.onlineP2Ready;
+            const gi = (this.peer?.slot ?? 1) - 1;
+            this.guestReady[gi] = !this.guestReady[gi];
             this.peer?.send({
               type: 'GUEST_PICK',
-              fighterId: this.p2Id,
-              ready: this.onlineP2Ready,
+              fighterId: this.getFighterIdAt(this.myFighterSlot),
+              ready: this.guestReady[gi],
               level: this.progression.level,
             });
             this.renderSelectScreen();
@@ -1407,7 +1526,7 @@ export class AvivShowdownApp {
         onProceedToStageSelect: () => {
           this.sound.unlock();
           if (this.isOnlineHost) {
-            if (!this.onlineP1Ready || !this.onlineP2Ready) return;
+            if (!this.onlineP1Ready || !this.allGuestsReady()) return;
             this.sound.playMenuConfirm();
             this.screen = 'STAGE_SELECT';
             this.broadcastLobbyState();
@@ -1507,8 +1626,7 @@ export class AvivShowdownApp {
           this.sound.playMenuBlip();
           this.screen = 'SELECT';
           if (this.isOnlineHost) {
-            this.onlineP1Ready = false;
-            this.onlineP2Ready = false;
+            this.resetOnlineReady();
             this.broadcastLobbyState();
           }
           this.renderCurrentScreen();
@@ -1655,7 +1773,7 @@ export class AvivShowdownApp {
     const p1Title = getActiveCampaignTitleText(this.campaignSave);
     const effectiveTeamControls: SlotControl[] | undefined = is2v2
       ? isOnline
-        ? ['HUMAN', 'CPU', 'HUMAN', 'CPU']
+        ? (this.onlineSlotHuman().map((h) => (h ? 'HUMAN' : 'CPU')) as SlotControl[])
         : [...this.teamControls]
       : undefined;
     const playerLevels: [number | null, number | null] = isOnline
@@ -1691,7 +1809,7 @@ export class AvivShowdownApp {
     };
 
     const modePillText = isOnline
-      ? `ONLINE ${is2v2 ? '2V2' : '1V1'} • ${this.peer?.roomCode ?? ''} (${isHost ? 'P1' : 'P2'})`
+      ? `ONLINE ${is2v2 ? '2V2' : '1V1'} • ${this.peer?.roomCode ?? ''} (${isHost ? 'P1' : `P${(this.peer?.slot ?? 1) + 1}`})`
       : is2v2
         ? '2V2 TEAM BRAWL'
         : this.mode === 'CPU'
@@ -1796,7 +1914,7 @@ export class AvivShowdownApp {
             isOnline
               ? `
                 <div class="legend-group">
-                  <span class="legend-tag ${isHost ? 'legend-p1' : 'legend-p2'}">YOU (${isHost ? 'P1' : 'P2'})</span>
+                  <span class="legend-tag ${isHost ? 'legend-p1' : 'legend-p2'}">YOU (${isHost ? 'P1' : `P${(this.peer?.slot ?? 1) + 1}`})</span>
                   <span><kbd>WASD</kbd> / <kbd>↑←↓→</kbd> Move/Jump/Drop</span>
                   <span><kbd>2×↔</kbd> Dash</span>
                   <span><kbd>F</kbd>/<kbd>J</kbd> Combo</span>
@@ -2052,8 +2170,7 @@ export class AvivShowdownApp {
       this.sound.playMenuBlip();
       this.screen = 'SELECT';
       if (isHost) {
-        this.onlineP1Ready = false;
-        this.onlineP2Ready = false;
+        this.resetOnlineReady();
         this.broadcastLobbyState();
       }
       this.renderCurrentScreen();
@@ -2195,7 +2312,7 @@ export class AvivShowdownApp {
 
     const renderer = new ArenaRenderer(canvas);
     this.hostSnapshotBuilder.reset();
-    this.remoteInput.reset();
+    this.remoteInputs.forEach((r) => r.reset());
     this.guestSyncer.reset();
     this.guestMatchOverCallback = isGuest ? showVictoryOverlay : null;
 
@@ -2344,8 +2461,18 @@ export class AvivShowdownApp {
         } else if (isHost) {
           // === ONLINE HOST (P1): Authoritative 60 FPS sim + 30 Hz state snapshots ===
           const p1In = this.input.pollCombinedLocalInput();
-          const p2In = this.remoteInput.consumeFrame();
-          this.match.step(p1In, p2In);
+          if (is2v2) {
+            const teamIn: InputState[] = [p1In, p1In, p1In, p1In];
+            const idleIn = this.getRemoteInput(0).consumeFrame();
+            for (let f = 1; f < 4; f++) teamIn[f] = idleIn;
+            for (const g of this.connectedGuests) {
+              teamIn[this.fighterSlotForGuest(g)] = this.getRemoteInput(g).consumeFrame();
+            }
+            this.match.step(teamIn[0], teamIn[2], teamIn);
+          } else {
+            const p2In = this.getRemoteInput(1).consumeFrame();
+            this.match.step(p1In, p2In);
+          }
           netTick++;
 
           if (netTick % 2 === 0 || pendingSummaryForNet) {
@@ -2391,7 +2518,7 @@ export class AvivShowdownApp {
         if (this.touchControls) {
           const hideForIntro = this.match.phase === 'RIVAL_INTRO' || this.isPaused;
           this.touchControls.element.classList.toggle('is-intro-hidden', hideForIntro);
-          const localFighterIdx = isGuest ? (is2v2 ? 2 : 1) : 0;
+          const localFighterIdx = isGuest ? this.myFighterSlot : 0;
           const localFighter = this.match.fighters[localFighterIdx] ?? this.match.fighters[0];
           this.touchControls.setGrabAvailable(
             this.match.phase === 'FIGHTING' && localFighter.inThrowRange
@@ -2402,9 +2529,7 @@ export class AvivShowdownApp {
       () => {
         if (!this.match) return;
         const localViewerIndex: number | null = isGuest
-          ? is2v2
-            ? 2
-            : 1
+          ? this.myFighterSlot
           : isHost
             ? 0
             : this.mode === 'CPU' || this.mode === 'TEAM_2V2'

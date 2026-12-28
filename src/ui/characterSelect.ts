@@ -20,6 +20,15 @@ export interface OnlineSelectMeta {
   onlineFormat?: '1v1' | '2v2';
   p1Level?: number;
   p2Level?: number;
+  /** Online 2v2 (up to 4 humans): per fighter slot [A1, A2, B1, B2]. */
+  slotHuman?: boolean[];
+  slotReady?: boolean[];
+  /** Fighter slots this client may pick for. */
+  slotOwned?: boolean[];
+  /** The fighter slot this client plays as (host = 0). */
+  mySlot?: 0 | 1 | 2 | 3;
+  /** Every connected human has readied up (2v2). */
+  allReady?: boolean;
 }
 
 export interface CharacterSelectState {
@@ -162,10 +171,23 @@ function buildTeamSlotCard(
   control: SlotControl,
   isFocused: boolean,
   canToggleControl: boolean,
-  onlineRole?: NetRole
+  onlineRole?: NetRole,
+  onlineSlot?: { human: boolean; ready: boolean; mine: boolean }
 ): string {
+  const onlineLabel = onlineSlot
+    ? slot === 0
+      ? onlineSlot.mine
+        ? 'P1 • YOU (HOST)'
+        : 'P1 • HOST'
+      : onlineSlot.human
+        ? `${onlineSlot.mine ? 'YOU' : 'PLAYER'}${slot === 2 ? ' • P2' : slot === 1 ? ' • P3' : ' • P4'}`
+        : slot === 1
+          ? 'CPU ALLY'
+          : 'CPU FOE'
+    : null;
   const label =
-    slot === 0
+    onlineLabel ??
+    (slot === 0
       ? onlineRole
         ? 'P1 • HOST'
         : 'P1 (YOU)'
@@ -181,7 +203,7 @@ function buildTeamSlotCard(
               : 'P3 FOE'
           : control === 'CPU'
             ? 'CPU FOE'
-            : 'P4 FOE';
+            : 'P4 FOE');
 
   return `
     <div class="team-slot-card ${teamId === 'A' ? 'is-team-a' : 'is-team-b'} ${isFocused ? 'is-focused' : ''}" data-team-slot="${slot}" id="team-slot-${slot}">
@@ -190,7 +212,7 @@ function buildTeamSlotCard(
         ${
           canToggleControl && slot !== 0
             ? `<button type="button" class="slot-ctrl-toggle ${control === 'HUMAN' ? 'is-human' : ''}" data-toggle-ctrl="${slot}" id="toggle-ctrl-${slot}" title="Switch between CPU and local Player">${control === 'CPU' ? 'CPU' : 'PLAYER'}</button>`
-            : `<span class="slot-ctrl-fixed">${slot === 0 ? 'PLAYER' : onlineRole && slot === 2 ? 'GUEST' : 'CPU'}</span>`
+            : `<span class="slot-ctrl-fixed">${onlineSlot ? (onlineSlot.human ? (onlineSlot.ready ? 'READY ✓' : 'PLAYER') : 'CPU') : slot === 0 ? 'PLAYER' : onlineRole && slot === 2 ? 'GUEST' : 'CPU'}</span>`
         }
       </div>
       <div class="team-slot-body">
@@ -227,15 +249,40 @@ export function renderCharacterSelect(
   const online = state.online;
   const isOnline = Boolean(online);
   const mySlot: 0 | 1 = online ? (online.role === 'HOST' ? 0 : 1) : state.activeSlot;
+  const slotOwned = online?.slotOwned;
   const myTeamSlot: 0 | 1 | 2 | 3 = online
-    ? online.role === 'HOST'
-      ? state.activeTeamSlot === 1
-        ? 1
-        : 0
-      : 2
+    ? slotOwned
+      ? slotOwned[state.activeTeamSlot]
+        ? state.activeTeamSlot
+        : ((Math.max(0, slotOwned.indexOf(true)) as 0 | 1 | 2 | 3))
+      : online.role === 'HOST'
+        ? state.activeTeamSlot === 1
+          ? 1
+          : 0
+        : 2
     : state.activeTeamSlot;
-  const myReady = online ? (online.role === 'HOST' ? online.p1Ready : online.p2Ready) : false;
-  const bothReady = online ? online.p1Ready && online.p2Ready : true;
+  const myReady = online
+    ? online.slotReady && online.mySlot !== undefined
+      ? Boolean(online.slotReady[online.mySlot])
+      : online.role === 'HOST'
+        ? online.p1Ready
+        : online.p2Ready
+    : false;
+  const bothReady = online
+    ? online.allReady !== undefined && is2v2
+      ? online.allReady
+      : online.p1Ready && online.p2Ready
+    : true;
+  const onlineSlotInfo = (slot: 0 | 1 | 2 | 3) =>
+    online && online.slotHuman
+      ? {
+          human: Boolean(online.slotHuman[slot]),
+          ready: Boolean(online.slotReady?.[slot]),
+          mine: online.mySlot === slot,
+        }
+      : undefined;
+  const teamAReady = Boolean(online?.slotReady && [0, 1].every((i) => !online.slotHuman?.[i] || online.slotReady?.[i]));
+  const teamBReady = Boolean(online?.slotReady && [2, 3].every((i) => !online.slotHuman?.[i] || online.slotReady?.[i]));
   const hasCpuIn2v2 = state.teamControls.some((c) => c === 'CPU');
 
   const p1SlotHint = online
@@ -344,15 +391,15 @@ export function renderCharacterSelect(
           is2v2
             ? `
               <!-- TEAM A (BLUE) PANEL -->
-              <article class="fighter-panel team-panel team-panel-a ${myTeamSlot === 0 || myTeamSlot === 1 ? 'is-focused' : ''} ${online?.p1Ready ? 'is-ready' : ''}" id="team-a-panel">
+              <article class="fighter-panel team-panel team-panel-a ${myTeamSlot === 0 || myTeamSlot === 1 ? 'is-focused' : ''} ${(online?.slotHuman ? teamAReady : online?.p1Ready) ? 'is-ready' : ''}" id="team-a-panel">
                 <div class="panel-header">
                   <span class="slot-tag slot-tag-team-a">TEAM A • BLUE</span>
                   ${online && online.p1Level ? renderLevelBadgeHtml(online.p1Level, { compact: true, id: 'online-p1-level-badge' }) : ''}
-                  <span class="slot-hint">${online ? (online.p1Ready ? 'READY ✓' : 'HOST SIDE') : 'CLICK SLOT TO PICK'}</span>
+                  <span class="slot-hint">${online ? ((online.slotHuman ? teamAReady : online.p1Ready) ? 'READY ✓' : 'TEAM A') : 'CLICK SLOT TO PICK'}</span>
                 </div>
                 <div class="team-slots-stack">
-                  ${buildTeamSlotCard(0, p1, 'A', 'HUMAN', myTeamSlot === 0, false, online?.role)}
-                  ${buildTeamSlotCard(1, a2, 'A', online ? 'CPU' : state.teamControls[1], myTeamSlot === 1, !isOnline, online?.role)}
+                  ${buildTeamSlotCard(0, p1, 'A', 'HUMAN', myTeamSlot === 0, false, online?.role, onlineSlotInfo(0))}
+                  ${buildTeamSlotCard(1, a2, 'A', online ? (online.slotHuman?.[1] ? 'HUMAN' : 'CPU') : state.teamControls[1], myTeamSlot === 1, !isOnline, online?.role, onlineSlotInfo(1))}
                 </div>
               </article>
             `
@@ -408,11 +455,11 @@ export function renderCharacterSelect(
             is2v2
               ? `
                 <div class="slot-switcher slot-switcher-2v2">
-                  <button type="button" id="pick-team-0" data-pick-team-slot="0" class="slot-switch-btn ${myTeamSlot === 0 ? 'is-team-a-active' : ''}" ${online?.role === 'GUEST' ? 'disabled' : ''}>P1</button>
-                  <button type="button" id="pick-team-1" data-pick-team-slot="1" class="slot-switch-btn ${myTeamSlot === 1 ? 'is-team-a-active' : ''}" ${online?.role === 'GUEST' ? 'disabled' : ''}>A2</button>
+                  <button type="button" id="pick-team-0" data-pick-team-slot="0" class="slot-switch-btn ${myTeamSlot === 0 ? 'is-team-a-active' : ''}" ${online && !(online.slotOwned ? online.slotOwned[0] : online.role === 'HOST') ? 'disabled' : ''}>P1</button>
+                  <button type="button" id="pick-team-1" data-pick-team-slot="1" class="slot-switch-btn ${myTeamSlot === 1 ? 'is-team-a-active' : ''}" ${online && !(online.slotOwned ? online.slotOwned[1] : online.role === 'HOST') ? 'disabled' : ''}>A2</button>
                   <span class="vs-emblem">2v2</span>
-                  <button type="button" id="pick-team-2" data-pick-team-slot="2" class="slot-switch-btn ${myTeamSlot === 2 ? 'is-team-b-active' : ''}" ${online?.role === 'HOST' ? 'disabled' : ''}>B1</button>
-                  <button type="button" id="pick-team-3" data-pick-team-slot="3" class="slot-switch-btn ${myTeamSlot === 3 ? 'is-team-b-active' : ''}" ${isOnline ? 'disabled' : ''}>B2</button>
+                  <button type="button" id="pick-team-2" data-pick-team-slot="2" class="slot-switch-btn ${myTeamSlot === 2 ? 'is-team-b-active' : ''}" ${online && !(online.slotOwned ? online.slotOwned[2] : online.role === 'GUEST') ? 'disabled' : ''}>B1</button>
+                  <button type="button" id="pick-team-3" data-pick-team-slot="3" class="slot-switch-btn ${myTeamSlot === 3 ? 'is-team-b-active' : ''}" ${online && !(online.slotOwned ? online.slotOwned[3] : false) ? 'disabled' : ''}>B2</button>
                 </div>
               `
               : `
@@ -517,7 +564,7 @@ export function renderCharacterSelect(
                       class="arcade-btn arcade-btn-primary start-fight-btn"
                       ${bothReady ? '' : 'disabled'}
                     >
-                      ${bothReady ? 'SELECT STAGE ▶' : online.p2Ready ? 'READY UP TO CONTINUE' : 'WAITING FOR P2 READY...'}
+                      ${bothReady ? 'SELECT STAGE ▶' : myReady ? 'WAITING FOR PLAYERS...' : 'READY UP TO CONTINUE'}
                     </button>
                   `
                   : `
@@ -539,15 +586,15 @@ export function renderCharacterSelect(
           is2v2
             ? `
               <!-- TEAM B (RED) PANEL -->
-              <article class="fighter-panel team-panel team-panel-b ${myTeamSlot === 2 || myTeamSlot === 3 ? 'is-focused' : ''} ${online?.p2Ready ? 'is-ready' : ''}" id="team-b-panel">
+              <article class="fighter-panel team-panel team-panel-b ${myTeamSlot === 2 || myTeamSlot === 3 ? 'is-focused' : ''} ${(online?.slotHuman ? teamBReady : online?.p2Ready) ? 'is-ready' : ''}" id="team-b-panel">
                 <div class="panel-header">
                   <span class="slot-tag slot-tag-team-b">TEAM B • RED</span>
                   ${online && online.p2Level ? renderLevelBadgeHtml(online.p2Level, { compact: true, id: 'online-p2-level-badge' }) : ''}
-                  <span class="slot-hint">${online ? (online.p2Ready ? 'READY ✓' : 'GUEST SIDE') : 'CLICK SLOT TO PICK'}</span>
+                  <span class="slot-hint">${online ? ((online.slotHuman ? teamBReady : online.p2Ready) ? 'READY ✓' : 'TEAM B') : 'CLICK SLOT TO PICK'}</span>
                 </div>
                 <div class="team-slots-stack">
-                  ${buildTeamSlotCard(2, p2, 'B', online ? 'HUMAN' : state.teamControls[2], myTeamSlot === 2, !isOnline, online?.role)}
-                  ${buildTeamSlotCard(3, b2, 'B', online ? 'CPU' : state.teamControls[3], myTeamSlot === 3, !isOnline, online?.role)}
+                  ${buildTeamSlotCard(2, p2, 'B', online ? (online.slotHuman ? (online.slotHuman[2] ? 'HUMAN' : 'CPU') : 'HUMAN') : state.teamControls[2], myTeamSlot === 2, !isOnline, online?.role, onlineSlotInfo(2))}
+                  ${buildTeamSlotCard(3, b2, 'B', online ? (online.slotHuman?.[3] ? 'HUMAN' : 'CPU') : state.teamControls[3], myTeamSlot === 3, !isOnline, online?.role, onlineSlotInfo(3))}
                 </div>
               </article>
             `
@@ -688,6 +735,10 @@ export function renderCharacterSelect(
       el.addEventListener('click', () => {
         const slot = Number(el.dataset.teamSlot) as 0 | 1 | 2 | 3;
         if (online) {
+          if (online.slotOwned) {
+            if (online.slotOwned[slot]) cb.onSwitchTeamSlot(slot);
+            return;
+          }
           if (online.role === 'HOST' && (slot === 0 || slot === 1)) cb.onSwitchTeamSlot(slot);
           if (online.role === 'GUEST' && slot === 2) cb.onSwitchTeamSlot(2);
           return;

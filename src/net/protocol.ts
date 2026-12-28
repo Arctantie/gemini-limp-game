@@ -214,6 +214,10 @@ export interface LobbyStatePacket {
   matchSeq: number;
   rematchPending?: boolean;
   onlineFormat?: '1v1' | '2v2';
+  /** Ready flags for guest slots 1..3 (index = slot - 1). */
+  guestReady?: boolean[];
+  /** Currently connected guest slots (1..3). */
+  guestSlots?: number[];
   teamA2Id?: string;
   teamB2Id?: string;
   /** Optional display-only Account Levels synced for lobby/intro badges */
