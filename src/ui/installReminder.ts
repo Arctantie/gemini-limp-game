@@ -2,7 +2,7 @@
  * Cross-platform iOS & Android "Add to Home Screen" (PWA) support and smart install reminder.
  * - Captures Android's single-use `beforeinstallprompt` event early on startup.
  * - Detects iPhone/iPad (iOS) vs Android vs Desktop and suppresses reminders on desktop or standalone mode.
- * - Triggers once after finishing the Tutorial, and after every 4 completed matches.
+ * - Triggers once on first launch (before Tutorial), once after finishing the Tutorial, and after every 4 completed matches.
  */
 
 export interface BeforeInstallPromptEvent extends Event {
@@ -14,6 +14,7 @@ export interface BeforeInstallPromptEvent extends Event {
 export type MobileInstallPlatform = 'ios' | 'android' | 'desktop';
 
 const INSTALLED_KEY = 'aviv_showdown_pwa_installed';
+const INITIAL_PROMPT_KEY = 'hasSeenInitialInstallPrompt';
 const TUTORIAL_REMINDED_KEY = 'aviv_showdown_pwa_tutorial_reminded';
 const FIRST_MATCH_REMINDED_KEY = 'aviv_showdown_pwa_first_match_reminded';
 const MATCHES_SINCE_KEY = 'aviv_showdown_pwa_matches_since';
@@ -112,6 +113,34 @@ function markFirstMatchReminded(): void {
   }
 }
 
+export function hasSeenInitialInstallPrompt(): boolean {
+  try {
+    return window.localStorage.getItem(INITIAL_PROMPT_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export function markInitialInstallPromptSeen(): void {
+  try {
+    window.localStorage.setItem(INITIAL_PROMPT_KEY, 'true');
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+/**
+ * Called on first launch (before the Tutorial prompt).
+ * Fires once on eligible non-standalone mobile browsers (iPhone / Android).
+ */
+export function maybeShowInitialInstallReminder(onClose?: () => void): boolean {
+  if (!canShowInstallReminder()) return false;
+  if (hasSeenInitialInstallPrompt()) return false;
+  markInitialInstallPromptSeen();
+  openInstallReminderModal(onClose);
+  return true;
+}
+
 /**
  * Called when the player completes or finishes the Interactive Tutorial.
  * Fires the install reminder once (persisted in localStorage) on eligible mobile browsers.
@@ -164,9 +193,16 @@ export function openInstallReminderModal(onClose?: () => void): () => void {
   const hasOneTapAndroid = platform === 'android' && deferredInstallPrompt !== null;
   const iconSrc = platform === 'ios' ? '/icons/apple-touch-icon.png' : '/icons/icon-192.png';
 
+  const benefitCopyHtml = `
+    <p class="install-copy">
+      Adding <strong>Aviv Showdown</strong> to your Home Screen <strong>improves the experience</strong> with fullscreen landscape play, no browser bars, faster launch, and cleaner controls.
+    </p>
+  `;
+
   const bodyHtml =
     platform === 'ios'
       ? `
+        ${benefitCopyHtml}
         <div class="install-steps">
           <div class="install-step">
             <span class="install-step-num">1</span>
@@ -174,17 +210,14 @@ export function openInstallReminderModal(onClose?: () => void): () => void {
           </div>
           <div class="install-step">
             <span class="install-step-num">2</span>
-            <span>Scroll &amp; tap <strong>"Add to Home Screen"</strong> for fullscreen landscape play!</span>
+            <span>Scroll &amp; tap <strong>"Add to Home Screen"</strong></span>
           </div>
         </div>
       `
       : hasOneTapAndroid
-        ? `
-          <p class="install-copy">
-            Install <strong>Aviv Showdown</strong> to your Home Screen for instant fullscreen landscape play—no browser bars!
-          </p>
-        `
+        ? benefitCopyHtml
         : `
+          ${benefitCopyHtml}
           <div class="install-steps">
             <div class="install-step">
               <span class="install-step-num">1</span>
@@ -192,7 +225,7 @@ export function openInstallReminderModal(onClose?: () => void): () => void {
             </div>
             <div class="install-step">
               <span class="install-step-num">2</span>
-              <span>Tap <strong>"Install"</strong> or <strong>"Add to Home Screen"</strong> for fullscreen landscape play!</span>
+              <span>Tap <strong>"Install"</strong> or <strong>"Add to Home Screen"</strong></span>
             </div>
           </div>
         `;

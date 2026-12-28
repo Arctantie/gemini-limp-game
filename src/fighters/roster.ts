@@ -36,8 +36,8 @@ export const SPECIAL_MOVE_ARCHETYPES: Record<
 > = {
   BANANA_BUFF: {
     label: 'Power-Up Buff',
-    defaultDescription: 'Eats a peeled brown banana for 5s of health regen + bonus damage.',
-    defaultDamage: 0,
+    defaultDescription: 'Eats a peeled brown banana for 5s of health regen + bonus damage, then triggers a 3.5s Banana Rain.',
+    defaultDamage: 6,
     defaultCooldownMs: 12000,
   },
   PHONE_VIDEO: {
@@ -333,7 +333,7 @@ export const ROSTER: FighterConfig[] = [
     specialMove: {
       name: 'PEARL BUFF',
       type: 'BANANA_BUFF',
-      description: 'Eats a peeled brown, cracked banana for 5s of strong health regen + 1.6x damage.',
+      description: 'Eats a peeled brown, cracked banana for 5s of moderate health regen + 1.6x damage, then rains bananas across the arena for 3.5s!',
       damage: 34,
       cooldownMs: 12000,
       projectileColor: '#c98a2c',
@@ -1608,7 +1608,7 @@ export const ROSTER: FighterConfig[] = [
       name: 'GALACTUS CHOMP',
       type: 'GALACTUS_CHOMP',
       description: 'Grows into a giant and lunges to bite—traps & chews caught foes for 2.5s before spitting them across the arena!',
-      damage: 28,
+      damage: 45,
       cooldownMs: 13000,
       projectileColor: '#c084fc',
       effectStyle: 'galactus',

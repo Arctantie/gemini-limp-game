@@ -59,6 +59,7 @@ import { openControlsModal } from './controlsModal';
 import { renderCpuDifficultySelect } from './cpuDifficultySelect';
 import {
   initInstallPromptListeners,
+  maybeShowInitialInstallReminder,
   maybeShowInstallReminderAfterTutorial,
   maybeShowPendingMatchInstallReminder,
   recordCompletedMatchForInstallReminder,
@@ -218,22 +219,28 @@ export class AvivShowdownApp {
     this.renderCurrentScreen();
     void this.preloadAllSprites();
 
-    if (!hasSeenTutorialPrompt()) {
-      this.closeFirstTimeTutorialPrompt = openFirstTimeTutorialModal(
-        () => {
-          this.closeFirstTimeTutorialPrompt = null;
-          markTutorialPromptSeen();
-          this.sound.unlock();
-          this.sound.playMenuConfirm();
-          this.openTutorialMode();
-        },
-        () => {
-          this.closeFirstTimeTutorialPrompt = null;
-          markTutorialPromptSeen();
-          this.sound.unlock();
-          this.sound.playMenuBlip();
-        }
-      );
+    const maybeOpenFirstTimeTutorialPrompt = () => {
+      if (!hasSeenTutorialPrompt()) {
+        this.closeFirstTimeTutorialPrompt = openFirstTimeTutorialModal(
+          () => {
+            this.closeFirstTimeTutorialPrompt = null;
+            markTutorialPromptSeen();
+            this.sound.unlock();
+            this.sound.playMenuConfirm();
+            this.openTutorialMode();
+          },
+          () => {
+            this.closeFirstTimeTutorialPrompt = null;
+            markTutorialPromptSeen();
+            this.sound.unlock();
+            this.sound.playMenuBlip();
+          }
+        );
+      }
+    };
+
+    if (!maybeShowInitialInstallReminder(maybeOpenFirstTimeTutorialPrompt)) {
+      maybeOpenFirstTimeTutorialPrompt();
     }
   }
 
@@ -1591,7 +1598,10 @@ export class AvivShowdownApp {
     this.pauseToggleFn = setPauseOpen;
     this.refreshControllerLegend();
 
-    const preventZoom = (e: Event) => e.preventDefault();
+    const preventZoom = (e: Event) => {
+      if ((e.target as Element | null)?.closest('.match-topbar')) return;
+      e.preventDefault();
+    };
     matchScreen.addEventListener('dblclick', preventZoom, { passive: false });
     matchScreen.addEventListener('touchmove', preventZoom, { passive: false });
     matchScreen.addEventListener('gesturestart', preventZoom, { passive: false });

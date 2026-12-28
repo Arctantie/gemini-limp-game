@@ -31,6 +31,7 @@ interface PadPrevState {
   left: boolean;
   right: boolean;
   up: boolean;
+  dpadUp: boolean;
   down: boolean;
   a: boolean;
   b: boolean;
@@ -48,6 +49,7 @@ function emptyPrev(): PadPrevState {
     left: false,
     right: false,
     up: false,
+    dpadUp: false,
     down: false,
     a: false,
     b: false,
@@ -141,7 +143,7 @@ function decodeHatSwitch(hat: number | undefined): {
  *
  * Normalized combat controls (DualSense labels):
  *   Move: L-Stick (0.28 deadzone) or D-Pad
- *   Jump: Up or Cross (×)    | Light: Square (□)
+ *   Jump: D-Pad Up or Cross (×) | Light: Square (□)
  *   Heavy: Triangle (△)      | Special: Circle (○)
  *   Block/Parry: L1 / L2     | Grab/Throw: R1
  *   Dash: R2 or 2× L/R       | Pause/Skip: Options
@@ -328,10 +330,12 @@ export class GamepadManager {
       const l2AxisPressed = trig.l2 && (pad.axes[3] ?? -1) > 0.15;
       const r2AxisPressed = trig.r2 && (pad.axes[4] ?? -1) > 0.15;
 
+      const dpadUp = hat.up || readButton(pad, 12);
       return {
         left: axX <= -STICK_DEADZONE || hat.left || readButton(pad, 14),
         right: axX >= STICK_DEADZONE || hat.right || readButton(pad, 15),
-        up: axY <= -STICK_DEADZONE || hat.up || readButton(pad, 12),
+        up: axY <= -STICK_DEADZONE || dpadUp,
+        dpadUp,
         down: axY >= STICK_DEADZONE || hat.down || readButton(pad, 13),
         // DualSense raw HID face buttons: 0=Square, 1=Cross, 2=Circle, 3=Triangle
         a: readButton(pad, 1), // Cross
@@ -346,10 +350,12 @@ export class GamepadManager {
       };
     }
 
+    const dpadUp = readButton(pad, 12);
     return {
       left: axX <= -STICK_DEADZONE || readButton(pad, 14),
       right: axX >= STICK_DEADZONE || readButton(pad, 15),
-      up: axY <= -STICK_DEADZONE || readButton(pad, 12),
+      up: axY <= -STICK_DEADZONE || dpadUp,
+      dpadUp,
       down: axY >= STICK_DEADZONE || readButton(pad, 13),
       a: readButton(pad, 0),
       b: readButton(pad, 1),
@@ -427,7 +433,7 @@ export class GamepadManager {
       left: cur.left,
       right: cur.right,
       down: cur.down,
-      jump: cur.up || cur.a,
+      jump: cur.dpadUp || cur.a,
       light: cur.x,
       heavy: cur.y,
       block: cur.lb || cur.lt || cur.down,

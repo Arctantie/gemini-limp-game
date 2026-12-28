@@ -28,6 +28,7 @@ export interface SpecialMoveContext {
   showCallout: (banner: CalloutBanner) => void;
   playSound: (sound: 'special' | 'slam' | 'dash' | 'projectile' | 'uppercut') => void;
   triggerStinkyRain: (caster: Fighter) => void;
+  triggerBananaRain: (caster: Fighter) => void;
   triggerFlashbang: (caster: Fighter) => void;
   triggerBeerInvite: (caster: Fighter) => void;
   stepBeerSequence: (caster: Fighter) => boolean;
@@ -371,6 +372,7 @@ export function updateSpecialMove(fighter: Fighter, ctx: SpecialMoveContext): bo
       if (f === 20 && !fighter.specialActionTriggered) {
         fighter.specialActionTriggered = true;
         fighter.bananaBuffFrames = 300; // 5.0 seconds
+        ctx.triggerBananaRain(fighter);
         ctx.playSound('uppercut');
         ctx.triggerScreenShake(9);
         ctx.spawnRing({
@@ -400,7 +402,7 @@ export function updateSpecialMove(fighter: Fighter, ctx: SpecialMoveContext): bo
           x: fighter.x,
           y: fighter.y - 66,
           vy: -0.75,
-          text: 'CAPTAIN BOOST!',
+          text: 'BANANA RAIN!',
           color: '#ffd166',
           life: 44,
           maxLife: 44,

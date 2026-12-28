@@ -66,6 +66,7 @@ export class TouchControls {
   private stickOriginX = 0;
   private stickOriginY = 0;
   private stickMaxRadius = 42;
+  private stickJumpActive = false;
   private stickFlickZone: -1 | 0 | 1 = 0;
   private lastStickFlickDir: -1 | 0 | 1 = 0;
   private lastStickFlickMs = 0;
@@ -140,8 +141,20 @@ export class TouchControls {
     this.dpadZone.appendChild(dpadMidRow);
     this.dpadZone.appendChild(dpadBotRow);
 
-    leftCluster.appendChild(this.joystickZone);
-    leftCluster.appendChild(this.dpadZone);
+    const leftRow = document.createElement('div');
+    leftRow.className = 'touch-left-row';
+    leftRow.appendChild(this.joystickZone);
+    leftRow.appendChild(this.dpadZone);
+
+    const auxJumpBtn = this.createButton(
+      'jump',
+      '▲',
+      'JUMP',
+      'touch-btn touch-btn-jump-aux',
+      'touch-btn-jump-aux'
+    );
+    leftRow.appendChild(auxJumpBtn);
+    leftCluster.appendChild(leftRow);
 
     // === RIGHT CLUSTER: ENLARGED ERGONOMIC ARC ACTION BUTTONS ===
     const rightCluster = document.createElement('div');
@@ -249,11 +262,18 @@ export class TouchControls {
     this.dpadZone.classList.toggle('is-hidden', isStick);
   }
 
+  private syncJumpAction(): void {
+    this.input.setVirtualAction('jump', this.stickJumpActive || this.actionPointerCounts.jump > 0);
+  }
+
   private releaseDirectionalButtons(): void {
-    for (const dir of ['left', 'right', 'jump', 'down'] as const) {
+    this.stickJumpActive = false;
+    for (const dir of ['left', 'right', 'down'] as const) {
       this.actionPointerCounts[dir] = 0;
       this.input.setVirtualAction(dir, false);
     }
+    this.actionPointerCounts.jump = 0;
+    this.syncJumpAction();
   }
 
   private bindJoystickEvents(): void {
@@ -320,7 +340,8 @@ export class TouchControls {
 
     this.input.setVirtualAction('left', leftActive);
     this.input.setVirtualAction('right', rightActive);
-    this.input.setVirtualAction('jump', jumpActive);
+    this.stickJumpActive = jumpActive;
+    this.syncJumpAction();
     this.input.setVirtualAction('down', downActive);
 
     // Double-swipe / double-flick horizontal Dash detection (~460ms forgiving window)
@@ -354,12 +375,13 @@ export class TouchControls {
   private releaseJoystick(): void {
     this.stickPointerId = null;
     this.stickFlickZone = 0;
+    this.stickJumpActive = false;
     this.joystickZone.classList.remove('is-active');
     this.joystickKnob.style.transform = 'translate(0px, 0px)';
     if (this.moveMode === 'joystick') {
       this.input.setVirtualAction('left', false);
       this.input.setVirtualAction('right', false);
-      this.input.setVirtualAction('jump', false);
+      this.syncJumpAction();
       this.input.setVirtualAction('down', false);
     }
   }
@@ -368,11 +390,12 @@ export class TouchControls {
     action: VirtualAction,
     glyph: string,
     sublabel: string,
-    className: string
+    className: string,
+    idOverride?: string
   ): HTMLButtonElement {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.id = `touch-btn-${action}`;
+    btn.id = idOverride ?? `touch-btn-${action}`;
     btn.className = className;
     btn.setAttribute('aria-label', sublabel);
     btn.innerHTML = `<span class="touch-glyph">${glyph}</span><span class="touch-sub">${sublabel}</span>`;
@@ -409,7 +432,11 @@ export class TouchControls {
 
       this.pointerToAction.set(e.pointerId, { action, btn });
       this.actionPointerCounts[action]++;
-      this.input.setVirtualAction(action, true);
+      if (action === 'jump') {
+        this.syncJumpAction();
+      } else {
+        this.input.setVirtualAction(action, true);
+      }
       btn.classList.add('is-pressed');
     });
 
@@ -419,7 +446,11 @@ export class TouchControls {
       this.pointerToAction.delete(e.pointerId);
       this.actionPointerCounts[entry.action] = Math.max(0, this.actionPointerCounts[entry.action] - 1);
       if (this.actionPointerCounts[entry.action] === 0) {
-        this.input.setVirtualAction(entry.action, false);
+        if (entry.action === 'jump') {
+          this.syncJumpAction();
+        } else {
+          this.input.setVirtualAction(entry.action, false);
+        }
         entry.btn.classList.remove('is-pressed');
       }
     };

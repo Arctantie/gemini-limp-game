@@ -825,6 +825,40 @@ select {
   justify-content: flex-end;
 }
 
+.touch-left-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.touch-btn-jump-aux {
+  pointer-events: auto;
+  touch-action: none;
+  width: 54px;
+  height: 54px;
+  aspect-ratio: 1 / 1;
+  flex-shrink: 0;
+  border-radius: 50%;
+  border: 2.5px solid rgba(56, 189, 248, 0.72);
+  background: radial-gradient(circle at 35% 30%, rgba(14, 116, 144, 0.62) 0%, rgba(15, 23, 42, 0.72) 100%);
+  color: #e0f2fe;
+  box-shadow: inset 0 0 12px rgba(56, 189, 248, 0.2), 0 4px 10px rgba(0, 0, 0, 0.42);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  user-select: none;
+  -webkit-user-select: none;
+  margin-bottom: 2px;
+}
+
+.touch-btn-jump-aux.is-pressed {
+  border-color: #7dd3fc;
+  background: radial-gradient(circle at 35% 30%, rgba(56, 189, 248, 0.88) 0%, rgba(3, 105, 161, 0.9) 100%);
+  transform: scale(0.94);
+}
+
 .is-hidden {
   display: none !important;
 }
@@ -2346,7 +2380,7 @@ select {
   .match-topbar {
     position: relative;
     flex-shrink: 0;
-    height: calc(26px + env(safe-area-inset-top));
+    min-height: calc(32px + env(safe-area-inset-top));
     padding: env(safe-area-inset-top) max(8px, env(safe-area-inset-right)) 0
       max(8px, env(safe-area-inset-left));
     background: #090e1d;
@@ -2354,7 +2388,8 @@ select {
     align-items: center;
     justify-content: space-between;
     pointer-events: auto;
-    z-index: 26;
+    touch-action: manipulation;
+    z-index: 30;
   }
 
   .match-topbar-left,
@@ -2373,10 +2408,12 @@ select {
   .match-topbar-left .arcade-btn,
   .match-topbar-right .arcade-btn {
     pointer-events: auto;
+    touch-action: manipulation;
+    min-height: 26px;
     background: rgba(17, 26, 48, 0.9);
     border: 1px solid rgba(148, 163, 184, 0.35);
     color: #f1f5f9;
-    padding: 3px 7px;
+    padding: 4px 8px;
     font-size: 6.5px;
     line-height: 1.1;
     border-radius: 4px;
@@ -2506,6 +2543,17 @@ select {
 
   .touch-dpad-mid-row {
     gap: 24px;
+  }
+
+  .touch-left-row {
+    gap: 8px;
+  }
+
+  .touch-btn-jump-aux {
+    width: clamp(42px, 12dvh, 50px);
+    height: clamp(42px, 12dvh, 50px);
+    aspect-ratio: 1 / 1;
+    flex-shrink: 0;
   }
 }
 

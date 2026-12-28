@@ -170,7 +170,11 @@ export const STAGES: StageConfig[] = [
       { kind: 'DELIVERY_SCOOTER', name: 'DELIVERY SCOOTER', telegraphFrames: 72, activeFrames: 108, damage: 9 },
       { kind: 'PASTRY_DROP', name: 'HOT PITA DROP', telegraphFrames: 74, activeFrames: 46, damage: 8 },
     ],
-    platforms: [],
+    // Asymmetric stepped bakery layout: higher left striped awning + lower right pita prep counter
+    platforms: [
+      { id: 'abulafia_awning_left', x: 112, y: 168, width: 108, style: 'bakery_awning' },
+      { id: 'abulafia_counter_right', x: 382, y: 184, width: 118, style: 'pita_counter' },
+    ],
   },
   {
     id: 'tiv_taam',
@@ -184,7 +188,12 @@ export const STAGES: StageConfig[] = [
       { kind: 'SHOPPING_CART', name: 'RUNAWAY CART', telegraphFrames: 68, activeFrames: 112, damage: 8 },
       { kind: 'LAMP_BUZZ', name: 'STREETLIGHT BUZZ', telegraphFrames: 74, activeFrames: 54, damage: 7 },
     ],
-    platforms: [],
+    // Distinct 3-platform night finale: low flanking crate stacks + high central neon gantry
+    platforms: [
+      { id: 'tiv_crates_left', x: 64, y: 188, width: 88, style: 'lot_crate' },
+      { id: 'tiv_gantry_center', x: 242, y: 168, width: 140, style: 'lot_gantry' },
+      { id: 'tiv_crates_right', x: 472, y: 188, width: 88, style: 'lot_crate' },
+    ],
   },
 ];
 

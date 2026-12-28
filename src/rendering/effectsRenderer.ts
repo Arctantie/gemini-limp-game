@@ -16,6 +16,7 @@ import type {
   SlashArc,
   SuperFlash,
 } from '../engine/types';
+import { drawPeeledBrownBanana } from './fighterRenderer';
 
 /**
  * Renders dramatic arcade Super Combo Flash backdrop with darkened vignette
@@ -356,6 +357,22 @@ export function renderProjectiles(
       ctx.fillStyle = '#fb7185';
       ctx.fillRect(25, -2, 3.5, 4 + (frameTick % 6 < 3 ? 1 : 0));
 
+      ctx.restore();
+      continue;
+    }
+
+    if (p.effectStyle === 'banana') {
+      // HAITIN'S BANANA RAIN — reuses the exact peeled brown cracked banana graphic!
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.scale(p.facing, 1);
+      ctx.rotate(frameTick * 0.14 + (p.id % 7) * 0.9);
+      ctx.fillStyle = 'rgba(255, 198, 70, 0.28)';
+      ctx.beginPath();
+      ctx.ellipse(2, -4, 10, 14, 0.15, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.translate(-2, 4);
+      drawPeeledBrownBanana(ctx, 20, 0);
       ctx.restore();
       continue;
     }

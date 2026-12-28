@@ -1663,6 +1663,146 @@ export function renderStagePlatforms(
       ctx.fillStyle = '#fbbf24';
       ctx.fillRect(x + 2, y + 5, 2, 2);
       ctx.fillRect(x + w - 4, y + 5, 2, 2);
+    } else if (plat.style === 'bakery_awning') {
+      // Striped Abulafia Bakery Awning Ledge (warm amber/cream/brick-red against night sky)
+      // Subtle warm glow cast downward toward the bakery street
+      const glowPulse = 0.14 + Math.sin(frameTick * 0.08) * 0.03;
+      ctx.fillStyle = `rgba(251, 146, 60, ${glowPulse.toFixed(3)})`;
+      ctx.fillRect(x + 4, y + 10, w - 8, 12);
+
+      // Wrought-iron scroll mounting brackets under awning
+      for (const bx of [x + 14, x + w - 20]) {
+        ctx.fillStyle = '#1c1917';
+        ctx.fillRect(bx - 1, y + 9, 7, 11);
+        ctx.fillStyle = '#78350f';
+        ctx.fillRect(bx, y + 10, 5, 8);
+        ctx.fillStyle = '#d97706';
+        ctx.fillRect(bx + 1, y + 11, 2, 5);
+      }
+
+      // Dark pixel outline + striped awning body
+      ctx.fillStyle = '#1c1008';
+      ctx.fillRect(x - 1, y - 1, w + 2, 12);
+      const stripeW = 12;
+      for (let sx = x; sx < x + w; sx += stripeW) {
+        const sw = Math.min(stripeW, x + w - sx);
+        const isCream = Math.floor((sx - x) / stripeW) % 2 === 0;
+        ctx.fillStyle = isCream ? '#fef3c7' : '#b45309';
+        ctx.fillRect(sx, y + 2, sw, 6);
+        // Scalloped hanging awning trim
+        ctx.fillStyle = isCream ? '#fde68a' : '#92400e';
+        ctx.fillRect(sx + 1, y + 8, Math.max(2, sw - 2), 3);
+      }
+
+      // Crisp cream/amber top landing lip (high-contrast readability against night)
+      ctx.fillStyle = '#fffbeb';
+      ctx.fillRect(x, y, w, 2);
+      ctx.fillStyle = '#f59e0b';
+      ctx.fillRect(x, y + 2, w, 1);
+
+      // Warm fairy-light bulbs glowing along awning edge
+      for (let lx = x + 10; lx < x + w - 8; lx += 22) {
+        const warm = (frameTick + lx) % 48 < 24;
+        ctx.fillStyle = warm ? '#fef08a' : '#fb923c';
+        ctx.fillRect(lx, y + 9, 2, 2);
+      }
+    } else if (plat.style === 'pita_counter') {
+      // Stainless-Steel Abulafia Pita Prep Counter (lower right shelf)
+      // Shadow underside + brick-warm under-glow
+      ctx.fillStyle = 'rgba(245, 158, 11, 0.16)';
+      ctx.fillRect(x + 6, y + 10, w - 12, 9);
+
+      // Twin support struts hinting at counter mount
+      for (const sx of [x + 16, x + w - 22]) {
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(sx - 1, y + 8, 8, 10);
+        ctx.fillStyle = '#64748b';
+        ctx.fillRect(sx, y + 9, 6, 8);
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillRect(sx + 1, y + 9, 2, 6);
+      }
+
+      // Counter frame outline + brushed stainless body
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(x - 1, y - 1, w + 2, 11);
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(x, y + 2, w, 7);
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillRect(x + 2, y + 3, w - 4, 2);
+
+      // Warm glowing amber bakery heat-lamp strip underneath front lip
+      ctx.fillStyle = frameTick % 40 < 20 ? '#fbbf24' : '#f59e0b';
+      ctx.fillRect(x + 6, y + 7, w - 12, 1.5);
+
+      // Crisp cream/white marble prep top edge (unmistakable walkable surface)
+      ctx.fillStyle = '#fefce8';
+      ctx.fillRect(x, y, w, 2);
+      ctx.fillStyle = '#fb923c';
+      ctx.fillRect(x + 3, y + 5, 3, 2);
+      ctx.fillRect(x + w - 6, y + 5, 3, 2);
+    } else if (plat.style === 'lot_crate') {
+      // Tiv Taam Stacked Parking-Lot Delivery Crates (low flanking ledges)
+      // Dark outline + deep asphalt-blue crate deck
+      ctx.fillStyle = '#020617';
+      ctx.fillRect(x - 1, y - 1, w + 2, 12);
+      ctx.fillStyle = '#1e3a5f';
+      ctx.fillRect(x, y + 3, w, 7);
+
+      // Slatted plastic delivery-crate grid across face
+      for (let gx = x + 4; gx < x + w - 6; gx += 11) {
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(gx, y + 5, 7, 4);
+        ctx.fillStyle = '#2563eb';
+        ctx.fillRect(gx + 1, y + 5, 5, 1.5);
+      }
+
+      // High-contrast yellow/black parking-bumper curb edge just under top deck
+      for (let sx = x; sx < x + w; sx += 12) {
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(sx, y + 2, Math.min(6, x + w - sx), 2);
+        if (sx + 6 < x + w) {
+          ctx.fillStyle = '#0f172a';
+          ctx.fillRect(sx + 6, y + 2, Math.min(6, x + w - (sx + 6)), 2);
+        }
+      }
+
+      // Cool bright cyan-white walkable top surface (pops against dark asphalt night)
+      ctx.fillStyle = '#e0f2fe';
+      ctx.fillRect(x, y, w, 2);
+    } else if (plat.style === 'lot_gantry') {
+      // Tiv Taam Elevated 24/7 Supermarket Neon Overhang / Sign Gantry (center high ledge)
+      // Subtle downward neon wash so mid-screen ground stays super readable
+      const neonPulse = 0.12 + Math.sin(frameTick * 0.1) * 0.04;
+      ctx.fillStyle = `rgba(56, 189, 248, ${neonPulse.toFixed(3)})`;
+      ctx.fillRect(x + 6, y + 10, w - 12, 14);
+
+      // Thin steel side brackets anchoring to storefront fascia
+      for (const sx of [x + 14, x + w - 18]) {
+        ctx.fillStyle = '#020617';
+        ctx.fillRect(sx - 1, y + 9, 6, 10);
+        ctx.fillStyle = '#64748b';
+        ctx.fillRect(sx, y + 10, 4, 8);
+      }
+
+      // Dark housing + cool navy gantry body
+      ctx.fillStyle = '#020617';
+      ctx.fillRect(x - 1, y - 1, w + 2, 12);
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(x, y + 2, w, 8);
+      ctx.fillStyle = '#1e3a8a';
+      ctx.fillRect(x + 2, y + 3, w - 4, 5);
+
+      // Lit neon tube bar running along gantry face
+      ctx.fillStyle = frameTick % 50 < 25 ? '#38bdf8' : '#7dd3fc';
+      ctx.fillRect(x + 8, y + 5, w - 16, 2);
+      // Small crimson "24/7" beacon accent lights at outer ends
+      ctx.fillStyle = frameTick % 36 < 18 ? '#f43f5e' : '#fb7185';
+      ctx.fillRect(x + 3, y + 4, 3, 4);
+      ctx.fillRect(x + w - 6, y + 4, 3, 4);
+
+      // Crisp bright white-cyan landing edge
+      ctx.fillStyle = '#f0f9ff';
+      ctx.fillRect(x, y, w, 2);
     }
   }
 }

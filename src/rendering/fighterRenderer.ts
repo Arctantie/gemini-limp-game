@@ -73,6 +73,74 @@ export function renderAfterimages(ctx: CanvasRenderingContext2D, afterimages: Af
  * Respects `config.facing` ("right" | "left"), `spriteScale`, and `spriteOffset`
  * while keeping combat hitboxes/hurtboxes completely decoupled from raw PNG dimensions.
  */
+export function drawPeeledBrownBanana(
+  ctx: CanvasRenderingContext2D,
+  bananaLen = 22,
+  bitesTaken = 0
+): void {
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // Dark pixel outline
+  ctx.strokeStyle = '#1b1008';
+  ctx.lineWidth = 10;
+  ctx.beginPath();
+  ctx.moveTo(0, 6);
+  ctx.quadraticCurveTo(9, 6 - bananaLen * 0.5, 2, 6 - bananaLen);
+  ctx.stroke();
+
+  // Base bruised brown flesh
+  ctx.strokeStyle = '#7c4a1d';
+  ctx.lineWidth = 7;
+  ctx.beginPath();
+  ctx.moveTo(0, 6);
+  ctx.quadraticCurveTo(9, 6 - bananaLen * 0.5, 2, 6 - bananaLen);
+  ctx.stroke();
+
+  // Warm lighter brown ridge highlight
+  ctx.strokeStyle = '#a96e35';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(-1, 5);
+  ctx.quadraticCurveTo(6.5, 5 - bananaLen * 0.5, 1, 5 - bananaLen + 1);
+  ctx.stroke();
+
+  // Jagged dark cracks / split lines across the brown banana
+  ctx.strokeStyle = '#2d1607';
+  ctx.lineWidth = 1.4;
+  if (bananaLen >= 9) {
+    ctx.beginPath();
+    ctx.moveTo(2, 1);
+    ctx.lineTo(6.5, -1);
+    ctx.lineTo(4, -3);
+    ctx.stroke();
+  }
+  if (bananaLen >= 15) {
+    ctx.beginPath();
+    ctx.moveTo(1.5, -5);
+    ctx.lineTo(7, -7);
+    ctx.lineTo(5, -9.5);
+    ctx.stroke();
+  }
+  if (bananaLen >= 21) {
+    ctx.beginPath();
+    ctx.moveTo(1, -12);
+    ctx.lineTo(5.5, -13.5);
+    ctx.stroke();
+  }
+
+  // Bite-mark top edge (pale mashed banana cross-section when chomped)
+  if (bitesTaken > 0) {
+    ctx.fillStyle = '#d6b482';
+    ctx.beginPath();
+    ctx.ellipse(2, 6 - bananaLen, 4, 2.2, -0.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#3b210e';
+    ctx.fillRect(0, 5 - bananaLen, 1.5, 1.5);
+    ctx.fillRect(2.5, 5 - bananaLen, 1.5, 1.5);
+  }
+}
+
 export function renderFighter(
   ctx: CanvasRenderingContext2D,
   fighter: Fighter,
@@ -1346,67 +1414,7 @@ function renderSpecialProp(
 
     // Curved peeled brown banana (shortens with each bite taken!)
     const bananaLen = bitesTaken === 0 ? 22 : bitesTaken === 1 ? 15 : 9;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-
-    // Dark pixel outline
-    ctx.strokeStyle = '#1b1008';
-    ctx.lineWidth = 10;
-    ctx.beginPath();
-    ctx.moveTo(0, 6);
-    ctx.quadraticCurveTo(9, 6 - bananaLen * 0.5, 2, 6 - bananaLen);
-    ctx.stroke();
-
-    // Base bruised brown flesh
-    ctx.strokeStyle = '#7c4a1d';
-    ctx.lineWidth = 7;
-    ctx.beginPath();
-    ctx.moveTo(0, 6);
-    ctx.quadraticCurveTo(9, 6 - bananaLen * 0.5, 2, 6 - bananaLen);
-    ctx.stroke();
-
-    // Warm lighter brown ridge highlight
-    ctx.strokeStyle = '#a96e35';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(-1, 5);
-    ctx.quadraticCurveTo(6.5, 5 - bananaLen * 0.5, 1, 5 - bananaLen + 1);
-    ctx.stroke();
-
-    // Jagged dark cracks / split lines across the brown banana
-    ctx.strokeStyle = '#2d1607';
-    ctx.lineWidth = 1.4;
-    if (bananaLen >= 9) {
-      ctx.beginPath();
-      ctx.moveTo(2, 1);
-      ctx.lineTo(6.5, -1);
-      ctx.lineTo(4, -3);
-      ctx.stroke();
-    }
-    if (bananaLen >= 15) {
-      ctx.beginPath();
-      ctx.moveTo(1.5, -5);
-      ctx.lineTo(7, -7);
-      ctx.lineTo(5, -9.5);
-      ctx.stroke();
-    }
-    if (bananaLen >= 21) {
-      ctx.beginPath();
-      ctx.moveTo(1, -12);
-      ctx.lineTo(5.5, -13.5);
-      ctx.stroke();
-    }
-
-    // Bite-mark top edge (pale mashed banana cross-section when chomped)
-    if (bitesTaken > 0) {
-      ctx.fillStyle = '#d6b482';
-      ctx.beginPath();
-      ctx.ellipse(2, 6 - bananaLen, 4, 2.2, -0.2, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#3b210e';
-      ctx.fillRect(0, 5 - bananaLen, 1.5, 1.5);
-      ctx.fillRect(2.5, 5 - bananaLen, 1.5, 1.5);
-    }
+    drawPeeledBrownBanana(ctx, bananaLen, bitesTaken);
 
     // Hand gripping the bottom of the banana
     ctx.fillStyle = fighter.config.palette.skin ?? '#e8baa0';

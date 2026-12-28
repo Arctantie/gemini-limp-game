@@ -299,7 +299,13 @@ export interface InputState {
 }
 
 /** Visual theme of a one-way platform (rendered in `src/rendering/stageRenderer.ts`) */
-export type PlatformStyle = 'lab_shelf' | 'catwalk';
+export type PlatformStyle =
+  | 'lab_shelf'
+  | 'catwalk'
+  | 'bakery_awning'
+  | 'pita_counter'
+  | 'lot_crate'
+  | 'lot_gantry';
 
 /**
  * Data-driven one-way platform. Fighters pass up through it while rising and land on it only when
@@ -398,7 +404,8 @@ export interface Projectile {
     | 'parrot'
     | 'egg'
     | 'yoga_dragon'
-    | 'chisel';
+    | 'chisel'
+    | 'banana_rain';
   /** Remaining wall bounces for FRC autonomous robot sweeps */
   bouncesRemaining?: number;
   /** Temporary immunity frames between hits on multi-pass projectiles (Oreo / FRC robot) */

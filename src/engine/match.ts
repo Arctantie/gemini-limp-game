@@ -131,6 +131,10 @@ export class MatchEngine {
   public superFlash: SuperFlash | null = null;
   /** Map-wide rainstorm timer for Evyatar's Stinky Rain */
   public rainFrames = 0;
+  /** Map-wide falling banana rain timer for Haitin's reworked special */
+  public bananaRainFrames = 0;
+  private bananaRainOwnerIndex: 0 | 1 | null = null;
+  private bananaRainCooldown = 0;
   /** Blinding whiteout timer for Wajchberg's Canadian Flashbang & Micha's Kipa Flashbang */
   public flashbangFrames = 0;
   public flashbangSource: 'canadian' | 'kipa' = 'canadian';
@@ -256,6 +260,9 @@ export class MatchEngine {
     this.callout = null;
     this.superFlash = null;
     this.rainFrames = 0;
+    this.bananaRainFrames = 0;
+    this.bananaRainOwnerIndex = null;
+    this.bananaRainCooldown = 0;
     this.flashbangFrames = 0;
     this.flashbangSource = 'canadian';
     this.flashbangOwnerIndex = null;
@@ -872,6 +879,7 @@ export class MatchEngine {
       },
       playSound: (kind) => this.sound.playSpecial(kind),
       triggerStinkyRain: (caster) => this.executeStinkyRain(caster),
+      triggerBananaRain: (caster) => this.executeBananaRain(caster),
       triggerFlashbang: (caster) => this.executeCanadianFlashbang(caster),
       triggerBeerInvite: (caster) => this.executeBeerInvite(caster),
       stepBeerSequence: (caster) => this.stepBeerSequence(caster),
@@ -1076,6 +1084,12 @@ export class MatchEngine {
         }
       },
     };
+  }
+
+  private executeBananaRain(caster: Fighter): void {
+    this.bananaRainFrames = 210; // 3.5 seconds (60 FPS)
+    this.bananaRainOwnerIndex = caster.playerIndex;
+    this.bananaRainCooldown = 0;
   }
 
   private executeStinkyRain(caster: Fighter): void {
@@ -1668,7 +1682,7 @@ export class MatchEngine {
       });
     }
 
-    // 1. Haitin's Pearl Buff Power-Up (5s strong health regen + 1.6x damage)
+    // 1. Haitin's Pearl Buff Power-Up (5s moderate health regen + 1.6x damage)
     if (fighter.bananaBuffFrames > 0) {
       fighter.bananaBuffFrames--;
       if (
@@ -1676,7 +1690,7 @@ export class MatchEngine {
         fighter.bananaBuffFrames % 20 === 0 &&
         fighter.health < fighter.maxHealth
       ) {
-        const healAmt = Math.min(5, fighter.maxHealth - fighter.health);
+        const healAmt = Math.min(4, fighter.maxHealth - fighter.health);
         fighter.health += healAmt;
         this.floatingTexts.push({
           x: fighter.x + (Math.random() - 0.5) * 14,
@@ -3224,6 +3238,43 @@ export class MatchEngine {
   private updateProjectiles(): void {
     const newlySpawned: Projectile[] = [];
 
+    // Haitin's Banana Rain spawner (runs strictly inside Host-authoritative simulation)
+    if (this.bananaRainFrames > 0 && this.bananaRainOwnerIndex !== null) {
+      this.bananaRainFrames--;
+      this.bananaRainCooldown--;
+      if (this.bananaRainCooldown <= 0) {
+        const owner = this.fighters[this.bananaRainOwnerIndex];
+        const minX = STAGE_LEFT + 34;
+        const maxX = STAGE_RIGHT - 34;
+        const spawnX = minX + Math.random() * Math.max(20, maxX - minX);
+        newlySpawned.push({
+          id: this.projectileCounter++,
+          ownerIndex: owner.playerIndex,
+          x: spawnX,
+          y: -12,
+          vx: (Math.random() - 0.5) * 0.9,
+          vy: 2.0 + Math.random() * 1.1,
+          width: 18,
+          height: 22,
+          damage: 6,
+          knockbackX: 2.2,
+          knockbackY: -1.8,
+          color: '#ffb703',
+          effectStyle: 'banana',
+          behavior: 'banana_rain',
+          gravity: 0.13,
+          lifeFrames: 180,
+          maxLifeFrames: 180,
+          facing: Math.random() < 0.5 ? 1 : -1,
+          isSpecial: true,
+        });
+        this.bananaRainCooldown = 14; // ~15 bananas over 3.5s
+      }
+      if (this.bananaRainFrames === 0) {
+        this.bananaRainOwnerIndex = null;
+      }
+    }
+
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const p = this.projectiles[i];
 
@@ -3450,6 +3501,15 @@ export class MatchEngine {
         if (p.y >= GROUND_Y - 6) {
           this.particles.push(
             ...createBurstParticles(p.x, GROUND_Y - 6, '#f5c26b', 8, 0.8, 2.8, 0.14, 'dust', '#d97706')
+          );
+          this.projectiles.splice(i, 1);
+          continue;
+        }
+      } else if (p.behavior === 'banana_rain') {
+        p.vy += p.gravity ?? 0.13;
+        if (p.y >= GROUND_Y - 6) {
+          this.particles.push(
+            ...createBurstParticles(p.x, GROUND_Y - 6, '#a96e35', 7, 0.7, 2.4, 0.14, 'square', '#ffd166')
           );
           this.projectiles.splice(i, 1);
           continue;
@@ -3881,12 +3941,16 @@ export class MatchEngine {
         }
         const hitDir = Math.sign(p.vx) || p.facing;
         const isPingPong = p.behavior === 'ping_pong';
-        const isRapidVolley = isPingPong || p.effectStyle === 'bullet' || p.effectStyle === 'protest_sign';
+        const isRapidVolley =
+          isPingPong ||
+          p.effectStyle === 'bullet' ||
+          p.effectStyle === 'protest_sign' ||
+          p.behavior === 'banana_rain';
         const outcome = this.applyDamage(owner, target, {
           damage: p.damage,
           knockbackX: hitDir * p.knockbackX,
           knockbackY: p.knockbackY,
-          hitstunFrames: isPingPong ? 5 : isRapidVolley ? 9 : 20,
+          hitstunFrames: isPingPong ? 5 : p.behavior === 'banana_rain' ? 12 : isRapidVolley ? 9 : 20,
           hitstopFrames: isPingPong ? 0 : isRapidVolley ? 2 : 7,
           screenShake: p.effectStyle === 'bilbo' ? 11 : isPingPong ? 1.2 : isRapidVolley ? 3 : 7,
           isHeavy: !isRapidVolley,
@@ -4471,6 +4535,10 @@ export class MatchEngine {
     this.phase = 'ROUND_OVER';
     this.phaseFrames = 0;
     this.koSlowMoTick = 0;
+    this.bananaRainFrames = 0;
+    this.bananaRainOwnerIndex = null;
+    this.bananaRainCooldown = 0;
+    this.projectiles = this.projectiles.filter((pr) => pr.behavior !== 'banana_rain');
 
     let winner: 0 | 1 | null = null;
     if (p1Dead && p2Dead) {
