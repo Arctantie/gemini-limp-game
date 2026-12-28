@@ -15,6 +15,7 @@ export type MobileInstallPlatform = 'ios' | 'android' | 'desktop';
 
 const INSTALLED_KEY = 'aviv_showdown_pwa_installed';
 const TUTORIAL_REMINDED_KEY = 'aviv_showdown_pwa_tutorial_reminded';
+const FIRST_MATCH_REMINDED_KEY = 'aviv_showdown_pwa_first_match_reminded';
 const MATCHES_SINCE_KEY = 'aviv_showdown_pwa_matches_since';
 const MATCHES_PER_REMINDER = 4;
 
@@ -95,6 +96,22 @@ function setMatchesSincePrompt(count: number): void {
   }
 }
 
+function hasFirstMatchReminded(): boolean {
+  try {
+    return window.localStorage.getItem(FIRST_MATCH_REMINDED_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+function markFirstMatchReminded(): void {
+  try {
+    window.localStorage.setItem(FIRST_MATCH_REMINDED_KEY, 'true');
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 /**
  * Called when the player completes or finishes the Interactive Tutorial.
  * Fires the install reminder once (persisted in localStorage) on eligible mobile browsers.
@@ -115,20 +132,25 @@ export function maybeShowInstallReminderAfterTutorial(onClose?: () => void): boo
 }
 
 /**
- * Records a completed match and returns true if the 4-match reminder threshold was reached.
+ * Records a completed non-tutorial match and returns true if a reminder should be shown
+ * (first completed non-tutorial match, or every 4 completed matches thereafter).
  */
 export function recordCompletedMatchForInstallReminder(): boolean {
   const next = getMatchesSincePrompt() + 1;
   setMatchesSincePrompt(next);
-  return next >= MATCHES_PER_REMINDER && canShowInstallReminder();
+  if (!canShowInstallReminder()) return false;
+  return !hasFirstMatchReminded() || next >= MATCHES_PER_REMINDER;
 }
 
 /**
- * Shows the reminder if a match threshold (>= 4) is pending and the device is eligible.
+ * Shows the reminder if a first-match or 4-match threshold is pending and the device is eligible.
  */
 export function maybeShowPendingMatchInstallReminder(onClose?: () => void): boolean {
   if (!canShowInstallReminder()) return false;
-  if (getMatchesSincePrompt() < MATCHES_PER_REMINDER) return false;
+  const shouldShowForFirstMatch = !hasFirstMatchReminded() && getMatchesSincePrompt() >= 1;
+  const shouldShowForCadence = getMatchesSincePrompt() >= MATCHES_PER_REMINDER;
+  if (!shouldShowForFirstMatch && !shouldShowForCadence) return false;
+  markFirstMatchReminded();
   setMatchesSincePrompt(0);
   openInstallReminderModal(onClose);
   return true;

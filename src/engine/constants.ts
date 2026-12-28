@@ -68,8 +68,8 @@ export const DASH_IFRAMES = 10;
 export const DASH_SPEED = 7.2;
 export const DASH_COOLDOWN_FRAMES = 46;
 
-// Close-range Guard-Break Throw (nerfed reach + 3s cooldown)
-export const THROW_RANGE = 38;
+// Close-range Guard-Break Throw (slightly buffed reach + 3s cooldown)
+export const THROW_RANGE = 43;
 export const THROW_COOLDOWN_FRAMES = 3 * FIXED_FPS; // 3000ms
 export const THROW_DURATION_FRAMES = 22;
 export const THROWN_DURATION_FRAMES = 26;
