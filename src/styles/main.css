@@ -3563,3 +3563,608 @@ select {
   stroke-dashoffset: 100;
   filter: drop-shadow(0 0 4px #38bdf8) drop-shadow(0 0 7px #facc15);
 }
+
+/* ============================================================================
+   PWA "ADD TO HOME SCREEN" INSTALL REMINDER MODAL
+   ============================================================================ */
+
+.install-reminder-card {
+  max-width: 460px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  border-color: #38bdf8;
+}
+
+.install-card-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.install-app-icon {
+  width: 56px;
+  height: 56px;
+  border-radius: 12px;
+  border: 2px solid #facc15;
+  flex-shrink: 0;
+  object-fit: cover;
+}
+
+.install-head-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: left;
+}
+
+.install-modal-title {
+  font-family: var(--font-arcade);
+  font-size: 12px;
+  color: #fde047;
+  margin: 0;
+}
+
+.install-copy {
+  font-family: var(--font-body);
+  font-size: 18px;
+  line-height: 1.3;
+  color: #e2e8f0;
+  margin: 0;
+}
+
+.install-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid #2b3c60;
+  padding: 10px;
+}
+
+.install-step {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-family: var(--font-body);
+  font-size: 17px;
+  line-height: 1.25;
+  color: #f1f5f9;
+}
+
+.install-step-num {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #38bdf8;
+  color: #0b1120;
+  font-family: var(--font-arcade);
+  font-size: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.ios-share-glyph {
+  display: inline-block;
+  padding: 1px 5px;
+  border: 1px solid #38bdf8;
+  border-radius: 4px;
+  color: #38bdf8;
+  font-weight: 700;
+}
+
+.install-modal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* ============================================================================
+   MOBILE LANDSCAPE MENUS (ALL NON-GAMEPLAY SCREENS WORK IN LANDSCAPE!)
+   Targets phones in landscape (e.g., 844x390, 932x430) with safe-area padding
+   ============================================================================ */
+@media (orientation: landscape) and (max-height: 520px) {
+  /* Lock outer viewport so internal grids scroll cleanly without fighting Safari bars */
+  .arcade-shell {
+    min-height: 100dvh;
+    max-height: 100dvh;
+    overflow: hidden;
+  }
+
+  /* --- 1. MAIN MENU / CHARACTER SELECT --- */
+  .select-screen {
+    height: 100dvh;
+    max-height: 100dvh;
+    overflow: hidden;
+    padding: max(4px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
+      max(4px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+    gap: 5px;
+  }
+
+  .arcade-header {
+    padding: 3px 6px;
+    gap: 5px;
+    flex-wrap: nowrap;
+    flex-shrink: 0;
+    min-width: 0;
+  }
+
+  .brand-badge {
+    display: none;
+  }
+
+  .game-title {
+    font-size: clamp(10px, 2.8dvh, 13px);
+    white-space: nowrap;
+  }
+
+  .header-controls {
+    gap: 3px;
+    flex-wrap: nowrap;
+    min-width: 0;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+
+  .header-controls::-webkit-scrollbar {
+    display: none;
+  }
+
+  .header-controls .arcade-btn,
+  .header-controls .mode-btn {
+    padding: 3px 5px;
+    font-size: 6px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .select-stage {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(156px, 0.72fr) minmax(0, 1.8fr) minmax(156px, 0.72fr);
+    gap: 6px;
+    align-items: stretch;
+    overflow: hidden;
+  }
+
+  .fighter-panel-p1,
+  .roster-center,
+  .fighter-panel-p2 {
+    order: 0 !important;
+  }
+
+  .fighter-panel {
+    padding: 6px;
+    gap: 4px;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .panel-header {
+    margin-bottom: 0;
+  }
+
+  .slot-tag,
+  .slot-hint {
+    font-size: 6.5px;
+  }
+
+  .hero-portrait-frame {
+    width: 48px;
+    height: 48px;
+  }
+
+  .hero-portrait {
+    width: 44px;
+    height: 44px;
+  }
+
+  .fighter-name {
+    font-size: 9px;
+  }
+
+  .fighter-tagline {
+    font-size: 12px;
+  }
+
+  .panel-stats {
+    gap: 2px;
+  }
+
+  .stat-row {
+    font-size: 6.5px;
+  }
+
+  .special-box {
+    padding: 4px 6px;
+    gap: 2px;
+  }
+
+  .special-title {
+    font-size: 7.5px;
+  }
+
+  .special-desc {
+    font-size: 12px;
+    line-height: 1.15;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .roster-center {
+    min-height: 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    overflow: hidden;
+  }
+
+  .slot-switcher {
+    flex-shrink: 0;
+    padding: 2px 0;
+    gap: 6px;
+  }
+
+  .slot-switch-btn {
+    padding: 4px 8px;
+    font-size: 7px;
+  }
+
+  .roster-grid {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    grid-template-columns: repeat(auto-fill, minmax(56px, 1fr));
+    gap: 4px;
+    padding: 2px;
+  }
+
+  .roster-tile {
+    padding: 3px 2px;
+  }
+
+  .tile-portrait {
+    width: 36px;
+    height: 36px;
+  }
+
+  .tile-name {
+    font-size: 6px;
+  }
+
+  .house-rules-bar {
+    flex-shrink: 0;
+    padding: 3px 6px;
+    gap: 4px;
+  }
+
+  .house-rules-chips,
+  .house-rules-grid {
+    display: flex;
+    gap: 4px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .rule-chip,
+  .rule-toggle-btn {
+    padding: 3px 6px;
+    font-size: 6.5px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .rule-desc {
+    display: none;
+  }
+
+  .select-actions {
+    flex-shrink: 0;
+    gap: 6px;
+  }
+
+  .select-actions .arcade-btn {
+    padding: 6px 10px;
+    font-size: 8px;
+  }
+
+  .select-footer,
+  .controls-legend {
+    display: none;
+  }
+
+  /* --- 2. STAGE SELECT --- */
+  .stage-select-screen {
+    height: 100dvh;
+    max-height: 100dvh;
+    overflow: hidden;
+    padding: max(4px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
+      max(4px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .stage-select-header {
+    flex-shrink: 0;
+    padding: 4px 8px;
+  }
+
+  .stage-mini-portrait {
+    width: 28px;
+    height: 28px;
+  }
+
+  .stage-showcase-grid {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+    padding: 2px;
+    align-content: start;
+  }
+
+  .stage-select-card {
+    padding: 0;
+  }
+
+  .stage-select-meta {
+    padding: 4px 6px;
+    gap: 2px;
+  }
+
+  .stage-select-name {
+    font-size: 7.5px;
+  }
+
+  .stage-select-sub,
+  .stage-select-hazards {
+    font-size: 11px;
+    line-height: 1.1;
+  }
+
+  .stage-select-footer {
+    flex-shrink: 0;
+    padding: 4px 6px;
+    gap: 6px;
+  }
+
+  .stage-nav-hint {
+    display: none;
+  }
+
+  .stage-footer-actions {
+    width: 100%;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .stage-footer-actions .arcade-btn {
+    padding: 6px 10px;
+    font-size: 8px;
+  }
+
+  /* --- 3. CPU DIFFICULTY SELECT --- */
+  .cpu-diff-screen {
+    height: 100dvh;
+    max-height: 100dvh;
+    overflow: hidden;
+    padding: max(4px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
+      max(4px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .cpu-diff-grid {
+    flex: 1;
+    min-height: 0;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    align-items: stretch;
+  }
+
+  .cpu-diff-card {
+    padding: 8px 10px;
+    gap: 4px;
+    justify-content: center;
+  }
+
+  /* --- 4. CAMPAIGN HUB & PERK PICKER --- */
+  .campaign-screen {
+    height: 100dvh;
+    max-height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+    padding: max(4px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
+      max(4px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+    gap: 6px;
+  }
+
+  .camp-resume-banner {
+    padding: 5px 8px;
+    flex-shrink: 0;
+  }
+
+  .camp-resume-info {
+    font-size: 14px;
+  }
+
+  .camp-layout {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(240px, 0.95fr);
+    gap: 8px;
+    overflow: hidden;
+  }
+
+  .camp-chapters-grid {
+    height: 100%;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: max-content;
+    gap: 8px;
+    align-content: start;
+    padding-right: 2px;
+  }
+
+  .camp-sidebar {
+    height: 100%;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    gap: 6px;
+    padding-right: 2px;
+  }
+
+  .camp-fighter-grid {
+    max-height: 120px;
+  }
+
+  .campaign-perk-screen {
+    height: 100dvh;
+    max-height: 100dvh;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: max(6px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right))
+      max(6px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+  }
+
+  .camp-perk-card-shell {
+    padding: 10px 14px;
+    gap: 8px;
+  }
+
+  .camp-post-banter {
+    font-size: 15px;
+    padding: 6px 10px;
+  }
+
+  .camp-perk-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .camp-perk-choice {
+    padding: 8px 6px;
+    gap: 4px;
+  }
+
+  .camp-perk-icon {
+    font-size: 20px;
+  }
+
+  .camp-perk-desc {
+    font-size: 12px;
+  }
+
+  /* --- 5. ONLINE 1V1 LOBBY --- */
+  .online-lobby-screen {
+    height: 100dvh;
+    max-height: 100dvh;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: max(6px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right))
+      max(6px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+    gap: 8px;
+  }
+
+  .online-cards-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  /* --- 6. TUTORIAL EXPLAINER CARDS --- */
+  .tutorial-explainer-screen {
+    height: 100dvh;
+    max-height: 100dvh;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: max(6px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right))
+      max(6px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+  }
+
+  .tutorial-explainer-shell {
+    padding: 10px 14px;
+    gap: 8px;
+  }
+
+  .tut-card-hero {
+    padding: 10px 12px;
+    gap: 6px;
+  }
+
+  .tut-card-icon {
+    font-size: 26px;
+  }
+
+  .tut-card-title {
+    font-size: 11px;
+  }
+
+  .tut-card-summary {
+    font-size: 16px;
+  }
+
+  /* --- 7. ALL MODALS, PAUSE MENU & POST-MATCH VICTORY OVERLAY --- */
+  .modal-backdrop,
+  .pause-overlay,
+  .victory-overlay {
+    padding: max(6px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right))
+      max(6px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+  }
+
+  .modal-card,
+  .pause-card,
+  .victory-card {
+    max-height: calc(100dvh - 16px);
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 10px 14px;
+    gap: 8px;
+  }
+
+  .victory-portrait {
+    width: 56px;
+    height: 56px;
+  }
+
+  .victory-headline {
+    font-size: 14px;
+  }
+
+  .victory-stats-grid {
+    gap: 8px;
+  }
+
+  .install-reminder-card {
+    max-width: 520px;
+    padding: 10px 14px;
+    gap: 8px;
+  }
+
+  .install-app-icon {
+    width: 44px;
+    height: 44px;
+  }
+
+  .install-step {
+    font-size: 15px;
+  }
+}

@@ -57,6 +57,12 @@ import { renderCampaignHub, renderCampaignPerkScreen } from './campaignScreen';
 import { renderCharacterSelect } from './characterSelect';
 import { openControlsModal } from './controlsModal';
 import { renderCpuDifficultySelect } from './cpuDifficultySelect';
+import {
+  initInstallPromptListeners,
+  maybeShowInstallReminderAfterTutorial,
+  maybeShowPendingMatchInstallReminder,
+  recordCompletedMatchForInstallReminder,
+} from './installReminder';
 import { openMessageCreatorAction } from './messageCreatorModal';
 import { renderOnlineLobby } from './onlineLobby';
 import { openQuickAddModal } from './quickAddModal';
@@ -188,6 +194,7 @@ export class AvivShowdownApp {
 
   constructor(root: HTMLElement) {
     this.root = root;
+    initInstallPromptListeners();
     this.p1Id = this.roster[0]?.id ?? 'haitin';
     this.p2Id = this.roster[1]?.id ?? this.roster[0]?.id ?? 'nadav';
 
@@ -690,6 +697,7 @@ export class AvivShowdownApp {
   private renderCurrentScreen(): void {
     this.teardownStageSelect();
     this.teardownCpuDifficulty();
+    window.scrollTo(0, 0);
     if (this.screen === 'ONLINE_LOBBY') {
       this.stopMatch();
       this.renderOnlineLobbyScreen();
@@ -698,6 +706,7 @@ export class AvivShowdownApp {
       this.activeCampaignChapter = null;
       this.isTutorialMatch = false;
       this.renderSelectScreen();
+      maybeShowPendingMatchInstallReminder();
     } else if (this.screen === 'STAGE_SELECT') {
       this.stopMatch();
       this.activeCampaignChapter = null;
@@ -1846,6 +1855,11 @@ export class AvivShowdownApp {
         .join('');
 
       victoryOverlay.classList.remove('is-hidden');
+      if (recordCompletedMatchForInstallReminder()) {
+        window.setTimeout(() => {
+          maybeShowPendingMatchInstallReminder();
+        }, 450);
+      }
     };
 
     const renderer = new ArenaRenderer(canvas);
@@ -1864,6 +1878,7 @@ export class AvivShowdownApp {
           pendingSummaryForNet = summary;
         }
         if (campChapter && this.match && summary.winnerIndex === 0) {
+          recordCompletedMatchForInstallReminder();
           const p1f = this.match.fighters[0];
           const hpRatio = p1f.health / Math.max(1, p1f.maxHealth);
           const stars = computeChapterStars(
@@ -1887,6 +1902,7 @@ export class AvivShowdownApp {
             if (this.screen === 'MATCH' && this.activeCampaignChapter === campChapter) {
               this.screen = 'CAMPAIGN_PERK';
               this.renderCurrentScreen();
+              maybeShowPendingMatchInstallReminder();
             }
           }, 1100);
           return;
@@ -1904,6 +1920,9 @@ export class AvivShowdownApp {
         () => {
           this.sound.playVictory();
           this.tutorialHud?.render();
+          window.setTimeout(() => {
+            maybeShowInstallReminderAfterTutorial();
+          }, 500);
         }
       );
       this.tutorialHud = new TutorialChecklistHud(
@@ -1915,6 +1934,7 @@ export class AvivShowdownApp {
           this.isTutorialMatch = false;
           this.screen = 'SELECT';
           this.renderCurrentScreen();
+          maybeShowInstallReminderAfterTutorial();
         }
       );
     }
