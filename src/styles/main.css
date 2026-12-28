@@ -3676,17 +3676,21 @@ select {
 
   /* --- 1. MAIN MENU / CHARACTER SELECT --- */
   .select-screen {
+    width: 100%;
+    max-width: none;
     height: 100dvh;
     max-height: 100dvh;
     overflow: hidden;
+    display: flex;
+    flex-direction: column;
     padding: max(4px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
       max(4px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
-    gap: 5px;
+    gap: 4px;
   }
 
   .arcade-header {
-    padding: 3px 6px;
-    gap: 5px;
+    padding: 3px 8px;
+    gap: 6px;
     flex-wrap: nowrap;
     flex-shrink: 0;
     min-width: 0;
@@ -3716,8 +3720,8 @@ select {
 
   .header-controls .arcade-btn,
   .header-controls .mode-btn {
-    padding: 3px 5px;
-    font-size: 6px;
+    padding: 3px 6px;
+    font-size: 6.5px;
     white-space: nowrap;
     flex-shrink: 0;
   }
@@ -3726,7 +3730,7 @@ select {
     flex: 1;
     min-height: 0;
     display: grid;
-    grid-template-columns: minmax(156px, 0.72fr) minmax(0, 1.8fr) minmax(156px, 0.72fr);
+    grid-template-columns: minmax(195px, 0.85fr) minmax(0, 1.75fr) minmax(195px, 0.85fr);
     gap: 6px;
     align-items: stretch;
     overflow: hidden;
@@ -3739,58 +3743,103 @@ select {
   }
 
   .fighter-panel {
-    padding: 6px;
-    gap: 4px;
+    height: 100%;
+    padding: 8px 10px;
+    gap: 7px;
+    justify-content: space-between;
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
   }
 
   .panel-header {
     margin-bottom: 0;
+    gap: 4px;
   }
 
-  .slot-tag,
+  .slot-tag {
+    font-size: 7.5px;
+    padding: 3px 6px;
+  }
+
   .slot-hint {
     font-size: 6.5px;
   }
 
+  .panel-hero {
+    gap: 9px;
+    align-items: center;
+  }
+
   .hero-portrait-frame {
-    width: 48px;
-    height: 48px;
+    width: clamp(64px, 18dvh, 80px);
+    height: clamp(64px, 18dvh, 80px);
+    padding: 2px;
+    border-width: 2px;
   }
 
   .hero-portrait {
-    width: 44px;
-    height: 44px;
+    width: 100%;
+    height: 100%;
+  }
+
+  .hero-identity {
+    gap: 4px;
   }
 
   .fighter-name {
-    font-size: 9px;
+    font-size: clamp(10px, 2.8dvh, 13px);
+    line-height: 1.15;
   }
 
   .fighter-tagline {
-    font-size: 12px;
+    font-size: clamp(14px, 3.6dvh, 17px);
+    line-height: 1.05;
+  }
+
+  .palette-dots {
+    gap: 5px;
+  }
+
+  .p-dot {
+    width: 12px;
+    height: 12px;
   }
 
   .panel-stats {
-    gap: 2px;
+    padding: 6px 8px;
+    gap: 5px;
   }
 
   .stat-row {
-    font-size: 6.5px;
-  }
-
-  .special-box {
-    padding: 4px 6px;
-    gap: 2px;
-  }
-
-  .special-title {
+    grid-template-columns: 30px 1fr 20px;
+    gap: 6px;
     font-size: 7.5px;
   }
 
+  .stat-pip {
+    height: 9px;
+  }
+
+  .special-box {
+    padding: 6px 8px;
+    gap: 3px;
+  }
+
+  .special-chip {
+    font-size: 6.5px;
+    padding: 2px 5px;
+  }
+
+  .special-dmg {
+    font-size: 7px;
+  }
+
+  .special-title {
+    font-size: 8.5px;
+  }
+
   .special-desc {
-    font-size: 12px;
+    font-size: 14px;
     line-height: 1.15;
     display: -webkit-box;
     -webkit-line-clamp: 2;
@@ -3799,73 +3848,70 @@ select {
   }
 
   .roster-center {
+    height: 100%;
     min-height: 0;
     min-width: 0;
+    padding: 6px 8px;
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 5px;
     overflow: hidden;
   }
 
   .slot-switcher {
     flex-shrink: 0;
-    padding: 2px 0;
+    padding: 0;
     gap: 6px;
   }
 
   .slot-switch-btn {
     padding: 4px 8px;
-    font-size: 7px;
+    font-size: 7.5px;
+  }
+
+  .vs-emblem {
+    font-size: 9px;
   }
 
   .roster-grid {
     flex: 1;
     min-height: 0;
+    max-height: none;
     overflow-y: auto;
     overflow-x: hidden;
     -webkit-overflow-scrolling: touch;
-    grid-template-columns: repeat(auto-fill, minmax(56px, 1fr));
-    gap: 4px;
-    padding: 2px;
+    grid-template-columns: repeat(auto-fill, minmax(70px, 1fr));
+    align-content: start;
+    gap: 5px;
+    padding: 2px 4px 2px 2px;
   }
 
-  .roster-tile {
-    padding: 3px 2px;
+  .roster-card {
+    padding: 4px 3px 5px;
+    gap: 3px;
   }
 
-  .tile-portrait {
-    width: 36px;
-    height: 36px;
+  .card-badges {
+    min-height: 10px;
+    gap: 3px;
   }
 
-  .tile-name {
+  .card-badge {
     font-size: 6px;
+    padding: 1px 4px;
   }
 
-  .house-rules-bar {
-    flex-shrink: 0;
-    padding: 3px 6px;
-    gap: 4px;
+  .card-portrait {
+    width: 52px;
+    height: 52px;
   }
 
-  .house-rules-chips,
-  .house-rules-grid {
-    display: flex;
-    gap: 4px;
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
+  .card-name {
+    font-size: 7px;
+    line-height: 1.15;
   }
 
-  .rule-chip,
-  .rule-toggle-btn {
-    padding: 3px 6px;
-    font-size: 6.5px;
-    white-space: nowrap;
-    flex-shrink: 0;
-  }
-
-  .rule-desc {
+  .card-special-type {
     display: none;
   }
 
@@ -3875,13 +3921,98 @@ select {
   }
 
   .select-actions .arcade-btn {
-    padding: 6px 10px;
-    font-size: 8px;
+    padding: 7px 12px;
+    font-size: 8.5px;
   }
 
+  /* Ultra-thin single-line House Rules footer bar */
+  .house-rules-block {
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 8px;
+    border-width: 1px;
+    box-shadow: none;
+    min-height: 32px;
+  }
+
+  .house-rules-block .setup-heading-row {
+    flex-shrink: 0;
+    flex-wrap: nowrap;
+    gap: 4px;
+  }
+
+  .house-rules-block .setup-heading-left {
+    flex-wrap: nowrap;
+    gap: 5px;
+  }
+
+  .house-rules-block .setup-label {
+    font-size: 7px;
+    white-space: nowrap;
+  }
+
+  .house-rules-block .setup-hint {
+    font-size: 6.5px;
+    white-space: nowrap;
+  }
+
+  .house-rules-grid,
+  .house-rules-wide {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 5px;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+
+  .house-rules-grid::-webkit-scrollbar,
+  .house-rules-wide::-webkit-scrollbar {
+    display: none;
+  }
+
+  .rule-chip {
+    display: inline-flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 8px;
+    border-width: 1.5px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .rule-dot {
+    position: static;
+    width: 7px;
+    height: 7px;
+    flex-shrink: 0;
+  }
+
+  .rule-name {
+    font-size: 6.5px;
+    padding-right: 0;
+    white-space: nowrap;
+  }
+
+  .rule-desc {
+    display: none;
+  }
+
+  /* Hide controls legend box completely in mobile landscape */
+  .select-footer-legend,
   .select-footer,
   .controls-legend {
-    display: none;
+    display: none !important;
+    margin: 0;
+    padding: 0;
   }
 
   /* --- 2. STAGE SELECT --- */
