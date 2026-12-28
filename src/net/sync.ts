@@ -234,6 +234,7 @@ function serializeFighter(f: Fighter): FighterSnapshot {
     pdrl: f.pintoDrillFrames,
     mburn: f.motoBurnoutActive,
     mpin: f.motoPinnedFrames,
+    tcd: f.throwCooldownFrames,
     cc: f.comboCount,
     gnd: f.isGrounded,
     op: f.isOnPlatform,
@@ -576,6 +577,7 @@ export class GuestMatchSyncer {
       f.pintoDrillFrames = fs.pdrl ?? 0;
       f.motoBurnoutActive = Boolean(fs.mburn);
       f.motoPinnedFrames = fs.mpin ?? 0;
+      f.throwCooldownFrames = fs.tcd ?? 0;
       f.comboCount = fs.cc;
       f.applyNetGrounding(fs.gnd, fs.op);
 

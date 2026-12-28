@@ -29,7 +29,8 @@ export type SpecialMoveType =
   | 'FRC_BATTERY_TRAP'
   | 'OREO_MINES'
   | 'INSOMNIA_TRASH_TALK'
-  | 'GLASSES_BLIND_THROW';
+  | 'GLASSES_BLIND_THROW'
+  | 'WOLT_ABULAFYA_DELIVERY';
 
 export type EffectStyle =
   | 'fire'
@@ -64,7 +65,9 @@ export type EffectStyle =
   | 'battery_trap'
   | 'oreo_mine'
   | 'trash_talk'
-  | 'glasses';
+  | 'glasses'
+  | 'wolt_scooter'
+  | 'pita';
 
 export interface FighterPalette {
   /** Primary torso / shirt hex color */
@@ -360,7 +363,9 @@ export interface Projectile {
     | 'protest_sign'
     | 'oreo_mine'
     | 'glasses'
-    | 'trash_talk';
+    | 'trash_talk'
+    | 'wolt_scooter'
+    | 'pita';
   /** Remaining wall bounces for FRC autonomous robot sweeps */
   bouncesRemaining?: number;
   /** Temporary immunity frames between hits on multi-pass projectiles (Oreo / FRC robot) */

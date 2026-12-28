@@ -2027,9 +2027,11 @@ export class AvivShowdownApp {
           const hideForIntro = this.match.phase === 'RIVAL_INTRO' || this.isPaused;
           this.touchControls.element.classList.toggle('is-intro-hidden', hideForIntro);
           const localFighterIdx: 0 | 1 = isGuest ? 1 : 0;
+          const localFighter = this.match.fighters[localFighterIdx];
           this.touchControls.setGrabAvailable(
-            this.match.phase === 'FIGHTING' && this.match.fighters[localFighterIdx].inThrowRange
+            this.match.phase === 'FIGHTING' && localFighter.inThrowRange
           );
+          this.touchControls.setGrabCooldown(localFighter.throwCooldownFrames / 180);
         }
       },
       () => {

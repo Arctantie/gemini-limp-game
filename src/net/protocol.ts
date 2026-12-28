@@ -123,6 +123,7 @@ export interface FighterSnapshot {
   pdrl?: number;
   mburn?: boolean;
   mpin?: number;
+  tcd?: number;
   cc: number;
   gnd: boolean;
   op: boolean;

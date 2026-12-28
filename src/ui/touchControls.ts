@@ -153,6 +153,13 @@ export class TouchControls {
       this.createButton('dash', '»', 'DASH', 'touch-btn touch-btn-dash')
     );
     this.grabButton = this.createButton('grab', '⚡', 'GRAB', 'touch-btn touch-btn-grab');
+    this.grabButton.insertAdjacentHTML(
+      'beforeend',
+      `<svg class="grab-cd-ring" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">
+        <rect class="grab-cd-track" x="2" y="2" width="96" height="36" rx="10" ry="10" pathLength="100"></rect>
+        <rect class="grab-cd-sweep" x="2" y="2" width="96" height="36" rx="10" ry="10" pathLength="100"></rect>
+      </svg>`
+    );
     grabRow.appendChild(this.grabButton);
 
     const arcGrid = document.createElement('div');
@@ -205,6 +212,23 @@ export class TouchControls {
     this.grabButton.classList.toggle('is-in-range', inRange);
   }
 
+  /**
+   * Updates the 3-second radial perimeter cooldown light on the Grab button.
+   * @param remainingRatio01 0 when ready, 1 immediately after grabbing, smoothly decreasing to 0.
+   */
+  public setGrabCooldown(remainingRatio01: number): void {
+    const clamped = Math.max(0, Math.min(1, remainingRatio01));
+    const onCooldown = clamped > 0.001;
+    this.grabButton.classList.toggle('is-on-cooldown', onCooldown);
+    this.grabButton.setAttribute('aria-disabled', onCooldown ? 'true' : 'false');
+    const sweep = this.grabButton.querySelector<SVGRectElement>('.grab-cd-sweep');
+    if (sweep) {
+      // Sweeps light smoothly from 0% -> 100% around the button perimeter over 3 seconds
+      const elapsedPct = (1 - clamped) * 100;
+      sweep.style.strokeDashoffset = `${(100 - elapsedPct).toFixed(2)}`;
+    }
+  }
+
   public reset(): void {
     this.releaseJoystick();
     for (const { btn } of this.pointerToAction.values()) {
@@ -216,6 +240,7 @@ export class TouchControls {
       this.input.setVirtualAction(action, false);
     });
     this.setGrabAvailable(false);
+    this.setGrabCooldown(0);
   }
 
   private applyMoveModeVisibility(): void {

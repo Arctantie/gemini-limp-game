@@ -107,6 +107,7 @@ function formatSpecialBadge(fighter: FighterConfig): string {
   if (sp.type === 'OREO_MINES') return '4x MINES';
   if (sp.type === 'INSOMNIA_TRASH_TALK') return 'ZZZ + ROAST';
   if (sp.type === 'GLASSES_BLIND_THROW') return '10s 70% MISS';
+  if (sp.type === 'WOLT_ABULAFYA_DELIVERY') return 'WOLT PITAS';
   return `DMG ${sp.damage}`;
 }
 

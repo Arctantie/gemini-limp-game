@@ -333,12 +333,16 @@ export class FighterAI {
       case 'CONTRACTOR_TENT':
       case 'FRC_BATTERY_TRAP':
       case 'OREO_MINES':
+      case 'MEDICINE_DOT':
+      case 'CARD_21_SILENCE':
+      case 'WOLT_ABULAFYA_DELIVERY':
         return { readyNow: true, shouldApproach: false, shouldBackOff: false };
 
       case 'MOTORCYCLE_BURNOUT':
+      case 'PHONE_VIDEO':
         return {
-          readyNow: sameHeight && dist <= 110,
-          shouldApproach: dist > 110,
+          readyNow: sameHeight && dist <= 94,
+          shouldApproach: dist > 94,
           shouldBackOff: false,
         };
 
@@ -357,7 +361,6 @@ export class FighterAI {
           shouldBackOff: false,
         };
 
-      case 'PHONE_VIDEO':
       case 'M16_BARRAGE':
         return {
           readyNow: sameHeight && dist >= 45 && dist <= 360,
@@ -373,10 +376,14 @@ export class FighterAI {
           shouldBackOff: false,
         };
 
-      case 'PROJECTILE':
-      case 'MEDICINE_DOT':
-      case 'CARD_21_SILENCE':
       case 'VIBECODE_GLITCH':
+        return {
+          readyNow: sameHeight && dist >= 24 && dist <= 580,
+          shouldApproach: dist > 580,
+          shouldBackOff: false,
+        };
+
+      case 'PROJECTILE':
       case 'GUITAR_NOTES':
       case 'OREO_BOOMERANG':
       case 'GLASSES_BLIND_THROW':

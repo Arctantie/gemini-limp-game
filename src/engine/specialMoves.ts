@@ -37,6 +37,14 @@ export interface SpecialMoveContext {
   trimOreoMines: (ownerIndex: 0 | 1) => void;
   getOpponent: (caster: Fighter) => Fighter;
   applyMotoBurnoutTick: (caster: Fighter, isFinalHit: boolean) => void;
+  applyPhoneFlashArc: (caster: Fighter) => void;
+  applyDirectStatus: (
+    caster: Fighter,
+    kind: 'POISON' | 'SILENCE',
+    durationFrames: number,
+    directDamage: number,
+    tickDamage?: number
+  ) => void;
 }
 
 export function createBurstParticles(
@@ -251,6 +259,7 @@ export function activateSpecialMove(
     case 'FRC_AUTONOMOUS':
     case 'M16_BARRAGE':
     case 'PROTEST_DRIVEBY':
+    case 'WOLT_ABULAFYA_DELIVERY':
       fighter.vx = 0;
       fighter.invulnerableFrames = 14;
       break;
@@ -370,85 +379,71 @@ export function updateSpecialMove(fighter: Fighter, ctx: SpecialMoveContext): bo
     }
 
     case 'PHONE_VIDEO': {
-      // Nadav films with blinking REC flash rings, then blasts a MASSIVE viral video laser beam!
-      if (f === 6 || f === 12) {
+      // Nadav raises his phone and unleashes a bright 180-degree semi-circle flash burst!
+      if (f === 6 || f === 10) {
         ctx.spawnRing({
-          x: fighter.x + fighter.facing * 18,
-          y: fighter.y - 36,
+          x: fighter.x + fighter.facing * 16,
+          y: fighter.y - 34,
           radius: 3,
-          maxRadius: 34,
+          maxRadius: 28,
           color: '#ffffff',
           lineWidth: 2.5,
-          life: 10,
-          maxLife: 10,
+          life: 9,
+          maxLife: 9,
         });
-        ctx.spawnParticles(
-          createBurstParticles(fighter.x + fighter.facing * 18, fighter.y - 36, '#ff3b4e', 10, 1.2, 3.6, 0.02, 'spark', '#ffffff')
-        );
       }
-      if (f === 17 && !fighter.specialActionTriggered) {
+      if (f === 14 && !fighter.specialActionTriggered) {
         fighter.specialActionTriggered = true;
         ctx.playSound('slam');
-        ctx.triggerScreenShake(11);
+        ctx.triggerScreenShake(9);
         ctx.spawnRing({
-          x: fighter.x + fighter.facing * 26,
+          x: fighter.x + fighter.facing * 16,
           y: fighter.y - 34,
-          radius: 6,
-          maxRadius: 72,
-          color: '#ff3b4e',
+          radius: 10,
+          maxRadius: 94,
+          color: '#fef08a',
           lineWidth: 4,
-          life: 18,
-          maxLife: 18,
+          life: 16,
+          maxLife: 16,
         });
-        // Streaming viral icons blasting down the beam!
-        const beamParticles: Particle[] = [];
-        const viralIcons = ['▶', '!', '#', '@', 'REC'];
-        for (let i = 0; i < 28; i++) {
-          beamParticles.push({
-            x: fighter.x + fighter.facing * (24 + Math.random() * 140),
-            y: fighter.y - 48 + Math.random() * 34,
-            vx: fighter.facing * (4.5 + Math.random() * 5.2),
-            vy: (Math.random() - 0.5) * 2.4,
+        const arcParticles: Particle[] = [];
+        const flashIcons = ['✦', '★', '!', 'REC'];
+        for (let i = 0; i < 24; i++) {
+          const theta = -Math.PI / 2 + (Math.PI * i) / 23;
+          const speed = 2.8 + Math.random() * 4.4;
+          arcParticles.push({
+            x: fighter.x + fighter.facing * 14,
+            y: fighter.y - 34,
+            vx: Math.cos(theta) * speed * fighter.facing,
+            vy: Math.sin(theta) * speed,
             size: 3,
-            color: i % 3 === 0 ? '#ffffff' : i % 3 === 1 ? '#ff3b4e' : '#ffb703',
-            life: 18 + Math.floor(Math.random() * 12),
-            maxLife: 30,
+            color: i % 3 === 0 ? '#ffffff' : i % 3 === 1 ? '#fef08a' : '#ff3b4e',
+            life: 14 + Math.floor(Math.random() * 10),
+            maxLife: 24,
             gravity: 0.01,
-            shape: i % 2 === 0 ? 'code' : 'spark',
-            text: viralIcons[i % viralIcons.length],
+            shape: i % 4 === 0 ? 'code' : 'spark',
+            text: flashIcons[i % flashIcons.length],
           });
         }
-        ctx.spawnParticles(beamParticles);
+        ctx.spawnParticles(arcParticles);
         ctx.spawnFloatingText({
-          x: fighter.x + fighter.facing * 30,
+          x: fighter.x + fighter.facing * 24,
           y: fighter.y - 62,
           vy: -0.7,
-          text: 'VIRAL BLAST!',
-          color: '#ff4d5a',
-          life: 36,
-          maxLife: 36,
+          text: 'PHONE FLASH!',
+          color: '#fef08a',
+          life: 32,
+          maxLife: 32,
         });
       }
-      if (f > 17 && f <= 26 && f % 2 === 0) {
-        ctx.spawnParticles(
-          createBurstParticles(
-            fighter.x + fighter.facing * (40 + (f - 17) * 18),
-            fighter.y - 34,
-            '#ffb703',
-            6,
-            1.4,
-            4.2,
-            0.03,
-            'spark',
-            '#ff3b4e'
-          )
-        );
+      if (f >= 14 && f <= 22 && !fighter.attackHasConnected) {
+        ctx.applyPhoneFlashArc(fighter);
       }
-      return f >= 36;
+      return f >= 32;
     }
 
     case 'MEDICINE_DOT': {
-      // Dr. Milstein conjures a glowing Rx prescription aura and fires an oversized spinning Mega-Capsule
+      // Dr. Milstein applies an undodgeable Rx Poison prescription directly onto the opponent!
       if (f === 6) {
         ctx.spawnRing({
           x: fighter.x + fighter.facing * 14,
@@ -463,110 +458,64 @@ export function updateSpecialMove(fighter: Fighter, ctx: SpecialMoveContext): bo
       }
       if (f === 12 && !fighter.specialActionTriggered) {
         fighter.specialActionTriggered = true;
-        ctx.spawnProjectile({
-          id: ctx.nextProjectileId(),
-          ownerIndex: fighter.playerIndex,
-          x: fighter.x + fighter.facing * 20,
-          y: fighter.y - 34,
-          vx: fighter.facing * 6.0,
-          vy: 0,
-          width: 24,
-          height: 18,
-          damage: 8,
-          knockbackX: 3.4,
-          knockbackY: -1.6,
-          color: sp.projectileColor,
-          effectStyle: 'medicine',
-          lifeFrames: 86,
-          maxLifeFrames: 86,
-          facing: fighter.facing,
-          isSpecial: true,
-          statusEffect: {
-            kind: 'POISON',
-            durationFrames: 270,
-            tickDamage: 3,
-          },
-        });
-        ctx.playSound('projectile');
-        ctx.triggerScreenShake(5);
+        ctx.playSound('special');
+        ctx.triggerScreenShake(6);
         ctx.spawnRing({
-          x: fighter.x + fighter.facing * 22,
+          x: fighter.x + fighter.facing * 14,
           y: fighter.y - 34,
           radius: 4,
-          maxRadius: 48,
+          maxRadius: 52,
           color: '#a8ff78',
           lineWidth: 3,
           life: 16,
           maxLife: 16,
         });
-        ctx.spawnParticles(createBurstParticles(fighter.x + fighter.facing * 22, fighter.y - 34, '#2ec4b6', 16, 1.4, 4.6, 0.04, 'plus', '#a8ff78'));
-        ctx.spawnParticles(createBurstParticles(fighter.x + fighter.facing * 22, fighter.y - 34, '#e63946', 10, 1.8, 5.0, 0.1, 'pill', '#ffffff'));
+        ctx.spawnParticles(createBurstParticles(fighter.x, fighter.y - 34, '#2ec4b6', 14, 1.4, 4.2, 0.03, 'plus', '#a8ff78'));
+        ctx.applyDirectStatus(fighter, 'POISON', 270, 6, 3);
       }
-      return f >= 30;
+      return f >= 28;
     }
 
     case 'CARD_21_SILENCE': {
-      // Filus dazzles with golden Rizz sparkles & fires a blazing Card 21 wave + mini card fan!
+      // Fellus flashes Profile 21 — undodgeable direct silence applied onto the opponent!
       if (f === 6) {
         ctx.spawnParticles(createBurstParticles(fighter.x, fighter.y - 38, '#ffd166', 12, 1.0, 3.6, -0.02, 'star', '#ff85b3'));
       }
       if (f === 12 && !fighter.specialActionTriggered) {
         fighter.specialActionTriggered = true;
-        ctx.spawnProjectile({
-          id: ctx.nextProjectileId(),
-          ownerIndex: fighter.playerIndex,
-          x: fighter.x + fighter.facing * 20,
-          y: fighter.y - 34,
-          vx: fighter.facing * 6.6,
-          vy: 0,
-          width: 24,
-          height: 28,
-          damage: sp.damage,
-          knockbackX: 4.0,
-          knockbackY: -1.8,
-          color: sp.projectileColor,
-          effectStyle: 'card21',
-          lifeFrames: 82,
-          maxLifeFrames: 82,
-          facing: fighter.facing,
-          isSpecial: true,
-          statusEffect: {
-            kind: 'SILENCE',
-            durationFrames: 270,
-          },
-        });
         ctx.playSound('dash');
         ctx.triggerScreenShake(6);
         ctx.spawnRing({
-          x: fighter.x + fighter.facing * 22,
+          x: fighter.x,
           y: fighter.y - 34,
           radius: 6,
-          maxRadius: 58,
+          maxRadius: 62,
           color: '#ffd166',
           lineWidth: 3,
           life: 18,
           maxLife: 18,
         });
-        ctx.spawnParticles(createBurstParticles(fighter.x + fighter.facing * 22, fighter.y - 34, '#ffd166', 18, 1.8, 5.4, 0.03, 'star', '#ff85b3'));
-        ctx.spawnParticles(createBurstParticles(fighter.x + fighter.facing * 22, fighter.y - 34, '#fffdf0', 12, 2.0, 4.8, 0.08, 'card', '#f5b700'));
+        ctx.spawnParticles(createBurstParticles(fighter.x, fighter.y - 34, '#ffd166', 16, 1.8, 4.8, 0.03, 'star', '#ff85b3'));
+        ctx.spawnParticles(createBurstParticles(fighter.x, fighter.y - 34, '#fffdf0', 10, 1.8, 4.4, 0.08, 'card', '#f5b700'));
+        ctx.applyDirectStatus(fighter, 'SILENCE', 270, Math.min(8, sp.damage));
       }
-      return f >= 32;
+      return f >= 30;
     }
 
     case 'VIBECODE_GLITCH': {
-      // Eitan furiously vibecodes on his Gemini laptop — matrix code rain + Gemini Star Glitch Packet!
+      // Eitan charges his Gemini laptop (f=1..15) and fires a thin, far-reaching horizontal laser beam (f=16..28)!
       if (f % 3 === 0 && f < 16) {
         const glyphs: Particle[] = [];
         for (let i = 0; i < 4; i++) {
           glyphs.push({
             x: fighter.x + fighter.facing * 14 + (Math.random() - 0.5) * 16,
-            y: fighter.y - 36 + (Math.random() - 0.5) * 16,
+            y: fighter.y - 36 + (Math.random() - 0.5) * 14,
             vx: fighter.facing * (0.8 + Math.random() * 1.8),
-            vy: -1.2 - Math.random() * 1.5,
+            vy: -1.0 - Math.random() * 1.3,
             size: 3,
             color: i % 2 === 0 ? '#38bdf8' : '#4ade80',
-            life: 20,
-            maxLife: 20,
+            life: 16,
+            maxLife: 16,
             gravity: -0.02,
             shape: 'code',
             text: CODE_TOKENS[(f + i) % CODE_TOKENS.length],
@@ -574,55 +523,58 @@ export function updateSpecialMove(fighter: Fighter, ctx: SpecialMoveContext): bo
         }
         ctx.spawnParticles(glyphs);
       }
+      if (f === 12) {
+        ctx.spawnRing({
+          x: fighter.x + fighter.facing * 16,
+          y: fighter.y - 34,
+          radius: 18,
+          maxRadius: 4,
+          color: '#7dd3fc',
+          lineWidth: 2.5,
+          life: 6,
+          maxLife: 6,
+        });
+      }
       if (f === 16 && !fighter.specialActionTriggered) {
         fighter.specialActionTriggered = true;
-        ctx.spawnProjectile({
-          id: ctx.nextProjectileId(),
-          ownerIndex: fighter.playerIndex,
-          x: fighter.x + fighter.facing * 22,
-          y: fighter.y - 34,
-          vx: fighter.facing * 7.2,
-          vy: 0,
-          width: 28,
-          height: 26,
-          damage: 6,
-          knockbackX: 2.8,
-          knockbackY: -1.5,
-          color: sp.projectileColor,
-          effectStyle: 'gemini',
-          lifeFrames: 78,
-          maxLifeFrames: 78,
-          facing: fighter.facing,
-          isSpecial: true,
-          statusEffect: {
-            kind: 'GLITCH',
-            durationFrames: 240,
-            tickDamage: 3,
-          },
-        });
         ctx.playSound('projectile');
-        ctx.triggerScreenShake(7);
+        ctx.triggerScreenShake(8);
         ctx.spawnRing({
-          x: fighter.x + fighter.facing * 22,
+          x: fighter.x + fighter.facing * 18,
           y: fighter.y - 34,
-          radius: 6,
-          maxRadius: 62,
+          radius: 5,
+          maxRadius: 48,
           color: '#38bdf8',
           lineWidth: 3.5,
-          life: 18,
-          maxLife: 18,
+          life: 16,
+          maxLife: 16,
         });
-        ctx.spawnRing({
-          x: fighter.x + fighter.facing * 22,
-          y: fighter.y - 34,
-          radius: 4,
-          maxRadius: 42,
-          color: '#c084fc',
-          lineWidth: 2,
-          life: 14,
-          maxLife: 14,
+        const beamSparks: Particle[] = [];
+        for (let i = 0; i < 24; i++) {
+          beamSparks.push({
+            x: fighter.x + fighter.facing * (24 + i * 24),
+            y: fighter.y - 34 + (Math.random() - 0.5) * 8,
+            vx: fighter.facing * (2.5 + Math.random() * 3.5),
+            vy: (Math.random() - 0.5) * 2.2,
+            size: 2.5,
+            color: i % 2 === 0 ? '#ffffff' : '#38bdf8',
+            life: 14 + Math.floor(Math.random() * 8),
+            maxLife: 22,
+            gravity: 0.01,
+            shape: i % 3 === 0 ? 'code' : 'spark',
+            text: CODE_TOKENS[i % CODE_TOKENS.length],
+          });
+        }
+        ctx.spawnParticles(beamSparks);
+        ctx.spawnFloatingText({
+          x: fighter.x + fighter.facing * 26,
+          y: fighter.y - 62,
+          vy: -0.7,
+          text: 'GEMINI LASER!',
+          color: '#38bdf8',
+          life: 32,
+          maxLife: 32,
         });
-        ctx.spawnParticles(createBurstParticles(fighter.x + fighter.facing * 22, fighter.y - 34, '#38bdf8', 22, 1.8, 5.6, 0.02, 'star', '#c084fc'));
       }
       return f >= 36;
     }
@@ -851,19 +803,64 @@ export function updateSpecialMove(fighter: Fighter, ctx: SpecialMoveContext): bo
     }
 
     case 'LIAN_AIRSTRIKE': {
-      // Tamir calls his girlfriend Lian — a Russian plane sweeps across the sky dropping bombs across the entire map!
-      if (f === 6) {
-        ctx.spawnFloatingText({
-          x: fighter.x,
-          y: fighter.y - 68,
-          vy: -0.7,
-          text: 'CALLING LIAN! ♥',
-          color: '#ff6b9d',
-          life: 40,
-          maxLife: 40,
-        });
+      // Tamir spends ~2.5s (150 frames) calling Lian with full i-frames & floating hearts,
+      // then clears invincibility cleanly and launches Lian's Russian plane airstrike!
+      if (f <= 150) {
+        fighter.invulnerableFrames = Math.max(fighter.invulnerableFrames, 3);
+        fighter.specialInvulnActive = true;
+        fighter.vx = 0;
+
+        if (f === 4) {
+          ctx.playSound('special');
+          ctx.spawnFloatingText({
+            x: fighter.x,
+            y: fighter.y - 72,
+            vy: -0.5,
+            text: 'CALLING LIAN... ♥',
+            color: '#ff6b9d',
+            life: 60,
+            maxLife: 60,
+          });
+        }
+        if (f === 75) {
+          ctx.spawnFloatingText({
+            x: fighter.x,
+            y: fighter.y - 72,
+            vy: -0.5,
+            text: 'LIAN ON THE WAY! ♥',
+            color: '#ff85b3',
+            life: 60,
+            maxLife: 60,
+          });
+        }
+
+        // Gently rising floating pixel heart particles around Tamir during the call
+        if (f % 10 === 0) {
+          const hearts: Particle[] = [];
+          for (let i = 0; i < 2; i++) {
+            hearts.push({
+              x: fighter.x + (Math.random() - 0.5) * 34,
+              y: fighter.y - 34 - Math.random() * 20,
+              vx: (Math.random() - 0.5) * 0.6,
+              vy: -0.75 - Math.random() * 0.55,
+              size: 3.5,
+              color: i % 2 === 0 ? '#ff4d8d' : '#ff99c8',
+              life: 32,
+              maxLife: 32,
+              gravity: -0.01,
+              shape: 'code',
+              text: '♥',
+            });
+          }
+          ctx.spawnParticles(hearts);
+        }
+        return false;
       }
-      if (f === 14 && !fighter.specialActionTriggered) {
+
+      // Calling finished — clear invincibility cleanly and launch airstrike!
+      fighter.specialInvulnActive = false;
+      if (f === 151 && !fighter.specialActionTriggered) {
+        fighter.invulnerableFrames = 0;
         fighter.specialActionTriggered = true;
         const startX = fighter.facing === 1 ? STAGE_LEFT - 32 : STAGE_RIGHT + 32;
         ctx.spawnProjectile({
@@ -890,7 +887,7 @@ export function updateSpecialMove(fighter: Fighter, ctx: SpecialMoveContext): bo
         ctx.playSound('dash');
         ctx.triggerScreenShake(6);
       }
-      return f >= 30;
+      return f >= 166;
     }
 
     case 'OREO_BOOMERANG': {
@@ -1922,6 +1919,61 @@ export function updateSpecialMove(fighter: Fighter, ctx: SpecialMoveContext): bo
         });
       }
       return f >= 26;
+    }
+
+    case 'WOLT_ABULAFYA_DELIVERY': {
+      // DOLLY ("Abulafya King"): flashes phone order ("WOLT ORDERED!"), then a cyan Wolt scooter
+      // speeds across from behind Dolly tossing arcing pixel pitas toward the opponent!
+      if (f === 4) {
+        ctx.playSound('special');
+        ctx.spawnRing({
+          x: fighter.x + fighter.facing * 14,
+          y: fighter.y - 36,
+          radius: 4,
+          maxRadius: 34,
+          color: '#00c2e8',
+          lineWidth: 2.5,
+          life: 12,
+          maxLife: 12,
+        });
+        ctx.spawnFloatingText({
+          x: fighter.x,
+          y: fighter.y - 70,
+          vy: -0.65,
+          text: 'WOLT ORDERED!',
+          color: '#00c2e8',
+          life: 44,
+          maxLife: 44,
+        });
+      }
+      if (f === 14 && !fighter.specialActionTriggered) {
+        fighter.specialActionTriggered = true;
+        const startX = fighter.facing === 1 ? STAGE_LEFT - 36 : STAGE_RIGHT + 36;
+        ctx.spawnProjectile({
+          id: ctx.nextProjectileId(),
+          ownerIndex: fighter.playerIndex,
+          x: startX,
+          y: GROUND_Y - 20,
+          vx: fighter.facing * 6.4,
+          vy: 0,
+          width: 44,
+          height: 30,
+          damage: Math.max(8, Math.round(sp.damage * fighter.specialDamageMultiplier)),
+          knockbackX: 3.4,
+          knockbackY: -2.2,
+          color: '#00c2e8',
+          effectStyle: 'wolt_scooter',
+          behavior: 'wolt_scooter',
+          dropCooldown: 12,
+          lifeFrames: 145,
+          maxLifeFrames: 145,
+          facing: fighter.facing,
+          isSpecial: true,
+        });
+        ctx.playSound('dash');
+        ctx.triggerScreenShake(5);
+      }
+      return f >= 28;
     }
   }
 }

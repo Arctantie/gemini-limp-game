@@ -28,6 +28,7 @@ import {
   SUDDEN_DEATH_MAX_INSET,
   SUDDEN_DEATH_SECONDS,
   SUDDEN_DEATH_WALL_SPEED,
+  THROW_COOLDOWN_FRAMES,
   THROW_DURATION_FRAMES,
   THROW_RANGE,
   THROWN_DURATION_FRAMES,
@@ -483,8 +484,10 @@ export class MatchEngine {
       this.fighters[1].isGrounded &&
       this.fighters[0].state !== 'KO' &&
       this.fighters[1].state !== 'KO';
-    this.fighters[0].inThrowRange = closeAndGrounded && !this.fighters[0].isSilenced;
-    this.fighters[1].inThrowRange = closeAndGrounded && !this.fighters[1].isSilenced;
+    this.fighters[0].inThrowRange =
+      closeAndGrounded && !this.fighters[0].isSilenced && this.fighters[0].throwCooldownFrames <= 0;
+    this.fighters[1].inThrowRange =
+      closeAndGrounded && !this.fighters[1].isSilenced && this.fighters[1].throwCooldownFrames <= 0;
 
     // Track per-frame activity & comeback HP deficits
     this.stats[0].totalActiveFrames++;
@@ -908,6 +911,108 @@ export class MatchEngine {
           hitX: opp.x,
           hitY: opp.y - 12,
         });
+      },
+      applyPhoneFlashArc: (caster) => {
+        const opp = this.fighters[caster.playerIndex === 0 ? 1 : 0];
+        if (opp.state === 'KO' || opp.invulnerableFrames > 0 || caster.attackHasConnected) return;
+        // Directional 180-degree semi-circle flash AoE in front of Nadav
+        const originX = caster.x + caster.facing * 14;
+        const originY = caster.y - 34;
+        const dx = opp.x - originX;
+        const dy = opp.y - 30 - originY;
+        const inFront = dx * caster.facing >= -10;
+        const dist = Math.hypot(dx, dy);
+        if (!inFront || dist > 96) return;
+
+        caster.attackHasConnected = true;
+        const sp = caster.config.specialMove;
+        const dmg = Math.max(
+          20,
+          Math.round(sp.damage * (0.8 + caster.config.stats.power * 0.025) * caster.specialDamageMultiplier)
+        );
+        this.applyDamage(caster, opp, {
+          damage: dmg,
+          knockbackX: caster.facing * 5.8,
+          knockbackY: -3.2,
+          hitstunFrames: 26,
+          hitstopFrames: 8,
+          screenShake: 9,
+          isHeavy: true,
+          isSpecial: true,
+          isMelee: false,
+          color: '#fef08a',
+          hitX: opp.x,
+          hitY: opp.y - 34,
+        });
+      },
+      applyDirectStatus: (caster, kind, durationFrames, directDamage, tickDamage) => {
+        // Direct, undodgeable status effect: bypasses projectiles, i-frames, block, and parry!
+        const opp = this.fighters[caster.playerIndex === 0 ? 1 : 0];
+        if (opp.state === 'KO') return;
+
+        const dmg = Math.max(0, Math.round(directDamage * caster.specialDamageMultiplier));
+        if (dmg > 0) {
+          opp.health = Math.max(0, opp.health - dmg);
+          this.stats[caster.playerIndex].damageDealt += dmg;
+          opp.hitFlashFrames = 8;
+        }
+
+        if (kind === 'POISON') {
+          opp.poisonFrames = Math.max(opp.poisonFrames, durationFrames);
+          opp.poisonTickDamage = tickDamage ?? 3;
+          this.rings.push({
+            x: opp.x,
+            y: opp.y - 34,
+            radius: 6,
+            maxRadius: 56,
+            color: '#2ec4b6',
+            lineWidth: 3.5,
+            life: 18,
+            maxLife: 18,
+          });
+          this.particles.push(
+            ...createBurstParticles(opp.x, opp.y - 34, '#2ec4b6', 18, 1.4, 4.4, 0.04, 'plus', '#a8ff78'),
+            ...createBurstParticles(opp.x, opp.y - 34, '#e63946', 10, 1.6, 4.2, 0.1, 'pill', '#ffffff')
+          );
+          this.floatingTexts.push({
+            x: opp.x,
+            y: opp.y - 66,
+            vy: -0.7,
+            text: 'PRESCRIBED! Rx',
+            color: '#a8ff78',
+            life: 44,
+            maxLife: 44,
+          });
+        } else if (kind === 'SILENCE') {
+          opp.silenceFrames = Math.max(opp.silenceFrames, durationFrames);
+          this.rings.push({
+            x: opp.x,
+            y: opp.y - 34,
+            radius: 6,
+            maxRadius: 58,
+            color: '#ffd166',
+            lineWidth: 3.5,
+            life: 18,
+            maxLife: 18,
+          });
+          this.particles.push(
+            ...createBurstParticles(opp.x, opp.y - 34, '#ffd166', 18, 1.6, 4.8, 0.03, 'star', '#ff85b3'),
+            ...createBurstParticles(opp.x, opp.y - 34, '#fffdf0', 12, 1.8, 4.6, 0.08, 'card', '#f5b700')
+          );
+          this.floatingTexts.push({
+            x: opp.x,
+            y: opp.y - 66,
+            vy: -0.7,
+            text: 'PROFILE 21! LOCKED!',
+            color: '#ffd166',
+            life: 44,
+            maxLife: 44,
+          });
+        }
+
+        if (opp.health <= 0) {
+          this.triggerKo(opp, caster.facing * 4.2, caster.playerIndex);
+        }
       },
     };
   }
@@ -2316,8 +2421,9 @@ export class MatchEngine {
         });
       }
     } else {
-      // Guard-Break Throw (lands in close range whether opponent blocks or not; whiffs cleanly if out of range)
-      if (input.throwPressed && fighter.isGrounded) {
+      // Guard-Break Throw (nerfed reach + 3s cooldown enforced on hit or whiff)
+      if (input.throwPressed && fighter.isGrounded && fighter.throwCooldownFrames <= 0) {
+        fighter.throwCooldownFrames = THROW_COOLDOWN_FRAMES;
         const canLandThrow =
           opponent.isGrounded &&
           Math.abs(opponent.y - fighter.y) <= 28 &&
@@ -2450,12 +2556,37 @@ export class MatchEngine {
       screenShake: hitbox.screenShake,
       isHeavy: hitbox.isHeavy,
       isSpecial: hitbox.isSpecial,
-      pierceBlock: attacker.hasGorillaMode,
+      unparryable: attacker.hasGorillaMode,
+      pierceBlock: false,
       isMelee: true,
       color: attacker.hasGorillaMode ? '#22c55e' : hitbox.color,
       hitX,
       hitY,
     });
+
+    // Eitan's Gemini Laser Beam: applies GLITCH lag-stutter + DoT on clean hit!
+    if (
+      outcome === 'HIT' &&
+      attacker.state === 'SPECIAL' &&
+      attacker.config.specialMove.type === 'VIBECODE_GLITCH' &&
+      defender.health > 0
+    ) {
+      defender.glitchFrames = Math.max(defender.glitchFrames, 240);
+      defender.glitchTickDamage = 3;
+      defender.glitchAnchorX = defender.x;
+      this.particles.push(
+        ...createBurstParticles(hitX, hitY, '#38bdf8', 18, 1.6, 4.8, 0.03, 'star', '#c084fc')
+      );
+      this.floatingTexts.push({
+        x: defender.x,
+        y: defender.y - 68,
+        vy: -0.75,
+        text: 'GLITCHED!',
+        color: '#38bdf8',
+        life: 40,
+        maxLife: 40,
+      });
+    }
 
     // Micha's Kipa Shield Bash: 1.0s stun (60f), followed immediately by a 2.0s blinding flashbang!
     if (
@@ -2501,6 +2632,7 @@ export class MatchEngine {
       isHeavy: boolean;
       isSpecial?: boolean;
       allowNormalBlock?: boolean;
+      unparryable?: boolean;
       pierceBlock?: boolean;
       isMelee?: boolean;
       color: string;
@@ -2523,13 +2655,14 @@ export class MatchEngine {
       return 'BLOCK';
     }
 
-    // 1. PERFECT BLOCK (PARRY): negates ALL damage — including SPECIALS and Gorilla Mode!
-    if (!this.suddenDeathActive && defender.isInParryWindow) {
+    // 1. PERFECT BLOCK (PARRY): negates ALL damage — except Shaked's unparryable Ape Mode attacks!
+    const isUnparryable = Boolean(hit.unparryable) || attacker.hasGorillaMode;
+    if (!this.suddenDeathActive && !isUnparryable && defender.isInParryWindow) {
       this.triggerParry(defender, hit.isMelee ? attacker : null, hit.hitX, hit.hitY);
       return 'PARRY';
     }
 
-    // 2. SPECIAL ATTACKS & GORILLA MODE PIERCE REGULAR SHIELDS (Parry only!) — except rapid bullet volleys which can be normally blocked when held
+    // 2. SPECIAL ATTACKS PIERCE REGULAR SHIELDS (Parry only!) — except rapid bullets, pitas, or Ape Mode attacks which resolve as standard Block
     const regularBlockAttempt = !this.suddenDeathActive && defender.state === 'BLOCK';
     if (regularBlockAttempt && (!hit.isSpecial || hit.allowNormalBlock) && !hit.pierceBlock) {
       const chip = Math.max(1, Math.round(hit.damage * 0.22));
@@ -2775,10 +2908,74 @@ export class MatchEngine {
         continue;
       }
 
+      if (p.behavior === 'wolt_scooter') {
+        // Dolly's cyan Wolt scooter speeds horizontally across tossing arcing pixel pitas toward the opponent!
+        p.x += p.vx;
+        p.lifeFrames--;
+        if (p.lifeFrames % 4 === 0) {
+          this.particles.push({
+            x: p.x - p.facing * 20,
+            y: p.y + 8,
+            vx: -p.facing * (0.8 + Math.random() * 1.2),
+            vy: -0.4 - Math.random() * 0.6,
+            size: 2.5,
+            color: p.lifeFrames % 8 === 0 ? '#00c2e8' : '#e2e8f0',
+            life: 14,
+            maxLife: 14,
+            gravity: -0.02,
+            shape: 'dust',
+          });
+        }
+        if (p.dropCooldown !== undefined) {
+          p.dropCooldown--;
+          if (p.dropCooldown <= 0 && p.x >= STAGE_LEFT + 16 && p.x <= STAGE_RIGHT - 16) {
+            p.dropCooldown = 14;
+            const target = this.fighters[p.ownerIndex === 0 ? 1 : 0];
+            const dx = target.x - p.x;
+            const clampedVx = Math.max(-6.4, Math.min(6.4, dx / 24 + (Math.random() - 0.5) * 1.4));
+            newlySpawned.push({
+              id: this.projectileCounter++,
+              ownerIndex: p.ownerIndex,
+              x: p.x,
+              y: p.y - 12,
+              vx: clampedVx,
+              vy: -5.2 - Math.random() * 1.2,
+              width: 18,
+              height: 14,
+              damage: p.damage,
+              knockbackX: 2.6,
+              knockbackY: -1.6,
+              color: '#f5c26b',
+              effectStyle: 'pita',
+              behavior: 'pita',
+              gravity: 0.22,
+              lifeFrames: 82,
+              maxLifeFrames: 82,
+              facing: clampedVx >= 0 ? 1 : -1,
+              isSpecial: false, // Pitas have dodge/block/jump counterplay!
+            });
+            this.sound.playLightAttack();
+          }
+        }
+        if (p.lifeFrames <= 0 || p.x < STAGE_LEFT - 90 || p.x > STAGE_RIGHT + 90) {
+          this.projectiles.splice(i, 1);
+        }
+        continue;
+      }
+
       if (p.behavior === 'bomb') {
         p.vy += 0.28;
       } else if (p.behavior === 'protest_sign') {
         p.vy += p.gravity ?? 0.075;
+      } else if (p.behavior === 'pita') {
+        p.vy += p.gravity ?? 0.22;
+        if (p.y >= GROUND_Y - 6) {
+          this.particles.push(
+            ...createBurstParticles(p.x, GROUND_Y - 6, '#f5c26b', 8, 0.8, 2.8, 0.14, 'dust', '#d97706')
+          );
+          this.projectiles.splice(i, 1);
+          continue;
+        }
       } else if (p.behavior === 'oreo_mine') {
         if (!p.armed) {
           p.vy += p.gravity ?? 0.28;
@@ -3393,8 +3590,20 @@ export class MatchEngine {
   private updateDeployables(): void {
     for (let i = this.deployables.length - 1; i >= 0; i--) {
       const d = this.deployables[i];
+      const owner = this.fighters[d.ownerIndex];
+      const opp = this.fighters[d.ownerIndex === 0 ? 1 : 0];
       d.lifeFrames--;
       if (d.lifeFrames <= 0) {
+        if (d.kind === 'tent') {
+          // Guarantee clean release of all tent/screwdriver locks on tent expiration!
+          owner.pintoDrillFrames = 0;
+          if (owner.beerSeqPhase === 'NONE' && opp.beerDrillFrames > 0) {
+            opp.beerDrillFrames = 0;
+            if (opp.state === 'HITSTUN' && opp.hitstunFrames <= 0) {
+              opp.setState('IDLE');
+            }
+          }
+        }
         this.particles.push(
           ...createBurstParticles(d.x, d.y - 18, d.kind === 'tent' ? '#fb923c' : '#fde047', 12, 1.0, 3.2, 0.08, 'dust', '#ffffff')
         );
@@ -3402,14 +3611,21 @@ export class MatchEngine {
         continue;
       }
 
-      const owner = this.fighters[d.ownerIndex];
-      const opp = this.fighters[d.ownerIndex === 0 ? 1 : 0];
       const halfW = d.width / 2;
 
       if (d.kind === 'tent') {
         const ownerInside = owner.state !== 'KO' && Math.abs(owner.x - d.x) <= halfW && owner.y >= d.y - d.height;
         const oppInside = opp.state !== 'KO' && Math.abs(opp.x - d.x) <= halfW && opp.y >= d.y - d.height;
         d.intruderActive = oppInside;
+
+        // If opponent stepped out or was knocked out of the tent, immediately release any tent drill lock!
+        if (!oppInside && owner.beerSeqPhase === 'NONE' && opp.beerDrillFrames > 0) {
+          opp.beerDrillFrames = 0;
+          owner.pintoDrillFrames = 0;
+          if (opp.state === 'HITSTUN' && opp.hitstunFrames <= 0) {
+            opp.setState('IDLE');
+          }
+        }
 
         if (d.tickCooldown > 0) d.tickCooldown--;
 

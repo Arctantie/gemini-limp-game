@@ -137,6 +137,8 @@ export class Fighter {
   public motoPinnedFrames = 0;
   /** Run-only movement speed bonus from Campaign Fast Sneakers perk (+0.10 per stack) */
   public campaignSpeedBonus = 0;
+  /** 3-second cooldown frames remaining after any grab/throw attempt (hit or whiff) */
+  public throwCooldownFrames = 0;
 
   /** Prevents the same attack swing from landing more than once */
   public attackHasConnected = false;
@@ -187,6 +189,7 @@ export class Fighter {
     this.parryReadyFromFreshPress = false;
     this.parryFlashFrames = 0;
     this.dashCooldownFrames = 0;
+    this.throwCooldownFrames = 0;
     this.comboBuffered = false;
     this.inThrowRange = false;
     this.hitstunFrames = 0;
@@ -524,21 +527,22 @@ export class Fighter {
         };
       }
 
-      if (sp.type === 'PHONE_VIDEO' && this.stateFrame >= 17 && this.stateFrame <= 27) {
-        const w = 210;
-        const h = 52;
-        const hx = this.facing === 1 ? this.x + 10 : this.x - 10 - w;
+      if (sp.type === 'VIBECODE_GLITCH' && this.stateFrame >= 16 && this.stateFrame <= 28) {
+        // Eitan fires a thin, far-reaching horizontal laser beam across the arena!
+        const w = 640;
+        const h = 14;
+        const hx = this.facing === 1 ? this.x + 14 : this.x - 14 - w;
         return {
-          rect: { x: hx, y: this.y - 54, w, h },
+          rect: { x: hx, y: this.y - 40, w, h },
           damage: Math.max(
-            24,
-            Math.round(sp.damage * (0.8 + this.config.stats.power * 0.028) * this.specialDamageMultiplier)
+            14,
+            Math.round(sp.damage * 0.72 * this.specialDamageMultiplier)
           ),
-          knockbackX: 8.2,
-          knockbackY: -4.8,
-          hitstunFrames: 30,
-          hitstopFrames: 10,
-          screenShake: 10,
+          knockbackX: 4.8,
+          knockbackY: -2.0,
+          hitstunFrames: 24,
+          hitstopFrames: 8,
+          screenShake: 8,
           isHeavy: true,
           isSpecial: true,
           color: sp.projectileColor,
@@ -618,11 +622,15 @@ export class Fighter {
     if (this.invulnerableFrames > 0) this.invulnerableFrames--;
     if (this.parryFlashFrames > 0) this.parryFlashFrames--;
     if (this.dashCooldownFrames > 0) this.dashCooldownFrames--;
+    if (this.throwCooldownFrames > 0) this.throwCooldownFrames--;
     if (this.speedBoostFrames > 0) this.speedBoostFrames--;
     if (this.dropThroughFrames > 0) this.dropThroughFrames--;
     if (this.glassesMissFrames > 0) this.glassesMissFrames--;
     if (this.trapStunCooldownFrames > 0) this.trapStunCooldownFrames--;
     if (this.pintoDrillFrames > 0) this.pintoDrillFrames--;
+    if (this.beerDrillFrames > 0) this.beerDrillFrames--;
+    if (this.beerDrinkFrames > 0) this.beerDrinkFrames--;
+    if (this.beerLureFrames > 0) this.beerLureFrames--;
     if (this.motoPinnedFrames > 0) this.motoPinnedFrames--;
 
     if (this.state === 'BLOCK') {

@@ -50,6 +50,7 @@ const ARCHETYPE_EFFECT_STYLE: Record<SpecialMoveType, EffectStyle> = {
   OREO_MINES: 'oreo_mine',
   INSOMNIA_TRASH_TALK: 'trash_talk',
   GLASSES_BLIND_THROW: 'glasses',
+  WOLT_ABULAFYA_DELIVERY: 'wolt_scooter',
 };
 
 /**

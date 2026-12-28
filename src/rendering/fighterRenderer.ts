@@ -1258,16 +1258,16 @@ function renderSpecialProp(
     ctx.fillText(label, 5, -78);
     ctx.restore();
   } else if (type === 'PHONE_VIDEO') {
-    const px = stateFrame >= 17 ? 18 : 13;
+    const px = stateFrame >= 14 ? 17 : 13;
     const py = -47;
     ctx.fillStyle = '#0e111b';
     ctx.fillRect(px - 1, py - 1, 11, 17);
     ctx.fillStyle = '#2d3748';
     ctx.fillRect(px, py, 9, 15);
-    ctx.fillStyle = stateFrame >= 17 ? '#ff3b4e' : '#38bdf8';
+    ctx.fillStyle = stateFrame >= 14 ? '#fef08a' : '#38bdf8';
     ctx.fillRect(px + 1.5, py + 2, 6, 11);
 
-    if (stateFrame < 17) {
+    if (stateFrame < 14) {
       ctx.strokeStyle = '#ffffff';
       ctx.lineWidth = 1;
       ctx.strokeRect(px - 4, py - 4, 17, 23);
@@ -1279,32 +1279,41 @@ function renderSpecialProp(
       ctx.textAlign = 'center';
       ctx.fillStyle = '#ff3b4e';
       ctx.fillText('●REC', px + 4.5, py - 8);
-    } else if (stateFrame <= 27) {
-      const beamLen = 212;
-      const pulse = Math.sin(animTick * 0.9) * 3;
+    } else if (stateFrame <= 24) {
+      // Bright 8-bit 180-degree semi-circle phone flash burst facing forward!
+      const t = (stateFrame - 14) / 10;
+      const alpha = Math.max(0, 1 - t * 0.65);
+      const radius = 38 + Math.min(1, t * 2.2) * 58;
+      const ox = px + 6;
+      const oy = py + 8;
       ctx.save();
-      const beamGrad = ctx.createLinearGradient(px + 8, py + 7, px + 8 + beamLen, py + 7);
-      beamGrad.addColorStop(0, 'rgba(255, 59, 78, 0.95)');
-      beamGrad.addColorStop(0.7, 'rgba(255, 183, 3, 0.85)');
-      beamGrad.addColorStop(1, 'rgba(255, 59, 78, 0.15)');
-      ctx.fillStyle = beamGrad;
-      ctx.fillRect(px + 8, py - 14 - pulse, beamLen, 44 + pulse * 2);
+      ctx.globalAlpha = alpha;
+      const flashGrad = ctx.createRadialGradient(ox, oy, 4, ox, oy, radius);
+      flashGrad.addColorStop(0, 'rgba(255, 255, 255, 0.98)');
+      flashGrad.addColorStop(0.45, 'rgba(254, 240, 138, 0.88)');
+      flashGrad.addColorStop(0.8, 'rgba(255, 59, 78, 0.45)');
+      flashGrad.addColorStop(1, 'rgba(255, 59, 78, 0)');
+      ctx.fillStyle = flashGrad;
+      ctx.beginPath();
+      ctx.moveTo(ox, oy);
+      ctx.arc(ox, oy, radius, -Math.PI / 2, Math.PI / 2);
+      ctx.closePath();
+      ctx.fill();
 
-      ctx.fillStyle = 'rgba(255, 224, 102, 0.9)';
-      ctx.fillRect(px + 8, py - 6 - pulse * 0.5, beamLen - 6, 28 + pulse);
-
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(px + 8, py + 1, beamLen - 14, 14);
-
-      ctx.strokeStyle = '#ff1e38';
+      // Crisp 8-bit outer flash arc border & light fan rays
+      ctx.strokeStyle = '#ffffff';
       ctx.lineWidth = 2.5;
-      for (let bx = px + 22; bx < px + beamLen - 18; bx += 32) {
-        const shift = (animTick * 6) % 32;
-        const cx = bx + shift;
+      ctx.beginPath();
+      ctx.arc(ox, oy, radius * 0.92, -Math.PI / 2, Math.PI / 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = 1.5;
+      for (let ray = -3; ray <= 3; ray++) {
+        const ang = (ray * Math.PI) / 8;
         ctx.beginPath();
-        ctx.moveTo(cx - 6, py - 8);
-        ctx.lineTo(cx + 4, py + 8);
-        ctx.lineTo(cx - 6, py + 24);
+        ctx.moveTo(ox + Math.cos(ang) * 10, oy + Math.sin(ang) * 10);
+        ctx.lineTo(ox + Math.cos(ang) * (radius * 0.95), oy + Math.sin(ang) * (radius * 0.95));
         ctx.stroke();
       }
       ctx.restore();
@@ -1352,14 +1361,38 @@ function renderSpecialProp(
     ctx.fillRect(lx + 11, ly + 0.5, 9, 2.5);
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(lx + 14.5, ly + 0.5, 2, 2.5);
-    ctx.fillStyle = 'rgba(56, 189, 248, 0.22)';
-    ctx.beginPath();
-    ctx.moveTo(lx + 10, ly - 5);
-    ctx.lineTo(lx - 8, ly - 18);
-    ctx.lineTo(lx - 8, ly + 6);
-    ctx.lineTo(lx + 10, ly + 8);
-    ctx.closePath();
-    ctx.fill();
+
+    if (stateFrame < 16) {
+      // Brief charge glint before firing the thin laser beam
+      const chargeR = Math.max(2, 11 - stateFrame * 0.55);
+      ctx.strokeStyle = animTick % 4 < 2 ? '#7dd3fc' : '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(lx + 18, ly + 2, chargeR, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (stateFrame <= 33) {
+      // Thin, far-reaching horizontal pixel laser beam spanning the arena with clean fade-out!
+      const fade = stateFrame > 27 ? Math.max(0, 1 - (stateFrame - 27) / 6) : 1;
+      const beamLen = 640;
+      const pulse = Math.sin(animTick * 1.1) * 1.2;
+      ctx.save();
+      ctx.globalAlpha = fade;
+      // Outer cyan/purple pixel glow
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.45)';
+      ctx.fillRect(lx + 18, ly - 5 - pulse, beamLen, 14 + pulse * 2);
+      // Mid electric beam
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(lx + 18, ly - 2.5, beamLen, 9);
+      // Blazing thin white core
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(lx + 18, ly, beamLen, 4);
+      // Origin muzzle flash
+      ctx.fillStyle = '#c084fc';
+      ctx.fillRect(lx + 15, ly - 6, 7, 16);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(lx + 16, ly - 3, 5, 10);
+      ctx.restore();
+    }
   } else if (type === 'GUITAR_NOTES') {
     // Eilam's detailed 8-bit Rock Guitar held diagonally with glowing strummed strings!
     ctx.save();
@@ -1422,19 +1455,46 @@ function renderSpecialProp(
     ctx.arc(19, -44, wR, -0.7, 0.7);
     ctx.stroke();
     ctx.restore();
-  } else if (type === 'LIAN_AIRSTRIKE' && stateFrame < 24) {
-    // Tamir holding phone to ear calling Lian with floating pink heart!
+  } else if (type === 'LIAN_AIRSTRIKE' && stateFrame <= 150) {
+    // Tamir holding phone to ear calling Lian (~2.5s invincible wind-up) with floating hearts & retro callout!
     ctx.save();
     ctx.fillStyle = '#0e111b';
     ctx.fillRect(10, -54, 8, 13);
-    ctx.fillStyle = '#38bdf8';
+    ctx.fillStyle = animTick % 12 < 6 ? '#38bdf8' : '#ff85b3';
     ctx.fillRect(11, -53, 6, 11);
-    const heartY = -66 - (stateFrame % 10) * 0.6;
+    // Floating pixel hearts rising around phone
+    const heartY1 = -66 - ((stateFrame * 0.7) % 16);
+    const heartY2 = -60 - (((stateFrame + 8) * 0.7) % 16);
     ctx.fillStyle = '#ff4d8d';
-    ctx.fillRect(15, heartY, 5, 5);
-    ctx.fillRect(20, heartY, 5, 5);
-    ctx.fillRect(16, heartY + 4, 8, 4);
-    ctx.fillRect(18, heartY + 7, 4, 3);
+    ctx.fillRect(15, heartY1, 4, 4);
+    ctx.fillRect(19, heartY1, 4, 4);
+    ctx.fillRect(16, heartY1 + 3, 6, 3);
+    ctx.fillRect(18, heartY1 + 5, 2, 2);
+    ctx.fillStyle = '#ff99c8';
+    ctx.fillRect(-20, heartY2, 4, 4);
+    ctx.fillRect(-16, heartY2, 4, 4);
+    ctx.fillRect(-19, heartY2 + 3, 6, 3);
+    // Compact retro "CALLING LIAN..." tag above Tamir
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+    ctx.fillRect(-34, -84, 68, 11);
+    ctx.strokeStyle = '#ff4d8d';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(-34, -84, 68, 11);
+    ctx.font = 'bold 4.5px "Press Start 2P", monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffb3d1';
+    ctx.fillText('CALLING LIAN', 0, -78.5);
+    ctx.restore();
+  } else if (type === 'WOLT_ABULAFYA_DELIVERY' && stateFrame < 22) {
+    // Dolly flashing his cyan Wolt phone order!
+    ctx.save();
+    ctx.fillStyle = '#0e111b';
+    ctx.fillRect(11, -49, 10, 15);
+    ctx.fillStyle = '#00c2e8';
+    ctx.fillRect(12, -48, 8, 13);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(14, -44, 4, 5);
     ctx.restore();
   } else if (type === 'OREO_BOOMERANG' && stateFrame < 12) {
     // Eyal holding the oversized Oreo right before hurling it

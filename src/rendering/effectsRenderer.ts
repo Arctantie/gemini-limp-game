@@ -709,6 +709,78 @@ export function renderProjectiles(
       continue;
     }
 
+    if (p.effectStyle === 'wolt_scooter') {
+      // DOLLY'S BRIGHT CYAN WOLT DELIVERY SCOOTER WITH INSULATED DELIVERY BOX!
+      ctx.save();
+      const bounce = Math.abs(Math.sin(frameTick * 0.6)) * 1.4;
+      ctx.translate(px, py - bounce);
+      ctx.scale(p.facing, 1);
+
+      // Insulated bright cyan Wolt delivery box mounted on the back
+      ctx.fillStyle = '#0e111b';
+      ctx.fillRect(-26, -24, 19, 17);
+      ctx.fillStyle = '#00c2e8';
+      ctx.fillRect(-25, -23, 17, 15);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(-22, -18, 11, 2);
+      ctx.fillRect(-20, -14, 7, 2);
+
+      // Rider torso & helmet
+      ctx.fillStyle = '#0e111b';
+      ctx.fillRect(-6, -25, 11, 16);
+      ctx.fillStyle = '#0284c7';
+      ctx.fillRect(-5, -17, 9, 8);
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(-5, -24, 9, 7);
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(1, -22, 3, 3);
+
+      // Scooter body & handlebars
+      ctx.fillStyle = '#0e111b';
+      ctx.fillRect(-18, -8, 36, 15);
+      ctx.fillStyle = '#00c2e8';
+      ctx.fillRect(-17, -7, 34, 12);
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(10, -18, 4, 12);
+      // Bright headlight
+      ctx.fillStyle = '#fef08a';
+      ctx.fillRect(17, -6, 5, 5);
+
+      // Spinning wheels
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(-16, 5, 10, 8);
+      ctx.fillRect(8, 5, 10, 8);
+      ctx.fillStyle = frameTick % 4 < 2 ? '#e2e8f0' : '#38bdf8';
+      ctx.fillRect(-13, 8, 4, 2);
+      ctx.fillRect(11, 8, 4, 2);
+      ctx.restore();
+      continue;
+    }
+
+    if (p.effectStyle === 'pita') {
+      // Warm toasted pixel pita projectile spinning in an arc!
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate((frameTick * 0.28) * p.facing);
+      ctx.fillStyle = '#0e111b';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 10, 7, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#f5c26b';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 8.5, 5.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Toasted pixel char & sesame specks
+      ctx.fillStyle = '#b45309';
+      ctx.fillRect(-5, -2, 3, 2);
+      ctx.fillRect(2, 1, 3, 2);
+      ctx.fillStyle = '#fef3c7';
+      ctx.fillRect(-1, -3, 2, 2);
+      ctx.fillRect(3, -2, 2, 1.5);
+      ctx.restore();
+      continue;
+    }
+
     if (p.effectStyle === 'protest_sign') {
       // SPINNING 8-BIT PROTEST SIGN PLACARD ON WOODEN STICK!
       ctx.save();
